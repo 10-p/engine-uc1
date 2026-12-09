@@ -1,6 +1,6 @@
-# Building engine-ut2004
+# Building engine-ut2003
 
-The engine source of the UT2004 (Unreal Engine 2.5) port: native Linux and Windows binaries, an Android
+The engine source of the UT2003 (Unreal Engine 2.5) port: native Linux and Windows binaries, an Android
 library and the WebAssembly artifact the frontend serves. Game assets live out of tree; only the web link reads
 two files from them (`-DUE_ASSETS_DIR`).
 
@@ -47,14 +47,14 @@ Configure with the preset, then build. Each preset has its own `build-<preset>/`
 
 ```bash
 cmake --preset native && cmake --build --preset native -j"$(nproc)"
-#   -> build-native/Source/SDLLaunch/ut2004-pixo.bin (+ libopenal.so beside it)
+#   -> build-native/Source/SDLLaunch/ut2003-pixo.bin (+ libopenal.so beside it)
 
 source <emsdk>/emsdk_env.sh
-cmake --preset wasm-perf -DUE_ASSETS_DIR=<UT2004 folder> && cmake --build --preset wasm-perf -j"$(nproc)"
+cmake --preset wasm-perf -DUE_ASSETS_DIR=<UT2003 folder> && cmake --build --preset wasm-perf -j"$(nproc)"
 #   -> build-wasm-perf/Source/SDLLaunch/SDLLaunch.{js,wasm,data} + meta.json + SDLLaunch.js.symbols
 ```
 
-`UE_ASSETS_DIR` is required by the web presets: it is the UT2004 folder holding `System/`, and the link embeds
+`UE_ASSETS_DIR` is required by the web presets: it is the UT2003 folder holding `System/`, and the link embeds
 `System/Build.ini` and `System/Packages.md5` from it (the two boot inis come from `Engine/Config/web`). The
 configure stops early if the files are not there. The native presets read no assets at build time.
 
@@ -64,14 +64,14 @@ configure stops early if the files are not there. The native presets read no ass
 
 | Preset | What it builds | Output (in `build-<preset>/Source/SDLLaunch/`) |
 |---|---|---|
-| `native` | 32-bit Linux (the default width): SDL2Drv + OpenGLDrv + GL4ESDrv + PixoDrv in one binary, the recovered Karma | `ut2004-pixo.bin` |
-| `native64` | 64-bit Linux, the same engine and Karma at LP64; no Pixomatic (32-bit only) | `ut2004.bin` |
-| `native-sse` | 32-bit with SSE float math (`UE_FPMATH_SSE`), no Pixomatic: the pointer-width control of the Karma trace gate | `ut2004.bin` |
-| `legacy-karma` | `native` with MathEngine's prebuilt i386 archives as the physics (`BUILD_KARMA_REF`): the A/B reference | `ut2004-legacykarma-pixo.bin` |
-| `native-nokarma` | `native` without physics (`USE_KARMA_DECOMP=OFF`) | `ut2004-nokarma-pixo.bin` |
-| `windows` | 32-bit Windows (MinGW-w64 cross) with Pixomatic and the recovered Karma | `ut2004-pixo.exe` + `pixomatic.dll` + `OpenAL32.dll` |
-| `windows64` | 64-bit Windows (LLP64) with the recovered Karma; no Pixomatic | `ut2004.exe` + `OpenAL32.dll` |
-| `windows-nokarma` | `windows` without physics | `ut2004-nokarma-pixo.exe` |
+| `native` | 32-bit Linux (the default width): SDL2Drv + OpenGLDrv + GL4ESDrv + PixoDrv in one binary, the recovered Karma | `ut2003-pixo.bin` |
+| `native64` | 64-bit Linux, the same engine and Karma at LP64; no Pixomatic (32-bit only) | `ut2003.bin` |
+| `native-sse` | 32-bit with SSE float math (`UE_FPMATH_SSE`), no Pixomatic: the pointer-width control of the Karma trace gate | `ut2003.bin` |
+| `legacy-karma` | `native` with MathEngine's prebuilt i386 archives as the physics (`BUILD_KARMA_REF`): the A/B reference | `ut2003-legacykarma-pixo.bin` |
+| `native-nokarma` | `native` without physics (`USE_KARMA_DECOMP=OFF`) | `ut2003-nokarma-pixo.bin` |
+| `windows` | 32-bit Windows (MinGW-w64 cross) with Pixomatic and the recovered Karma | `ut2003-pixo.exe` + `pixomatic.dll` + `OpenAL32.dll` |
+| `windows64` | 64-bit Windows (LLP64) with the recovered Karma; no Pixomatic | `ut2003.exe` + `OpenAL32.dll` |
+| `windows-nokarma` | `windows` without physics | `ut2003-nokarma-pixo.exe` |
 | `wasm` | the web dev build and the shipped `-debug` binary: `-O2 -g`, assertions, exception catching | `SDLLaunch.{js,wasm,data}` |
 | `wasm-debug` | `-O0 -g` (GL4ES stays `-O2`): when the optimiser is the suspect | same |
 | `wasm-perf` | the shipping web build: `-O3 -g0`, no assertions, a side symbol map, `-sEXCEPTION_STACK_TRACES` (a throw nothing catches, an `appError`'s or an `appThrowf`'s, reaches the page named after its type, with the stack from the throw site) | same |
@@ -79,12 +79,14 @@ configure stops early if the files are not there. The native presets read no ass
 | `wasm-karmadecomp-debug`, `wasm-karmadecomp-perf` | aliases of `wasm-debug` / `wasm-perf` (`USE_KARMA_DECOMP` is already the default) | same |
 
 The binary name says what it contains beyond the base set: `-legacykarma` or `-nokarma` for the physics, `-pixo`
-for Pixomatic. The web keeps the `SDLLaunch` name; Android builds `libUT2004.so`.
+for Pixomatic. The web keeps the `SDLLaunch` name; Android builds `libUT2003.so`.
 
 Every Linux and Windows preset also builds the command-line tool, headless (no render device, viewport or audio):
 `build-<preset>/Source/UCC/ucc-bin` on Linux, `ucc.exe` on Windows. It runs the dedicated server
-(`./ucc-bin server "DM-Rankin?game=XGame.xDeathMatch" -port=7777`) and the commandlets but `make` and the editor
-ones (no Editor target is built); it reads `UT2004.ini` and writes `ucc.log`. SIGTERM (Linux) or the console's
+(`./ucc-bin server "DM-Antalus?game=XGame.xDeathMatch" -port=7777`) and the commandlets but `make` and the editor
+ones (no Editor target is built); it reads `UT2003.ini` and writes `ucc.log`. `ucc-bin verifyclasses` loads the
+packages with native classes and lists every class whose script size is not its C++ size (`Native class layout:`
+warnings; exit code 1 when there is one), which a 64-bit game would stop on at load. SIGTERM (Linux) or the console's
 Ctrl-C (Windows) asks a server to exit cleanly.
 
 The Linux binaries carry the RUNPATH `.` and nothing else (CMake's build RPATH is off): they find `libopenal.so` and
@@ -95,10 +97,9 @@ anything else shipped beside them from their `System/` folder.
 | Option | Default | Effect |
 |---|---|---|
 | `UE_ALLOW_64BIT` | OFF | x86 Linux/Windows build x86_64 instead of `-m32` (`native64`, `windows64`). `UE_PTR_BYTES` is the width the build produces. |
-| `UE_ASSETS_DIR` | (none) | web presets: the UT2004 folder holding `System/` (required). |
+| `UE_ASSETS_DIR` | (none) | web presets: the UT2003 folder holding `System/` (required). |
 | `UE_WEB_PERF`, `UE_WEB_DEBUG` | OFF | the web build mode: `-O3 -g0` / `-O0 -g`; neither = `-O2 -g`. Set by the presets. |
 | `UE_WEB_ASSERTIONS` | OFF | assertions + exception catching on top of the perf build (a diagnostic build). |
-| `UE_WITH_PROXYNET` | ON | web: build ProxyNetDrv (joining native servers through a game proxy) and link its shim. |
 | `UE_BUNDLED_OPENAL` | ON | native Linux: build openal-soft (EAX on) and put `libopenal.so` beside the binary; OFF dlopens the system library. |
 | `UE_FPMATH_SSE` | OFF | 32-bit x86: `-msse2 -mfpmath=sse` (the `native-sse` preset). |
 | `USE_KARMA_DECOMP` | ON | link the recovered Karma (`metoolkit_decomp::all`). |
@@ -116,7 +117,7 @@ A local checkout replaces any fetched dependency: `-DFETCHCONTENT_SOURCE_DIR_GL4
 
 ## Karma
 
-Karma (MathEngine `metoolkit`) is UT2004's physics: Onslaught vehicles and ragdolls. The SDK and its recovery as
+Karma (MathEngine `metoolkit`) is UT2003's physics: ragdolls and the Karma actors of the maps. The SDK and its recovery as
 portable C live in [10-p/metoolkit-karma-decomp](https://github.com/10-p/metoolkit-karma-decomp), fetched at
 configure time; this repository holds the engine-side bridge (`Source/Engine/Src/K*.cpp`, `KarmaSupport.cpp`) and
 the CMake that links it. Three arms:
@@ -138,7 +139,7 @@ the CMake that links it. Three arms:
   pin to the web build.
 - `-KTRACE=<path>` (requires `-FIXEDFPS=<n>`) writes one CSV row per simulated body per frame; `-KTRACECONTACTS`,
   `-KTRACEBONES`, `-KTRACEEVERY=`, `-KTRACEFRAMES=`, `-KTRACECONSOLE` refine it. The trace gates are that
-  repository's `decomp/test/ut2004/`.
+  repository's `decomp/test/ut2004/` (written for UT2004, the same Karma).
 - A build directory configured with `USE_KARMA_DECOMP=OFF` keeps it (an existing cache wins over the default);
   the configure says `Physics: NO_KARMA` every time.
 
@@ -146,7 +147,7 @@ the CMake that links it. Three arms:
 
 - A bare loader: `SDLLaunch.{js,wasm,data}` (`loaderStyle=global-module`), injected by the frontend's host page,
   which also injects the browser glue. Only the thin shims in `vendor/glue/` are baked in (`net-shim.js`,
-  `wasmfs-shim.js`, `proxynet-shim.js`, and `webgl-shim.js`, Emscripten's canvas resize made to survive a lost WebGL
+  `wasmfs-shim.js` and `webgl-shim.js`, Emscripten's canvas resize made to survive a lost WebGL
   context); `vendor/glue/ue_abi.h` is the ABI (version 2) and the source of `meta.json`'s `abiVersion`.
 - The engine runs on a worker (`-sPROXY_TO_PTHREAD`, `#canvas` transferred to it). The viewport creates the WebGL
   context itself, WebGL 2 only (`-sMIN_WEBGL_VERSION=2`), on which GL4ES runs its OpenGL ES 3 back end; a browser
@@ -270,10 +271,10 @@ the first two replacements off.
   fire the right; A clicks the control under the pad's cursor as primary fire does, and with no control there (or
   before the pad's cursor shows) is Enter, which activates the focused control; B is Escape (back), and the D-pad the
   arrow keys, an arrow no control uses moving the focus as Tab does (down and right to the next control, up and left
-  to the previous one). A key-binding page waiting for a key gets the pad's own keys. The right stick's click is `Joy9`, Use (entering a vehicle); the left stick's click is `Joy8`, Duck.
-- `-usehomedir`: user files under `~/.ut2004` instead of beside the game (the default).
+  to the previous one). A key-binding page waiting for a key gets the pad's own keys. The right stick's click is `Joy9`, Use; the left stick's click is `Joy8`, Duck.
+- `-usehomedir`: user files under `~/.ut2003` instead of beside the game (the default).
 - A key-less install generates its CD key (63 bits of OS entropy) and saves it to `System/cdkey`.
-- `UT_NO_FAULT_HANDLER=1` (Android: `adb shell setprop debug.ut2004.nofault 1`): leave hardware faults to the OS's
+- `UT_NO_FAULT_HANDLER=1` (Android: `adb shell setprop debug.ut2003.nofault 1`): leave hardware faults to the OS's
   crash reporter instead of the engine's handler.
 
 ## Windows
@@ -283,13 +284,13 @@ The MinGW-w64 cross build uses `cmake/toolchain-mingw-w64.cmake` (the presets se
 platform layer there too (LoadLibrary/GetProcAddress with `--export-all-symbols`); the C++ runtime and winpthread
 are linked statically, so the exe needs only system DLLs plus `OpenAL32.dll` (and `pixomatic.dll` on the 32-bit
 preset, a load-time import). A hardware fault, `std::terminate` and `abort` print the image base and raw addresses
-for `addr2line -e ut2004.exe`. `ucc.exe`, the retail UCC's name, imports system DLLs only; it reads its arguments as
+for `addr2line -e ut2003.exe`. `ucc.exe`, the retail UCC's name, imports system DLLs only; it reads its arguments as
 `ucc-bin` does (the ones after the commandlet's name), and a SIGINT to the wine process reaches it as Ctrl-C.
 
 ## Android
 
 `Android/` is a Gradle/NDK project (Android Gradle plugin 9.4.0, Gradle 9.6.0 through the wrapper) whose
-`externalNativeBuild` points at this repository's root `CMakeLists.txt` (`targets SDLLaunch ut2004_android_bridge
+`externalNativeBuild` points at this repository's root `CMakeLists.txt` (`targets SDLLaunch ut2003_android_bridge
 OpenAL`), built for `armeabi-v7a`, `arm64-v8a` and `x86_64` in one APK (x86 Chromebooks and the emulator run the
 last). It needs platform 36 (`compileSdk`; `targetSdk` is 34, `minSdk` 24), build-tools 36.0.0, NDK
 28.2.13676358 and CMake 4.1.2 or newer. Ubuntu's packages install the SDK parts into `/usr/lib/android-sdk`;
@@ -318,7 +319,7 @@ cd Android
 - The Android inis (`Engine/Config/android/Default.ini` and `DefUser.ini`, generated by `tools/dev/sync-android-ini.py`
   from the native ones: `RenderDevice=GL4ESDrv.GL4ESRenderDevice`; `--check` fails when they are not that) are in the
   APK and installed into the game folder's `System/` before every start, only where they differ, so the pad layout
-  (the right stick's click is Use) comes with the app. `UT2004.ini` and `User.ini` are never installed: the engine
+  (the right stick's click is Use) comes with the app. `UT2003.ini` and `User.ini` are never installed: the engine
   derives them from these on a folder without them, and a `User.ini` that exists keeps its own bindings.
 - The Gradle daemon runs on an installed JDK 17 (`Android/gradle/gradle-daemon-jvm.properties`), whatever `java` is
   on the `PATH` or Android Studio's own JDK.
@@ -363,35 +364,35 @@ adds that render device's `-*RENDERER` switch after any command line the launche
 the device it last started with, also under "The game's choice": a device whose GPU draws the default wrong is
 switched once.
 
-The engine reads its game folder by path (the JNI bridge sets `UT2004_ANDROID_BASEDIR` and the cwd); the launcher
+The engine reads its game folder by path (the JNI bridge sets `UT2003_ANDROID_BASEDIR` and the cwd); the launcher
 (`MainActivity`) chooses which:
 
-- Internal storage (`/data/data/com.ut2004.android/files/UT2004`): fast, deleted with the app, no permission.
-  "Choose the UT2004 folder" opens Android's folder picker, which gives the app that folder only, and "Copy to
+- Internal storage (`/data/data/com.ut2003.android/files/UT2003`): fast, deleted with the app, no permission.
+  "Choose the UT2003 folder" opens Android's folder picker, which gives the app that folder only, and "Copy to
   internal storage" copies it in (only what is new or changed: a stopped copy resumes); with no folder chosen yet it
-  opens the picker first. "Copy settings and saves" writes the internal copy's `System/UT2004.ini`,
+  opens the picker first. "Copy settings and saves" writes the internal copy's `System/UT2003.ini`,
   `System/User.ini` and `Save/` back to the chosen folder.
-- A UT2004 folder in place: `Android/data/com.ut2004.android/files/UT2004` on shared storage or an SD card needs no
-  permission; `/sdcard/UT2004` or `UT2004` at the top of an SD card needs All files access (the storage permission
+- A UT2003 folder in place: `Android/data/com.ut2003.android/files/UT2003` on shared storage or an SD card needs no
+  permission; `/sdcard/UT2003` or `UT2003` at the top of an SD card needs All files access (the storage permission
   on Android 10 and earlier), which the launcher asks for, with the copy as the alternative, only when the game is
   started from there.
 
 A travel URL can be passed from adb:
 
 ```bash
-adb shell am start -n com.ut2004.android/.MainActivity \
-  --es com.ut2004.android.ARGS 'ONS-Dria?Game=Onslaught.ONSOnslaughtGame?bAutoNumBots=True?QuickStart=True?bPlayerMustBeReady=False'
+adb shell am start -n com.ut2003.android/.MainActivity \
+  --es com.ut2003.android.ARGS 'DM-Antalus?Game=XGame.xDeathMatch?NumBots=4'
 ```
 
-`GameActivity` is not exported; launch `MainActivity`. GLog goes to logcat (tag `UT2004`).
+`GameActivity` is not exported; launch `MainActivity`. GLog goes to logcat (tag `UT2003`).
 
 ## Verifying a build
 
 ```bash
 # Every compiled-in device is in the native binary:
-nm -C build-native/Source/SDLLaunch/ut2004-pixo.bin | grep -c UOpenGLRenderDevice
-nm -C build-native/Source/SDLLaunch/ut2004-pixo.bin | grep -c UGL4ESRenderDevice
-nm -C build-native/Source/SDLLaunch/ut2004-pixo.bin | grep -c UPixoRenderDevice
+nm -C build-native/Source/SDLLaunch/ut2003-pixo.bin | grep -c UOpenGLRenderDevice
+nm -C build-native/Source/SDLLaunch/ut2003-pixo.bin | grep -c UGL4ESRenderDevice
+nm -C build-native/Source/SDLLaunch/ut2003-pixo.bin | grep -c UPixoRenderDevice
 # The web artifact's descriptor:
 python3 -c "import json;print(json.load(open('build-wasm-perf/Source/SDLLaunch/meta.json'))['abiVersion'])"
 ```
@@ -413,12 +414,12 @@ python3 vendor/release/package.py archive linux-x86_64 --version 1.2.0 --out <di
 python3 vendor/release/package.py notes --version 1.2.0 --kind release   # the release text's install part
 ```
 
-`archive <platform>` writes `ut2004-<version>-<platform>`: `linux-x86` (`.tar.gz`, from `build-native`:
-`ut2004-pixo.bin`, `libopenal.so` and `ucc-bin`), `linux-x86_64` (from `build-native64`: `ut2004.bin`, `libopenal.so`
-and `ucc-bin`), `windows-x86` (`.zip`, from `build-windows`: `ut2004-pixo.exe`, `pixomatic.dll`, `OpenAL32.dll` and
-`ucc.exe`) and `windows-x86_64` (from `build-windows64`: `ut2004.exe`, `OpenAL32.dll` and `ucc.exe`). Each holds
+`archive <platform>` writes `ut2003-<version>-<platform>`: `linux-x86` (`.tar.gz`, from `build-native`:
+`ut2003-pixo.bin`, `libopenal.so` and `ucc-bin`), `linux-x86_64` (from `build-native64`: `ut2003.bin`, `libopenal.so`
+and `ucc-bin`), `windows-x86` (`.zip`, from `build-windows`: `ut2003-pixo.exe`, `pixomatic.dll`, `OpenAL32.dll` and
+`ucc.exe`) and `windows-x86_64` (from `build-windows64`: `ut2003.exe`, `OpenAL32.dll` and `ucc.exe`). Each holds
 `System/` with those files and `Engine/Config/Default.ini` and `DefUser.ini`, and a `README.txt` for its platform.
-`archive android` copies the APK Gradle's `assembleRelease` wrote as `ut2004-<version>-android-test.apk`, or
+`archive android` copies the APK Gradle's `assembleRelease` wrote as `ut2003-<version>-android-test.apk`, or
 `-android-release.apk` with `--kind release`.
 
 ## CI
@@ -428,7 +429,7 @@ and `ucc-bin`), `windows-x86` (`.zip`, from `build-windows`: `ut2004-pixo.exe`, 
 reference `legacy-karma` (in an `ubuntu:24.04` container), `windows` and `windows64`, `wasm-perf` and the Android
 APK; asserts the physics each binary carries, the Windows imports, the web descriptor and that the APK packages all
 three ABIs and is signed with the key the job made; and uploads each platform's release archive and the APK
-(`ut2004-<version>-android-test.apk`, `assembleRelease` signed with that throwaway key: it cannot update an installed
+(`ut2003-<version>-android-test.apk`, `assembleRelease` signed with that throwaway key: it cannot update an installed
 release) for 7 days, the physics reference's binaries as they are. The web build links empty stand-ins for two asset
 files and uploads nothing. The version is `package.py version`'s. A push to `main` also replaces the rolling `latest`
 release with the archives, the APK and the packer's notes. CI does not run the game, and it makes no versioned
@@ -440,14 +441,14 @@ release.
 drive a virtual SDL game controller that takes the pad's place, run console commands and watch the view and the pawn
 once per input update. `tools/dev/inputtest/run.sh <run-tree> <scenario> <out-dir> [<args>]` runs the native build
 under Xvfb with it and feeds it a scenario (`move.scen`: the move stick's speed against tilt and its directions on
-DM-Rankin); `rate.py` gives the turn rate, the speed, the move direction and the walking share from the log.
+DM-Antalus); `rate.py` gives the turn rate, the speed, the move direction and the walking share from the log.
 
 ## Layout
 
 | Dir | What |
 |---|---|
-| `Source/` | the engine C++: Core, Engine, Fire, IpDrv, XGame, XInterface, UWeb, Onslaught, ALAudio, the render/viewport/net drivers, the `SDLLaunch`/`UCC` launchers (plus Epic's Windows/editor code the build does not compile) |
-| `Thirdparty/` | zlib, Vorbis, Speex, the OpenAL headers, Pixomatic (the closed library, vendored on purpose), `metoolkit_dummy` (Epic's stub Karma libraries; the build does not use them) |
+| `Source/` | the engine C++: Core, Engine, Fire, IpDrv, XGame, XInterface, UWeb, ALAudio, the render/viewport/net drivers, the `SDLLaunch`/`UCC` launchers (plus Epic's Windows/editor code the build does not compile) |
+| `Thirdparty/` | zlib, Vorbis, the OpenAL headers, Pixomatic (the closed library, vendored on purpose), `metoolkit_dummy` (Epic's stub Karma libraries; the build does not use them) |
 | `Engine/Config/` | the tracked inis: the native set, `android/` (the set the APK installs) and `web/`, the set the web link embeds ([Engine/Config/README.md](Engine/Config/README.md)) |
 | `vendor/glue/` | the ABI header and shims the web build bakes in |
 | `Android/` | the Gradle/NDK project |
