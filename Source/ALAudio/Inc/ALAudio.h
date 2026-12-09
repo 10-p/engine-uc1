@@ -24,6 +24,8 @@ Revision history:
 
 #ifdef WIN32
 #include <windows.h>
+// <windows.h> defines PlaySound as PlaySoundA/PlaySoundW, which would rename UAudioSubsystem::PlaySound here.
+#undef PlaySound
 #endif
 
 #include "Core.h"

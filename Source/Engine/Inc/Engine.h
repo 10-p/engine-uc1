@@ -64,7 +64,7 @@ ENGINE_API extern class FTempLineBatcher*	GTempLineBatcher;
 #define MAX_ORTHOZOOM	16000000.0	/* Limit of 2D viewport zoom out */
 
 // Karma Includes
-#if !defined(_XBOX) && !defined(__PSX2_EE__) && !defined(__GCN__) && !defined(__LINUX__)
+#if !defined(_XBOX) && !defined(__PSX2_EE__) && !defined(__GCN__) && !defined(__LINUX__) && !defined(NO_KARMA)
 #ifndef WITH_KARMA
 #  define WITH_KARMA
 #endif
@@ -89,6 +89,10 @@ ENGINE_API extern class FTempLineBatcher*	GTempLineBatcher;
 
 	const MeReal K_Rad2U = (MeReal)10430.2192;
 	const MeReal K_U2Rad = (MeReal)0.000095875262;
+#endif
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
 #endif
 
 /*-----------------------------------------------------------------------------
@@ -478,3 +482,6 @@ enum ETerrainBrush
 -----------------------------------------------------------------------------*/
 #endif
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

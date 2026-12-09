@@ -6,6 +6,10 @@
 		* Created by Warren Marshall
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 struct FDecorationType
 {
 	class UStaticMesh*	StaticMesh;
@@ -21,3 +25,6 @@ struct FDecorationType
 	The End.
 ----------------------------------------------------------------------------*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

@@ -12,7 +12,8 @@
 	Standard OpenAL functions.
 -----------------------------------------------------------------------------*/
 
-#ifndef WIN32
+// Every build binds OpenAL at run time (OpenAL32.dll / libopenal.so beside the binary; statically on the web).
+#ifndef DYNAMIC_BIND
 #define DYNAMIC_BIND 1
 #endif
 

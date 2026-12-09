@@ -6,6 +6,10 @@
 		* Created by Jack Porter
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 #ifndef _UNRENDERRESOURCE_H_
 #define _UNRENDERRESOURCE_H_
 
@@ -844,3 +848,6 @@ class ENGINE_API UIndexBuffer : public URenderResource
 	The End.
 ------------------------------------------------------------------------------------*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

@@ -7,6 +7,15 @@
 		* Wave modification code by Erik de Neve
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
+// Windows headers define PlaySound as PlaySoundA/PlaySoundW.
+#ifdef PlaySound
+#undef PlaySound
+#endif
+
 class USound;
 class UStreamingSound;
 class UAudioSubsystem;
@@ -390,3 +399,6 @@ public:
 	The End.
 -----------------------------------------------------------------------------*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

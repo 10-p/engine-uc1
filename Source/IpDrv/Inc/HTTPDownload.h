@@ -5,6 +5,10 @@
 Revision history:
 	* Created by Jack Porter
 =============================================================================*/
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
 #ifndef UHTTPDownload_H
 #define UHTTPDownload_H
 
@@ -67,3 +71,7 @@ class UHTTPDownload : public UDownload
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

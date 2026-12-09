@@ -6,6 +6,10 @@
 		* Created by Daniel Vogel
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 enum EParticleFlags
 {
 	PTF_None			= 0,
@@ -179,3 +183,6 @@ public:
 	The End.
 ----------------------------------------------------------------------------*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

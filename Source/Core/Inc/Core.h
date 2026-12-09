@@ -83,10 +83,12 @@ public:
 #define CONSOLE 1
 #endif
 
-#if _MSC_VER || __ICC || __LINUX__
+#if _MSC_VER || __ICC || __INTEL_COMPILER
 	#define SUPPORTS_PRAGMA_PACK 1
 #else
-	#define SUPPORTS_PRAGMA_PACK 0
+    #ifndef SUPPORTS_PRAGMA_PACK
+	    #define SUPPORTS_PRAGMA_PACK 0
+    #endif
 #endif
 
 #ifdef _WIN64

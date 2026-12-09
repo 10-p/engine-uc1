@@ -1182,7 +1182,7 @@ void* FStaticLightMapTexture::GetRawTextureData(INT MipIndex)
 {
 	guard(FStaticLightMapTexture::GetRawTextureData);
 
-	check( GIsEditor || GIsOpenGL );
+	check( GIsEditor || GIsOpenGL || GIsPixomatic );
 
 	if( !Data[MipIndex].Num() )
 		Data[MipIndex].Load();

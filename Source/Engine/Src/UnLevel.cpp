@@ -175,7 +175,7 @@ void ULevel::DetailChange( EDetailMode NewDetailMode )
 {
 	guard(ULevel::DetailChange);
     GCoronaRender.Reset(); // sjs - flag corona rendering to reset, it will have dandling ptrs now
-	GetLevelInfo()->DetailMode = NewDetailMode;
+	GetLevelInfo()->DetailMode = GIsPixomatic ? DM_Low : NewDetailMode;
 	if( GetLevelInfo()->Game )
 		GetLevelInfo()->Game->eventDetailChange();
 	for(INT ActorIndex = 0;ActorIndex < Actors.Num();ActorIndex++)

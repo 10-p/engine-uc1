@@ -1971,7 +1971,7 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 
 
 	// Render child scene nodes first if not using stencil.
-	if( !(GIsEditor || SceneNode->Viewport->RenDev->UseStencil ) )
+	if( !(GIsPixomatic && SceneNode->Viewport->RenDev->SkyboxHack) && !(GIsEditor || SceneNode->Viewport->RenDev->UseStencil ) )
 	{
 		UBOOL RequiresClear = 0;
 		for(TList<FLevelSceneNode*>* Child = RenderState.ChildSceneNodes;Child;Child = Child->Next)
@@ -2098,6 +2098,19 @@ void RenderLevel(FLevelSceneNode* SceneNode,FRenderInterface* RI)
 			Child->Element->Render(RI);
 			delete Child->Element;
 		}
+	}
+
+	// The below assumes that there is only one level of child scenenodes, but then again, we already assume that 
+	// there are no mirrors and warp portals so it's not really a restriction.
+	if( (GIsPixomatic && SceneNode->Viewport->RenDev->SkyboxHack) && !SceneNode->Parent )
+	{
+		RI->PixoSetHint( PIXOHINT_Skybox );
+		for(TList<FLevelSceneNode*>* Child = RenderState.ChildSceneNodes;Child;Child = Child->Next)
+		{
+			Child->Element->Render(RI);
+			delete Child->Element;
+		}
+		RI->PixoResetHint( PIXOHINT_Skybox );
 	}
 
 	// Render translucent actors.

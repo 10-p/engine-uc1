@@ -6,6 +6,10 @@
 		* Created by Andrew Scheidecker
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 //
 //  EClippingFlag
 //
@@ -230,7 +234,8 @@ public:
 		INT StartY,
 		const TCHAR* Text,
 		class UFont* Font,
-		FColor Color
+		FColor Color,
+		UBOOL IsRenderTarget=0
 		);
 
 	// FRenderResource interface.
@@ -1060,4 +1065,8 @@ public:
 	}
 };
 
+#endif
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
 #endif

@@ -12,6 +12,7 @@
 // ("every platform except the consoles and the Unixes"); `&& _MSC_VER` states what it is reaching for.
 #if !__PSX2_EE__ && !__GCN__ && !__LINUX__ && !_XBOX && _MSC_VER
 #include "NVTriStrip.h"
+#define HAS_NVTRISTRIP 1
 #endif
 
 //WD: added CONST_INT32_PS for F32vec4 classes and masking convenience respectively.
@@ -899,9 +900,11 @@ void FCanvasUtil::DrawTile(FLOAT X1,FLOAT Y1,FLOAT X2,FLOAT Y2,FLOAT U1,FLOAT V1
 //	FCanvasUtil::DrawString
 //
 
-INT FCanvasUtil::DrawString(INT StartX,INT StartY,const TCHAR* Text,UFont* Font,FColor Color)
+INT FCanvasUtil::DrawString(INT StartX,INT StartY,const TCHAR* Text,UFont* Font,FColor Color,UBOOL IsRenderTarget)
 {
 	guard(FCanvasUtil::DrawString);
+
+    UBOOL FlipTex = ((IsRenderTarget) && (GIsOpenGL));
 
 	Color = Color.RenderColor();
 
@@ -955,7 +958,14 @@ INT FCanvasUtil::DrawString(INT StartX,INT StartY,const TCHAR* Text,UFont* Font,
 				INT CVSize = Char.VSize;
 
 				// Draw.
-				DrawTile(X,Y,X + CUSize,Y + CVSize,CU,CV,CU + CUSize,CV + CVSize,0.0f,Font->Pages(NewPage).Texture,Color);
+				INT CharVSize = CVSize;
+				if (FlipTex)
+				{
+					CV += CVSize;
+					CVSize = -CVSize;
+				}
+
+				DrawTile(X,Y,X + CUSize,Y + CharVSize,CU,CV,CU + CUSize,CV + CVSize,0.0f,Font->Pages(NewPage).Texture,Color);
 
 				// Update underline status.
 				if( bDrawUnderline )
@@ -1065,7 +1075,7 @@ INT FRawIndexBuffer::Stripify()
 {
 	guard(FRawIndexBuffer::Stripify);
 
-#if !__PSX2_EE__ && !__GCN__ && !__LINUX__ && !_XBOX
+#if HAS_NVTRISTRIP
 
 	PrimitiveGroup*	PrimitiveGroups = NULL;
 	_WORD			NumPrimitiveGroups = 0;
@@ -1099,7 +1109,7 @@ void FRawIndexBuffer::CacheOptimize()
 {
 	guard(FRawIndexBuffer::CacheOptimize);
 
-#if !__PSX2_EE__ && !__GCN__ && !__LINUX__ && !_XBOX
+#if HAS_NVTRISTRIP
 
 	PrimitiveGroup*	PrimitiveGroups = NULL;
 	_WORD			NumPrimitiveGroups = 0;

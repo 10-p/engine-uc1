@@ -1,3 +1,7 @@
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 class AFluidSurfaceInfo;
 
 class ENGINE_API UFluidSurfacePrimitive : public UPrimitive
@@ -234,3 +238,7 @@ public:
 	virtual INT GetSize();
 	virtual void GetContents(void* Data);
 };
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

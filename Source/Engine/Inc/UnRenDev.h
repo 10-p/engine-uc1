@@ -8,6 +8,10 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 #ifndef _UNRENDEV_H_
 #define _UNRENDEV_H_
 
@@ -300,3 +304,6 @@ class ENGINE_API URenderDevice : public USubsystem
 	The End.
 ------------------------------------------------------------------------------------*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

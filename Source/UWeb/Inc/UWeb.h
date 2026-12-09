@@ -7,6 +7,10 @@ Revision history:
 	* Modified by Michel Comeau
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 #include "Engine.h"
 
 #if !_MSC_VER
@@ -98,3 +102,7 @@ public:
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

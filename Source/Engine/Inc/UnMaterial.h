@@ -1,3 +1,7 @@
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 
 
 //
@@ -175,4 +179,6 @@ class ENGINE_API UTexCoordMaterial : public URenderedMaterial
 	The End.
 -----------------------------------------------------------------------------*/
 
-
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

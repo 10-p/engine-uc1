@@ -15,6 +15,10 @@
 
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 #define MESHANIM_VERSION 1
 
 // Forward decl.
@@ -1327,4 +1331,6 @@ class ENGINE_API UMeshAnimation : public UObject
 	The End.
 ----------------------------------------------------------------------------*/
 
-
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

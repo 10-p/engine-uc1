@@ -6,6 +6,10 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 #ifndef _UNRENDER_H_
 #define _UNRENDER_H_
 
@@ -677,3 +681,7 @@ ENGINE_API extern FLOAT GAutoFovFrameBase;
 ENGINE_API FLOAT ufrontHudScaleFactor( INT SizeX, INT SizeY );
 
 #endif // UFRONT_AUTOFOV_H
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

@@ -208,7 +208,8 @@ void UScriptedTexture::execDrawText(FFrame& Stack,RESULT_DECL)
 		StartY,
 		*Text,
 		Font,
-		Color
+		Color,
+		1
 		);
 
 	unguardexec;
@@ -239,7 +240,8 @@ void UScriptedTexture::execTextSize(FFrame& Stack,RESULT_DECL)
 		0,
 		*Text,
 		Font,
-		FColor(0,0,0,0)
+		FColor(0,0,0,0),
+		1
 		);
 	*SizeY = Font->Pages(0).Characters(0).VSize;
 

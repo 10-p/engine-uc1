@@ -426,7 +426,7 @@ void UTerrainSector::GenerateTriangles()
 		// non-texture or alphatexture: render with alphamap
 		UTexture* LayerTexture = Cast<UTexture>(Info->Layers[SectorLayers(i)].Texture);
 		//!!vogel: OPENGL TODO
-		if( ForceAlphaMap || !LayerTexture || LayerTexture->IsTransparent() || GIsOpenGL )
+		if( ForceAlphaMap || !LayerTexture || LayerTexture->IsTransparent() || GIsOpenGL || GIsPixomatic )
 		{
 			PassLayers.AddItem( SectorLayers(i) );
 
@@ -1514,7 +1514,7 @@ inline FColor ATerrainInfo::GetTextureColor( INT x, INT y, UTexture* Texture )
 	return Color;
 }
 
-#if CONSOLE || __LINUX__
+#if CONSOLE || __LINUX__ || !_MSC_VER
 void ATerrainInfo::SetTextureColor( INT x, INT y, UTexture* Texture, FColor& Color )
 #else
 inline void ATerrainInfo::SetTextureColor( INT x, INT y, UTexture* Texture, FColor& Color )
@@ -1542,7 +1542,7 @@ inline void ATerrainInfo::SetTextureColor( INT x, INT y, UTexture* Texture, FCol
 	}
 }
 
-#if CONSOLE || __LINUX__
+#if CONSOLE || __LINUX__ || !_MSC_VER
 void ATerrainInfo::SetLayerAlpha( FLOAT x, FLOAT y, INT Layer, BYTE Alpha, UTexture* InAlphaMap )
 #else
 inline void ATerrainInfo::SetLayerAlpha( FLOAT x, FLOAT y, INT Layer, BYTE Alpha, UTexture* InAlphaMap )
@@ -3383,7 +3383,7 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 				
 				if( SceneNode->Viewport->Actor->RendMap==REN_LightingOnly )
 				{
-					RI->EnableLighting(1, 1, 1, NULL, 1, FSphere(FVector(0,0,0),-1.0f));
+					RI->EnableLighting(!GIsPixomatic, 1, 1, NULL, 1, FSphere(FVector(0,0,0),-1.0f));
 					RI->SetMaterial(TerrainMaterial);
 				}
 				else if(	SceneNode->Viewport->Actor->RendMap==REN_PlainTex )
@@ -3393,10 +3393,11 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 				}
 				else
 				{
-					RI->EnableLighting(1, 1, 1, NULL, 0, FSphere(FVector(0,0,0),-1.0f)); // sjs
+					RI->EnableLighting(!GIsPixomatic, 1, 1, NULL, 0, FSphere(FVector(0,0,0),-1.0f)); // sjs
 					RI->SetMaterial(TerrainMaterial);
 				}
 
+				if( !GIsPixomatic )
                 for( int i=0; i<8; i++ ) // sjs
                 {
                     RI->SetLight( i, RenderThings[t].DynLights[i] );

@@ -6,6 +6,10 @@
 		* Created by Steven Polge
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
+
 class ENGINE_API APlayerController;
 
 enum ETestMoveResult
@@ -16,3 +20,6 @@ enum ETestMoveResult
 	TESTMOVE_HitGoal = 5,
 };
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif

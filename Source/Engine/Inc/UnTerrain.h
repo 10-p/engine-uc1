@@ -5,6 +5,10 @@
 	Revision history:
 		* Created by Jack Porter
 =============================================================================*/
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)
+#endif
 /*------------------------------------------------------------------------------
     Misc stuff.
 ------------------------------------------------------------------------------*/
@@ -552,3 +556,6 @@ class ENGINE_API ATerrainInfo : public AInfo
 	The End.
 ----------------------------------------------------------------------------*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif
