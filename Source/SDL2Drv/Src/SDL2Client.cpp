@@ -34,8 +34,8 @@ void USDL2Client::StaticConstructor()
     new(GetClass(),TEXT("StartupFullscreen"), RF_Public)UBoolProperty(CPP_PROPERTY(StartupFullscreen), TEXT("Display"), CPF_Config );
     // Native desktop fullscreen: borderless at the display's own mode, or exclusive (USDL2Viewport::ResizeViewport).
     new(GetClass(),TEXT("BorderlessFullscreen"), RF_Public)UBoolProperty(CPP_PROPERTY(BorderlessFullscreen), TEXT("Display"), CPF_Config );
-    // The retail key the game's own "Enable Joystick" option writes (GUI2K4: `set ini:Engine.Engine.ViewportManager
-    // UseJoystick`); on by default.
+    // The retail key the game's own "Enable Joystick" option writes (XInterface's Tab_IForceSettings: `set
+    // ini:Engine.Engine.ViewportManager UseJoystick`); on by default.
     new(GetClass(),TEXT("UseJoystick"),       RF_Public)UBoolProperty(CPP_PROPERTY(UseJoystick),       TEXT("Joystick"), CPF_Config );
     // The pad's menu cursor speed (USDL2Viewport::MovePadCursor); read every tick.
     new(GetClass(),TEXT("PadCursorSeconds"),  RF_Public)UFloatProperty(CPP_PROPERTY(PadCursorSeconds), TEXT("Joystick"), CPF_Config );

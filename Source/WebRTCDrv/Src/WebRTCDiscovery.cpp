@@ -3,7 +3,7 @@
 
 	Kept out of the stock IpDrv query path (MasterServerClient.cpp), which only
 	keeps a thin hook that calls these and fires the stock delegates. A script-level
-	driver is not possible (the shipped GUI2K4.u hardcodes Spawn(class'LANQueryClient')
+	driver is not possible (the shipped XInterface.u hardcodes Spawn(class'LANQueryClient')
 	and the build has no ucc to compile a new class), so the host-glue calls and the
 	FServerResponseLine building live here, in this package. FServerResponseLine is an
 	Engine type, so this is a one-way IpDrv -> WebRTCDrv dependency resolved at link time.
