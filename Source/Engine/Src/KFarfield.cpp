@@ -20,7 +20,11 @@ QWORD KModelsToKey(McdModelID m1, McdModelID m2)
 {
 	guardSlow(KModelsToKey);
 
+#if PLATFORM_32BITS
 	check(sizeof(QWORD) == 2 * sizeof(McdModelID));
+#elif PLATFORM_64BITS
+	check(sizeof(QWORD) == sizeof (PTRINT));
+#endif
 
 	// Make sure m1 is the 'lower' pointer.
 	if(m2 > m1)
@@ -31,9 +35,20 @@ QWORD KModelsToKey(McdModelID m1, McdModelID m2)
 	}
 
 	QWORD Key;
-	McdModelID* models = (McdModelID*)&Key;
-	models[0] = m1;
-	models[1] = m2;
+
+#if PLATFORM_32BITS
+    // Commented code below is an Aliasing Violation!
+	//McdModelID* models = (McdModelID*)&Key;
+	//models[0] = m1;
+	//models[1] = m2;
+    Key = (((QWORD) m1) << 32) | ((QWORD) m2);
+#elif PLATFORM_64BITS
+    // I'm a gambling man. I'll bet that the loworder bits are still unique
+    //  enough for this key generation...yikes.  --ryan.
+    Key = (QWORD) (((((PTRINT) m1) & 0xFFFFFFFF) << 32) | (((PTRINT) m2) & 0xFFFFFFFF));
+#else
+    #error Please define your platform.
+#endif
 
 	return Key;
 

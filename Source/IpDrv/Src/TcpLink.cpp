@@ -216,7 +216,7 @@ UBOOL ATcpLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		}
 	}
 
-	INT* CheckSocket;
+	PTRINT* CheckSocket;
 	switch( LinkState )
 	{
 		case STATE_Connecting:

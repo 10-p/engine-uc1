@@ -1665,6 +1665,8 @@ static const FNativePlaceholder GNativePlaceholders[] =
 	{ TEXT("Engine"), TEXT("xEmitter"),             TEXT("mpSprings"),       (INT)sizeof(void*), PH_Member },	// Spring*
 	{ TEXT("Engine"), TEXT("ShadowBitmapMaterial"), TEXT("TextureInterfaces"), (INT)(2*sizeof(void*)), PH_Member },	// FAuxRenderTarget*[2]
 	{ TEXT("Engine"), TEXT("ScriptedTexture"),      TEXT("RenderTarget"),    (INT)sizeof(void*), PH_Member },	// FAuxRenderTarget*
+	{ TEXT("IpDrv"),  TEXT("InternetLink"),         TEXT("Socket"),          (INT)sizeof(void*), PH_Member },	// SOCKET (a pointer-sized handle on Win64)
+	{ TEXT("IpDrv"),  TEXT("InternetLink"),         TEXT("RemoteSocket"),    (INT)sizeof(void*), PH_Member },	// SOCKET
 	{ TEXT("IpDrv"),  TEXT("InternetLink"),         TEXT("PrivateResolveInfo"), (INT)sizeof(void*), PH_Member },	// FResolveInfo*
 	{ TEXT("IpDrv"),  TEXT("MasterServerLink"),     TEXT("LinkPtr"),         (INT)sizeof(void*), PH_Member },	// FMasterServerLink*
 	{ TEXT("IpDrv"),  TEXT("MasterServerClient"),   TEXT("MSLinkPtr"),       (INT)sizeof(void*), PH_Member },	// FMasterServerClientLink*

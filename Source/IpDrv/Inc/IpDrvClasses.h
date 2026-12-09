@@ -61,9 +61,9 @@ class IPDRV_API AInternetLink : public AInternetInfo
 {
 public:
     BYTE LinkMode GCC_PACK(4);
-    INT Socket;
+    PTRINT Socket;
     INT Port;
-    INT RemoteSocket;
+    PTRINT RemoteSocket;
     PTRINT PrivateResolveInfo;
     INT DataPending;
     BYTE ReceiveMode;

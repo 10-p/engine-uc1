@@ -132,7 +132,7 @@ void MEAPI KPoolMallocPutStruct(MePool* u, void* s)
 
     if (pool->usedStructs == 0)
         MeWarning(0, "%s\n","MePoolMallocPutStruct: Putting structure back "
-            "into pool 0x%08x with no allocated structs.",(long) pool);
+            "into pool 0x%08x with no allocated structs.",(INT)(PTRINT) pool);
 
     if (s != 0)
     {
