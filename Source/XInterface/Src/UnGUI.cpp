@@ -190,9 +190,19 @@ void  UGUIController::NativePostRender(UCanvas* Canvas)
 		MenuStack(i)->Draw(Canvas);
 	}
 
+	// While a game pad moves the cursor the system cursor is hidden: the GUI draws its own at the system cursor's place
+	// (NativePreRender took its position).
+	UViewport* OwnerViewport = Master->Client->Viewports(0);
+	const UBOOL PadCursor = OwnerViewport->bWindowsMouseAvailable && OwnerViewport->bPadCursor;
+
+	// Whether the cursor is over a control that takes input (a game pad's A clicks it there).
+	UGUIComponent* Under = UnderCursor(MouseX, MouseY);
+	OwnerViewport->bCursorOverControl = Under && Under->bAcceptsInput
+		&& !Under->IsA(UGUIPage::StaticClass()) && !Under->IsA(UGUIPanel::StaticClass());
+
 	// Render the Mouse Cursor if we are not using the windows cusor.  Otherwise set the cursor index
 
-	if (!Master->Client->Viewports(0)->bWindowsMouseAvailable)
+	if (!OwnerViewport->bWindowsMouseAvailable || PadCursor)
 	{
 		
 		UMaterial* MouseMat;
@@ -1938,6 +1948,23 @@ UBOOL UGUIPage::NativeKeyEvent(BYTE& iKey, BYTE& State, FLOAT Delta )
 		
 	if ( Super::NativeKeyEvent(iKey, State, Delta) )
 		return true;
+
+	// While a game pad has the cursor (its D-pad is the arrow keys), an arrow key no control used moves the focus as
+	// Tab does: down and right to the next control, up and left to the previous one.
+	UViewport* Viewport = Controller && Controller->Master && Controller->Master->Client && Controller->Master->Client->Viewports.Num()
+		? Controller->Master->Client->Viewports(0) : NULL;
+	if ( Viewport && Viewport->bPadCursor && (State == IST_Press || State == IST_Hold)
+		&& (iKey == IK_Up || iKey == IK_Down || iKey == IK_Left || iKey == IK_Right) )
+	{
+		UGUIComponent* Focused = this;
+		while ( Cast<UGUIMultiComponent>(Focused) && ((UGUIMultiComponent*)Focused)->FocusedControl )
+			Focused = ((UGUIMultiComponent*)Focused)->FocusedControl;
+		if ( iKey == IK_Down || iKey == IK_Right )
+			Focused->eventNextControl(NULL);
+		else
+			Focused->eventPrevControl(NULL);
+		return true;
+	}
 
 	// Handle Close	-- Add support for aborting
 
