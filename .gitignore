@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────
-# engine-ut2004 — ignore rules. This repo holds the UT2004 PORT SOURCE only;
-# game assets (~5.8 GB) live out of tree (the web build reads two files from
+# engine-ut2003 — ignore rules. This repo holds the UT2003 PORT SOURCE only;
+# game assets (~2.4 GB) live out of tree (the web build reads two files from
 # $UE_ASSETS_DIR) and are never tracked here.
 # ──────────────────────────────────────────────────────────────────────────
 
