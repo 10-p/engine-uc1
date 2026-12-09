@@ -60,7 +60,7 @@
         {
             "name": "wasm",
             "displayName": "Web (Emscripten/WASM) -- dev default",
-            "description": "Emscripten web build: -O2 + DWARF + assertions + exception catching. The everyday dev build and the shipped -debug binary: named stacks and readable errors at a playable speed. The largest of the three (DWARF plus un-cleaned-up inlining). Builds in build-wasm/. Run `source <emsdk>/emsdk_env.sh` first (sets EMSDK). Requires -DUE_ASSETS_DIR=<UT2004 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
+            "description": "Emscripten web build: -O2 + DWARF + assertions + exception catching. The everyday dev build and the shipped -debug binary: named stacks and readable errors at a playable speed. The largest of the three (DWARF plus un-cleaned-up inlining). Builds in build-wasm/. Run `source <emsdk>/emsdk_env.sh` first (sets EMSDK). Requires -DUE_ASSETS_DIR=<UT2003 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
             "generator": "Unix Makefiles",
             "binaryDir": "${sourceDir}/build-wasm",
             "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
@@ -72,7 +72,7 @@
         {
             "name": "wasm-debug",
             "displayName": "Web (Emscripten/WASM) -- -O0, last resort",
-            "description": "Emscripten web build: -O0, nothing inlined, every local live. For when the optimiser is the suspect (a bug that shows at one -O level and not another is almost always undefined behaviour). Several times the wasm size and a much slower boot. Builds in build-wasm-debug/. Requires -DUE_ASSETS_DIR=<UT2004 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
+            "description": "Emscripten web build: -O0, nothing inlined, every local live. For when the optimiser is the suspect (a bug that shows at one -O level and not another is almost always undefined behaviour). Several times the wasm size and a much slower boot. Builds in build-wasm-debug/. Requires -DUE_ASSETS_DIR=<UT2003 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
             "inherits": "wasm",
             "binaryDir": "${sourceDir}/build-wasm-debug",
             "cacheVariables": {
@@ -82,7 +82,7 @@
         {
             "name": "wasm-perf",
             "displayName": "Web (Emscripten/WASM) -- max performance",
-            "description": "Emscripten web build: -O3, assertions off, no debug info (a side symbol map) -- the shipping build. Builds in build-wasm-perf/. Run `source <emsdk>/emsdk_env.sh` first. Requires -DUE_ASSETS_DIR=<UT2004 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
+            "description": "Emscripten web build: -O3, assertions off, no debug info (a side symbol map) -- the shipping build. Builds in build-wasm-perf/. Run `source <emsdk>/emsdk_env.sh` first. Requires -DUE_ASSETS_DIR=<UT2003 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
             "inherits": "wasm",
             "binaryDir": "${sourceDir}/build-wasm-perf",
             "cacheVariables": {
