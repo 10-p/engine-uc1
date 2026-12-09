@@ -355,12 +355,12 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 				if( Abs(Speed) > DeadZone ) 
 				{
 					if( Speed > 0 )
-						Speed = (Speed-DeadZone)/(1.f-DeadZone);
+						Speed = (Speed-DeadZone)/(0.5f-DeadZone);
 					else	
-						Speed = -(-Speed-DeadZone)/(1.f-DeadZone);
+						Speed = -(-Speed-DeadZone)/(0.5f-DeadZone);
 
 					//!!vogel
-#if 1
+#if 0
 					*Axis += SpeedBase * Speed * Invert;
 #else
 // amb ---
