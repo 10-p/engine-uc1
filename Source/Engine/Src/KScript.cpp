@@ -25,6 +25,7 @@ void AActor::execKGetRBQuaternion( FFrame& Stack, RESULT_DECL )
 
 	FQuat Res(0, 0, 0, 1);
 
+#ifdef WITH_KARMA
 	McdModelID model = this->getKModel();
 	if(!model)
 	{
@@ -45,6 +46,7 @@ void AActor::execKGetRBQuaternion( FFrame& Stack, RESULT_DECL )
 	Res.X = q[1];
 	Res.Y = q[2];
 	Res.Z = q[3];
+#endif
 
 	*(FQuat*)Result = Res; 
 
@@ -58,6 +60,7 @@ void AActor::execKGetRigidBodyState( FFrame& Stack, RESULT_DECL )
 	P_GET_STRUCT_REF(FKRigidBodyState, RBstate);
 	P_FINISH;
 
+#ifdef WITH_KARMA
 	McdModelID model = this->getKModel();
     if(!model)
         return;
@@ -88,6 +91,7 @@ void AActor::execKGetRigidBodyState( FFrame& Stack, RESULT_DECL )
 	RBstate->AngVel.X = tmp[0];
 	RBstate->AngVel.Y = tmp[1];
 	RBstate->AngVel.Z = tmp[2];
+#endif
 
 	unguard;
 }
@@ -100,6 +104,7 @@ void AActor::execKDrawRigidBodyState( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL(AltColour);
 	P_FINISH;
 
+#ifdef WITH_KARMA
 	FVector pos(RBstate.Position.X, RBstate.Position.Y, RBstate.Position.Z);
 
 	MeVector4 quat = {RBstate.Quaternion.W, RBstate.Quaternion.X, RBstate.Quaternion.Y, RBstate.Quaternion.Z};
@@ -125,6 +130,7 @@ void AActor::execKDrawRigidBodyState( FFrame& Stack, RESULT_DECL )
 		GTempLineBatcher->AddLine(pos, pos + 0.8f * AxisLength * y, FColor(128, 255, 128));
 		GTempLineBatcher->AddLine(pos, pos + 0.8f * AxisLength * z, FColor(128, 128, 255));
 	}
+#endif
 
 	unguard;
 }

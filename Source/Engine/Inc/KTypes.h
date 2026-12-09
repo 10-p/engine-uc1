@@ -2,8 +2,6 @@
 	KTypes.h
 =============================================================================*/
 
-#ifdef WITH_KARMA
-
 #define KTRILIST_SIZE (1024)
 
 /////////////////  Script Structs /////////////////
@@ -22,6 +20,8 @@ typedef struct _FKRigidBodyState
 	FKRBVec		LinVel;
 	FKRBVec		AngVel;
 } FKRigidBodyState;
+
+#ifdef WITH_KARMA
 
 ///////////////// Internal Classes /////////////////
 

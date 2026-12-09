@@ -6,9 +6,10 @@
 ============================================================================*/
 
 #include "EnginePrivate.h"
-#include "McdBatch.h"
 
 #ifdef WITH_KARMA
+
+#include "McdBatch.h"
 
 #define DISPLAY_HELLO	(0)
 #define DISPLAY_GOODBYE	(0)
