@@ -44,7 +44,7 @@ void USDL2Client::StaticConstructor()
     new(GetClass(),TEXT("PadWalkTilt"),       RF_Public)UFloatProperty(CPP_PROPERTY(PadWalkTilt),      TEXT("Joystick"), CPF_Config );
 
     // Compiled defaults for the inherited UClient settings. UClient::StaticConstructor (Engine/Src/UnCamMgr.cpp)
-    // registers its CPF_Config properties without values, and a retail UT2004.ini has no [SDL2Drv.SDL2Client]
+    // registers its CPF_Config properties without values, and a retail UT2003.ini has no [SDL2Drv.SDL2Client]
     // section, so without these every one would be zero, and the zeroes are wrong:
     //
     //   TextureLODSet[*] = 0  -> UltraHigh. The ETextureDetail enum lists UltraHigh first, so the zero

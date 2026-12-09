@@ -1,4 +1,4 @@
-package com.ut2004.android;
+package com.ut2003.android;
 
 import android.content.Context;
 import android.content.Intent;
@@ -27,48 +27,48 @@ import java.util.Locale;
 import org.libsdl.app.SDLActivity;
 
 /**
- * UT2004 game process (SDL), launched by MainActivity in the ":game" process. Before SDL starts
+ * UT2003 game process (SDL), launched by MainActivity in the ":game" process. Before SDL starts
  * SDL_main we set the engine's basedir env + cwd so it reads the game folder the launcher chose: the
- * app's internal copy, or a UT2004 folder on shared storage read in place.
+ * app's internal copy, or a UT2003 folder on shared storage read in place.
  *
- * Touch input: after SDL builds its surface a full-screen {@link Ut2004TouchOverlayView} is laid
+ * Touch input: after SDL builds its surface a full-screen {@link Ut2003TouchOverlayView} is laid
  * on top. It draws the on-screen controls and, during gameplay, feeds the engine through the JNI
  * funcs below (implemented in SDL2Drv/Src/SDL2Viewport.cpp). While a menu is up it disables itself
  * and lets touches fall through to SDL's touch->mouse tap-to-click. The switch is the engine's own
  * mouse state, published via {@link #nativeIsMenuVisible()}.
  */
 public class GameActivity extends SDLActivity {
-    private static final String TAG = "UT2004";
+    private static final String TAG = "UT2003";
     private static boolean bridgeLoaded = false;
 
     // Storage-mode selection. MainActivity's launcher puts one of these on the launch Intent;
     // resolveDataRoot() reads it (before super.onCreate) to pick which tree to boot.
-    //   internal = app-private /data (getFilesDir()/UT2004) -- fast, non-FUSE, but wiped on uninstall.
-    //   external = the slow FUSE tree (/sdcard/UT2004 or a physical SD card) -- the complete game.
-    static final String EXTRA_STORAGE_MODE = "com.ut2004.android.STORAGE_MODE";
+    //   internal = app-private /data (getFilesDir()/UT2003) -- fast, non-FUSE, but wiped on uninstall.
+    //   external = the slow FUSE tree (/sdcard/UT2003 or a physical SD card) -- the complete game.
+    static final String EXTRA_STORAGE_MODE = "com.ut2003.android.STORAGE_MODE";
     static final String MODE_INTERNAL = "internal";
     static final String MODE_EXTERNAL = "external";
 
     /**
      * Extra engine command line, whitespace-separated, placed before CPUSPEED: the Android
      * equivalent of the desktop command line (a travel URL such as
-     * {@code ONS-Torlan?Game=Onslaught.ONSOnslaughtGame?...}), so a scripted run can start a map:
+     * {@code DM-Antalus?Game=XGame.xDeathMatch?...}), so a scripted run can start a map:
      *
-     *   adb shell am start -n com.ut2004.android/.MainActivity \
-     *       --es com.ut2004.android.ARGS 'ONS-Dria?Game=Onslaught.ONSOnslaughtGame?bAutoNumBots=True'
+     *   adb shell am start -n com.ut2003.android/.MainActivity \
+     *       --es com.ut2003.android.ARGS 'DM-Antalus?Game=XGame.xDeathMatch?NumBots=4'
      *
      * MainActivity forwards it to this process; its 10-second auto-start countdown then needs no
      * touch, so the whole run is one adb command. GameActivity itself is not exported (manifest),
      * so the Intent goes to MainActivity; an `am start` aimed straight here is refused.
      */
-    static final String EXTRA_ARGS = "com.ut2004.android.ARGS";
+    static final String EXTRA_ARGS = "com.ut2003.android.ARGS";
 
     /**
      * The touch move stick (the launcher's settings), in dp: full tilt at this drag from where the finger is held,
      * 4 to 60, and the dead zone for a resting finger, 0 to 10 and below full tilt. Absent: the defaults.
      */
-    static final String EXTRA_MOVE_FULL_TILT_DP = "com.ut2004.android.MOVE_FULL_TILT_DP";
-    static final String EXTRA_MOVE_DEAD_ZONE_DP = "com.ut2004.android.MOVE_DEAD_ZONE_DP";
+    static final String EXTRA_MOVE_FULL_TILT_DP = "com.ut2003.android.MOVE_FULL_TILT_DP";
+    static final String EXTRA_MOVE_DEAD_ZONE_DP = "com.ut2003.android.MOVE_DEAD_ZONE_DP";
     static final float MOVE_FULL_TILT_DP = 12f, MOVE_FULL_TILT_MIN_DP = 4f, MOVE_FULL_TILT_MAX_DP = 60f;
     static final float MOVE_DEAD_ZONE_DP = 3f, MOVE_DEAD_ZONE_MAX_DP = 10f;
 
@@ -81,8 +81,8 @@ public class GameActivity extends SDLActivity {
         return Math.max(0f, Math.min(Math.min(MOVE_DEAD_ZONE_MAX_DP, fullTiltDp - 1f), dp));
     }
 
-    /** App-private fast game root: {@code getFilesDir()/UT2004} (same path in both processes). */
-    static File internalRoot(Context ctx) { return new File(ctx.getFilesDir(), "UT2004"); }
+    /** App-private fast game root: {@code getFilesDir()/UT2003} (same path in both processes). */
+    static File internalRoot(Context ctx) { return new File(ctx.getFilesDir(), "UT2003"); }
 
     /**
      * A dir is a usable game root iff its {@code System/} holds the engine's first package. A file, not
@@ -97,18 +97,18 @@ public class GameActivity extends SDLActivity {
         // Load the tiny process-prep bridge in a static block (independent of SDL's own loader)
         // so nativePrepareProcess is resolvable the moment onCreate runs.
         try {
-            System.loadLibrary("ut2004_android_bridge");
+            System.loadLibrary("ut2003_android_bridge");
             bridgeLoaded = true;
         } catch (Throwable t) {
-            Log.e(TAG, "failed to load ut2004_android_bridge", t);
+            Log.e(TAG, "failed to load ut2003_android_bridge", t);
         }
     }
 
-    // android_bridge.cpp: setenv(UT2004_ANDROID_BASEDIR=<dataRoot>/System) + chdir there.
+    // android_bridge.cpp: setenv(UT2003_ANDROID_BASEDIR=<dataRoot>/System) + chdir there.
     private static native boolean nativePrepareProcess(String dataRoot, String homeDir);
 
     // Touch overlay <-> engine bridge (SDL2Viewport.cpp, __ANDROID__ guarded).
-    // Resolvable once libUT2004.so is loaded via getLibraries().
+    // Resolvable once libUT2003.so is loaded via getLibraries().
     private static native boolean nativeIsMenuVisible();
     private static native void nativeTouchAxis(int axis, float value);   // axis 0=strafe, 1=forward
     private static native void nativeTouchLook(float dx, float dy);      // raw pixel drag deltas
@@ -120,7 +120,7 @@ public class GameActivity extends SDLActivity {
     private static final int BTN_FIRE = 0, BTN_ALTFIRE = 1, BTN_JUMP = 2, BTN_CROUCH = 3,
             BTN_NEXTWEAPON = 4, BTN_MENU = 5;
 
-    private Ut2004TouchOverlayView touchOverlay;
+    private Ut2003TouchOverlayView touchOverlay;
     private GyroAim gyro;
 
     @Override
@@ -155,7 +155,7 @@ public class GameActivity extends SDLActivity {
 
         // Lay the touch controls on top of SDL's surface (mLayout is the content view).
         try {
-            touchOverlay = new Ut2004TouchOverlayView(this);
+            touchOverlay = new Ut2003TouchOverlayView(this);
             addContentView(touchOverlay, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             Log.i(TAG, "touch overlay installed");
@@ -178,7 +178,7 @@ public class GameActivity extends SDLActivity {
         super.onPause();
     }
 
-    // A real pad's input hides the touch controls (Ut2004TouchOverlayView.onRealPadInput); SDL still gets every event.
+    // A real pad's input hides the touch controls (Ut2003TouchOverlayView.onRealPadInput); SDL still gets every event.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (touchOverlay != null && isPadPress(event)) touchOverlay.onRealPadInput();
@@ -212,7 +212,7 @@ public class GameActivity extends SDLActivity {
     }
 
     /**
-     * Locate the UT2004 game tree, honoring the storage choice on the launch Intent
+     * Locate the UT2003 game tree, honoring the storage choice on the launch Intent
      * ({@link #EXTRA_STORAGE_MODE}, read before super.onCreate):
      *   - {@code internal} -> app-private {@link #internalRoot} if it holds a game tree, else fall
      *     through to the external auto-detect (graceful: an empty internal copy still boots off the card).
@@ -244,14 +244,14 @@ public class GameActivity extends SDLActivity {
     }
 
     /**
-     * The external (slow FUSE) game tree. Prefer internal primary storage (/sdcard/UT2004 -- emulator
+     * The external (slow FUSE) game tree. Prefer internal primary storage (/sdcard/UT2003 -- emulator
      * + phones with room), else scan secondary volumes (a physical SD card): derive each volume root from
-     * the app's external-files dirs and look for &lt;volume&gt;/UT2004, then the app-specific
-     * &lt;...&gt;/files/UT2004 (the one place that needs no permission). Static so MainActivity's
+     * the app's external-files dirs and look for &lt;volume&gt;/UT2003, then the app-specific
+     * &lt;...&gt;/files/UT2003 (the one place that needs no permission). Static so MainActivity's
      * launcher uses the exact same source for copy-to-internal and the external-size readout.
      */
     static File resolveExternalRoot(Context ctx) {
-        File primary = new File(Environment.getExternalStorageDirectory(), "UT2004");
+        File primary = new File(Environment.getExternalStorageDirectory(), "UT2003");
         if (hasGameTree(primary)) {
             Log.i(TAG, "external root (internal primary): " + primary);
             return primary;
@@ -263,13 +263,13 @@ public class GameActivity extends SDLActivity {
                 File vol = appDir;
                 for (int i = 0; i < 4 && vol != null; i++) vol = vol.getParentFile();
                 if (vol != null) {
-                    File atRoot = new File(vol, "UT2004");
+                    File atRoot = new File(vol, "UT2003");
                     if (hasGameTree(atRoot)) {
                         Log.i(TAG, "external root (secondary volume): " + atRoot);
                         return atRoot;
                     }
                 }
-                File inApp = new File(appDir, "UT2004");
+                File inApp = new File(appDir, "UT2003");
                 if (hasGameTree(inApp)) {
                     Log.i(TAG, "external root (app-specific dir): " + inApp);
                     return inApp;
@@ -278,7 +278,7 @@ public class GameActivity extends SDLActivity {
         } catch (Throwable t) {
             Log.w(TAG, "secondary-volume data-root scan failed", t);
         }
-        Log.w(TAG, "no UT2004/System found on any volume; defaulting to " + primary);
+        Log.w(TAG, "no UT2003/System found on any volume; defaulting to " + primary);
         return primary;
     }
 
@@ -286,13 +286,13 @@ public class GameActivity extends SDLActivity {
     protected String[] getLibraries() {
         return new String[] {
             "SDL2",
-            "UT2004",
+            "UT2003",
         };
     }
 
     @Override
     protected String[] getArguments() {
-        // Engine writes (UT2004.log, UT2004.ini, User.ini, config flush) land in the cwd
+        // Engine writes (UT2003.log, UT2003.ini, User.ini, config flush) land in the cwd
         // (<dataRoot>/System), the engine's default; "-usehomedir" would redirect them to $HOME (the
         // app's, set in the JNI bridge), which nothing on Android wants.
         //
@@ -305,7 +305,7 @@ public class GameActivity extends SDLActivity {
         // the travel URL (UnGame.cpp) and rejects a global option in that slot, falling back to
         // DefaultLocalMap, so the map has to be argv[1]. The web boot builds the same order.
         //
-        // Split on whitespace: a UT2004 URL has none in it (options are '?'-separated), so this needs
+        // Split on whitespace: a UT2003 URL has none in it (options are '?'-separated), so this needs
         // no quoting rules of its own.
         String extra = getIntent() != null ? getIntent().getStringExtra(EXTRA_ARGS) : null;
         if (extra == null || extra.trim().isEmpty()) {
@@ -320,14 +320,14 @@ public class GameActivity extends SDLActivity {
     }
 
     /**
-     * Full-screen touch controls, ported from the UTA (UT99-Android) overlay and rewired for UT2004.
+     * Full-screen touch controls, ported from the UTA (UT99-Android) overlay and rewired for UT2003.
      * Left half = analog move stick; right half = relative drag-look; circular FIRE/ALTFIRE/JUMP/
      * CROUCH/NEXT/MENU buttons. A second free touch on the right half becomes Fire while the first
      * keeps aiming. Disables itself (and passes touches through to SDL) while a menu is up. A real pad's input
      * hides the controls until the screen is touched: in play that touch only shows them, in a menu it is still
      * the menu's.
      */
-    private static final class Ut2004TouchOverlayView extends View {
+    private static final class Ut2003TouchOverlayView extends View {
         private final GameActivity activity;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
@@ -348,7 +348,7 @@ public class GameActivity extends SDLActivity {
         // dead zone (a resting finger); past full tilt the held point follows the finger.
         private final float moveFullTiltDp, moveDeadZoneDp;
 
-        Ut2004TouchOverlayView(GameActivity activity) {
+        Ut2003TouchOverlayView(GameActivity activity) {
             super(activity);
             this.activity = activity;
             Intent in = activity.getIntent();

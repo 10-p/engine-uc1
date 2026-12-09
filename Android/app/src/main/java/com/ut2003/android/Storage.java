@@ -1,4 +1,4 @@
-package com.ut2004.android;
+package com.ut2003.android;
 
 import android.content.ContentResolver;
 import android.content.Context;
@@ -66,7 +66,7 @@ final class Storage {
      * copy never leaves a wrong-sized file that the size check would later skip.
      *
      * Returns null on success, or a human-readable message if it stopped early (ENOSPC / IOException)
-     * -- a partial copy is expected on space-constrained devices (the full tree is about 11 GB).
+     * -- a partial copy is expected on space-constrained devices (the full tree is about 2.4 GB).
      */
     static String syncTree(File src, File dst, Listener cb) {
         if (src == null || !src.isDirectory()) return "Nothing to copy at " + src;
@@ -79,7 +79,7 @@ final class Storage {
             String msg = e.getMessage() == null ? e.toString() : e.getMessage();
             if (msg != null && (msg.contains("ENOSPC") || msg.toLowerCase(Locale.US).contains("no space"))) {
                 return "Out of space after copying " + human(progress[1]) + " — internal storage is full. "
-                        + "Free some space, or run the game from the UT2004 folder.";
+                        + "Free some space, or run the game from the UT2003 folder.";
             }
             return "Stopped after " + human(progress[1]) + " copied (" + msg + ")";
         }
@@ -329,7 +329,7 @@ final class Storage {
 
     /**
      * Installs the APK's System files (assets/system: the Android Default.ini and DefUser.ini) into the folder's
-     * System, each only where it differs, so a folder without User.ini and UT2004.ini derives them from these.
+     * System, each only where it differs, so a folder without User.ini and UT2003.ini derives them from these.
      * Returns how many files were written.
      */
     static int installSystemFiles(Context ctx, File root) {
@@ -346,10 +346,10 @@ final class Storage {
                     continue;
                 copyStream(new ByteArrayInputStream(data), dst);
                 written++;
-                Log.i("UT2004", "installed " + dst + " from the APK");
+                Log.i("UT2003", "installed " + dst + " from the APK");
             }
         } catch (IOException e) {
-            Log.e("UT2004", "could not install the APK's System files into " + system, e);
+            Log.e("UT2003", "could not install the APK's System files into " + system, e);
         }
         return written;
     }

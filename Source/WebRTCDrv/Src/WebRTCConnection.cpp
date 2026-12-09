@@ -1,7 +1,7 @@
 /*=============================================================================
 	WebRTCConnection.cpp: UWebRTCConnection, one WebRTC data channel as a
 	UNetConnection. Modelled on UTcpipConnection.
-	Copyright 2026 UT2004 Web Port Project. All Rights Reserved.
+	Copyright 2026 UT2003 Web Port Project. All Rights Reserved.
 =============================================================================*/
 
 #include "Engine.h"

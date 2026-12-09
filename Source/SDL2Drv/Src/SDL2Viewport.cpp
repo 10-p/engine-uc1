@@ -102,7 +102,7 @@ static UBOOL GToggleEnterHeld = 0;
     Android touch input glue.
 
     The on-screen touch overlay (a Java View above the SDL surface, see
-    Android/app/src/main/java/com/ut2004/android/GameActivity.java) drives gameplay input in landscape: a left-half
+    Android/app/src/main/java/com/ut2003/android/GameActivity.java) drives gameplay input in landscape: a left-half
     virtual move stick, a right-half drag-look, and FIRE/ALTFIRE/JUMP/CROUCH/
     NEXTWEAPON/MENU buttons. The overlay disables itself while a menu is up (keyed
     on the engine's own bShowWindowsMouse, published below) so menu touches fall
@@ -112,7 +112,7 @@ static UBOOL GToggleEnterHeld = 0;
     directly. Instead it writes intent into the shared state here via JNI; the
     engine-thread consumer in UpdateInput drains it once per tick into the exact
     same CauseInputEvent calls a mouse/gamepad would produce. All targets map to
-    keys UT2004's DefUser.ini already binds, so no ini editing is needed:
+    keys UT2003's DefUser.ini already binds, so no ini editing is needed:
       move stick    -> IK_JoyX / IK_JoyY   (Axis aStrafe / Axis aBaseY Invert=-1)
       drag-look     -> IK_MouseX / IK_MouseY (aMouseX/aMouseY, like the real mouse)
       FIRE/ALTFIRE  -> IK_LeftMouse / IK_RightMouse
@@ -125,7 +125,7 @@ static UBOOL GToggleEnterHeld = 0;
     smoothing and inversion, slowed by the zoom as the mouse is; while a menu is up, or over a load, it drops it.
 -----------------------------------------------------------------------------*/
 
-// Semantic button ids -- keep in sync with GameActivity.Ut2004TouchOverlayView.
+// Semantic button ids -- keep in sync with GameActivity.Ut2003TouchOverlayView.
 enum EAndroidTouchButton
 {
     ATB_Fire       = 0,
@@ -239,13 +239,13 @@ static void AndroidGyroNote( FLOAT YawDegrees, FLOAT PitchDegrees, INT YawUnits,
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_ut2004_android_GameActivity_nativeIsMenuVisible( JNIEnv*, jclass )
+Java_com_ut2003_android_GameActivity_nativeIsMenuVisible( JNIEnv*, jclass )
 {
     return GAndroidMenuVisible ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
-Java_com_ut2004_android_GameActivity_nativeTouchAxis( JNIEnv*, jclass, jint Axis, jfloat Value )
+Java_com_ut2003_android_GameActivity_nativeTouchAxis( JNIEnv*, jclass, jint Axis, jfloat Value )
 {
     // Axis 0 = strafe (X), 1 = forward (Y); Value in [-1,1].
     if( Axis == 0 )
@@ -255,21 +255,21 @@ Java_com_ut2004_android_GameActivity_nativeTouchAxis( JNIEnv*, jclass, jint Axis
 }
 
 JNIEXPORT void JNICALL
-Java_com_ut2004_android_GameActivity_nativeTouchLook( JNIEnv*, jclass, jfloat DX, jfloat DY )
+Java_com_ut2003_android_GameActivity_nativeTouchLook( JNIEnv*, jclass, jfloat DX, jfloat DY )
 {
     AndroidAtomicAddF( GAndroidLookX, DX );
     AndroidAtomicAddF( GAndroidLookY, DY );
 }
 
 JNIEXPORT void JNICALL
-Java_com_ut2004_android_GameActivity_nativeGyroLook( JNIEnv*, jclass, jfloat YawDegrees, jfloat PitchDegrees )
+Java_com_ut2003_android_GameActivity_nativeGyroLook( JNIEnv*, jclass, jfloat YawDegrees, jfloat PitchDegrees )
 {
     AndroidAtomicAddF( GAndroidGyroYaw, YawDegrees );
     AndroidAtomicAddF( GAndroidGyroPitch, PitchDegrees );
 }
 
 JNIEXPORT void JNICALL
-Java_com_ut2004_android_GameActivity_nativeTouchButton( JNIEnv*, jclass, jint Button, jboolean Down )
+Java_com_ut2003_android_GameActivity_nativeTouchButton( JNIEnv*, jclass, jint Button, jboolean Down )
 {
     INT Key = IK_None;
     switch( Button )
@@ -858,7 +858,7 @@ void USDL2Viewport::UpdateWindowFrame()
     if( !Window || (BlitFlags&BLIT_Fullscreen) || (BlitFlags&BLIT_Temporary) || !Actor)
         return;
 
-    SDL_SetWindowTitle( Window, "Unreal Tournament 2004" );
+    SDL_SetWindowTitle( Window, "Unreal Tournament 2003" );
 
     unguard;
 }
@@ -1067,7 +1067,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
         }
 #endif
         Window = SDL_CreateWindow(
-            "Unreal Tournament 2004",
+            "Unreal Tournament 2003",
             SDL_WINDOWPOS_CENTERED,
             SDL_WINDOWPOS_CENTERED,
             OpenX,
@@ -1091,7 +1091,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
                 appFromAnsi(SDL_GetError()) );
             SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, 0 );
             SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, 0 );
-            Window = SDL_CreateWindow( "Unreal Tournament 2004", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            Window = SDL_CreateWindow( "Unreal Tournament 2003", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                 OpenX, OpenY, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE );
         }
 #endif
@@ -1308,7 +1308,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
     // A degenerate size is never persisted: the size read back on the next launch lays out the GUI, and a
     // small enough one leaves the game unable to draw a menu (UGUITabControl::PreDraw divides by the number of
     // tab buttons in a row, zero at a two-pixel width; FCanvasUtil::Vertices grows until REALLOC FAILED).
-    // The floor applies to the save only: the live viewport keeps its real size. 320x240 is UT2004's own
+    // The floor applies to the save only: the live viewport keeps its real size. 320x240 is UT2003's own
     // minimum supported mode.
     if( RenDev && !GIsEditor && bSaveSize )
     {

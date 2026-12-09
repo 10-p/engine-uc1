@@ -98,17 +98,17 @@ jobs:
           # uploads its binaries as they are.
           - preset: native
             platform: linux-x86
-            bin: ut2004-pixo.bin
+            bin: ut2003-pixo.bin
             karma: recovered
             arch: '32'
           - preset: legacy-karma
             platform: ''
-            bin: ut2004-legacykarma-pixo.bin
+            bin: ut2003-legacykarma-pixo.bin
             karma: legacy
             arch: '32'
           - preset: native64
             platform: linux-x86_64
-            bin: ut2004.bin
+            bin: ut2003.bin
             karma: recovered
             arch: '64'
     steps:
@@ -223,7 +223,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: matrix.platform == ''
         with:
-          name: ut2004-linux-${{ matrix.preset }}
+          name: ut2003-linux-${{ matrix.preset }}
           path: |
             build-${{ matrix.preset }}/Source/SDLLaunch/${{ matrix.bin }}
             build-${{ matrix.preset }}/Source/SDLLaunch/libopenal.so
@@ -239,7 +239,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Both widths. 32-bit carries Pixomatic, which renames the exe to `ut2004-pixo.exe` and adds
+          # Both widths. 32-bit carries Pixomatic, which renames the exe to `ut2003-pixo.exe` and adds
           # one non-system import. That import is load-time, not lazy (pixomatic.lib is a pure import
           # library, no /DELAYLOAD), so without pixomatic.dll the process does not start. The DLL is
           # vendored (Thirdparty/Pixomatic/Bin) and staged beside the exe by
@@ -247,10 +247,10 @@ jobs:
           # below admits exactly that one DLL.
           #
           # 64-bit cannot have Pixomatic (the prebuilts are i386-only and there is no source), so it
-          # keeps the plain `ut2004.exe` name and the strict allow-list.
+          # keeps the plain `ut2003.exe` name and the strict allow-list.
           - preset: windows
             platform: windows-x86
-            bin: ut2004-pixo.exe
+            bin: ut2003-pixo.exe
             karma: recovered
             objdump: i686-w64-mingw32-objdump
             nm: i686-w64-mingw32-nm
@@ -264,7 +264,7 @@ jobs:
           # CMakeLists.txt). The A/B reference arm is Linux.
           - preset: windows64
             platform: windows-x86_64
-            bin: ut2004.exe
+            bin: ut2003.exe
             karma: recovered
             objdump: x86_64-w64-mingw32-objdump
             nm: x86_64-w64-mingw32-nm
@@ -397,12 +397,12 @@ jobs:
       # The two install files the link embeds, as empty stand-ins (see the header).
       - name: Stand-in asset folder
         run: |
-          mkdir -p "$RUNNER_TEMP/ut2004/System"
-          : > "$RUNNER_TEMP/ut2004/System/Build.ini"
-          : > "$RUNNER_TEMP/ut2004/System/Packages.md5"
+          mkdir -p "$RUNNER_TEMP/ut2003/System"
+          : > "$RUNNER_TEMP/ut2003/System/Build.ini"
+          : > "$RUNNER_TEMP/ut2003/System/Packages.md5"
 
       - name: Configure
-        run: cmake --preset wasm-perf -DUE_ASSETS_DIR="$RUNNER_TEMP/ut2004"
+        run: cmake --preset wasm-perf -DUE_ASSETS_DIR="$RUNNER_TEMP/ut2003"
 
       - name: Build
         run: cmake --build build-wasm-perf -j$(nproc)
@@ -472,7 +472,7 @@ jobs:
           set -euo pipefail
           apk=$(ls Android/app/build/outputs/apk/release/*.apk)
           for abi in armeabi-v7a arm64-v8a x86_64; do
-            unzip -l "$apk" | grep -q "lib/$abi/libUT2004.so" || { echo "::error::missing $abi"; exit 1; }
+            unzip -l "$apk" | grep -q "lib/$abi/libUT2003.so" || { echo "::error::missing $abi"; exit 1; }
           done
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"

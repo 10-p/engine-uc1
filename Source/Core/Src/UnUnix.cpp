@@ -61,7 +61,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #if defined(__ANDROID__)
-#include <sys/system_properties.h>   // __system_property_get for debug.ut2004.nofault
+#include <sys/system_properties.h>   // __system_property_get for debug.ut2003.nofault
 #endif
 #endif
 
@@ -1402,7 +1402,7 @@ void* appGetDllHandle( const TCHAR* Filename )
 	// The package path (UObject::BindPackage asking "is this native package available?"). BUILD_STATIC is
 	// on, so every package that exists is the main binary, and the sentinel says so. Answering NULL for
 	// packages this build lacks (as the POSIX path below does) crashes at startup, and a LoadLibrary
-	// fallback would load one of the retail 2004 DLLs an asset tree ships. A genuine external library has
+	// fallback would load one of the retail DLLs an asset tree ships. A genuine external library has
 	// its own entry point: appGetSystemDllHandle.
 	return (void*)-1;
 #endif
@@ -2354,10 +2354,10 @@ CORE_API const TCHAR* appBaseDir()
 	if( !BaseDir[0] )
 	{
 #if defined(__ANDROID__)
-		// The app's JNI bridge sets UT2004_ANDROID_BASEDIR to the on-storage System dir (and chdir's
+		// The app's JNI bridge sets UT2003_ANDROID_BASEDIR to the on-storage System dir (and chdir's
 		// there) so the engine reads the game tree in place through its POSIX file layer. Re-chdir in
 		// case the cwd moved during SDL/thread startup, then getcwd below seeds BaseDir. Unset: falls through.
-		const ANSICHAR* AndroidBaseDir = getenv("UT2004_ANDROID_BASEDIR");
+		const ANSICHAR* AndroidBaseDir = getenv("UT2003_ANDROID_BASEDIR");
 		if( AndroidBaseDir && AndroidBaseDir[0] )
 			chdir( AndroidBaseDir );
 #endif
@@ -2636,7 +2636,7 @@ typedef struct
 //
 // It does not symbolise: the exe carries DWARF, which dbghelp cannot read, and a DWARF reader is the least
 // safe code to run in a crash path. It prints the image base and raw addresses, which
-// `addr2line -e ut2004.exe` turns into file:line on the machine that built it (the image is ASLR'd, so
+// `addr2line -e ut2003.exe` turns into file:line on the machine that built it (the image is ASLR'd, so
 // the base is needed).
 //
 static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
@@ -2777,7 +2777,7 @@ static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
 
 	// The image base, not a literal: 0x400000 is the 32-bit PE default and is wrong on x86-64.
 	debugf( NAME_Critical,
-	        TEXT("Symbolise with: addr2line -f -C -e ut2004.exe <rva + 0x%016llx>"),
+	        TEXT("Symbolise with: addr2line -f -C -e ut2003.exe <rva + 0x%016llx>"),
 	        (QWORD)(size_t)GetModuleHandleA( NULL ) );
 	debugf( NAME_Critical, TEXT("=== END CRASH ===") );
 
@@ -3230,11 +3230,11 @@ void appPlatformInit()
 	// reporter produces a real backtrace (`logcat -s DEBUG`, then llvm-addr2line against the unstripped
 	// .so). The job-control signals below are installed either way: they are how the engine shuts down
 	// cleanly. A diagnostic, off by default. An Android app cannot be given an environment variable, so
-	// there the system property does the same: `adb shell setprop debug.ut2004.nofault 1` (settable on a
+	// there the system property does the same: `adb shell setprop debug.ut2003.nofault 1` (settable on a
 	// stock user build without root).
 #if defined(__ANDROID__)
 	char NoFaultProp[128] = { 0 };   /* bionic's PROP_VALUE_MAX is 92 */
-	__system_property_get( "debug.ut2004.nofault", NoFaultProp );
+	__system_property_get( "debug.ut2003.nofault", NoFaultProp );
 	const UBOOL bNoFaultHandler = (NoFaultProp[0] != 0 && NoFaultProp[0] != '0');
 #else
 	const UBOOL bNoFaultHandler = (getenv("UT_NO_FAULT_HANDLER") != NULL);

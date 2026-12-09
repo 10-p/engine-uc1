@@ -49,12 +49,12 @@ const deps = Object.fromEntries(
 );
 
 const meta = {
-  targetId: args.target || 'ut2004',
+  targetId: args.target || 'ut2003',
   engineFamily: 'UE2',
   buildConfig: 'wasm-integrated',
   abiVersion: Number(args.abi),                  // from the vendored ue_abi.h UE_ABI_VERSION
   loaderStyle: 'global-module',                  // the host pre-defines the global Module, then injects the .js
-  provenance: { repo: 'engine-ut2004', gitSha, builtAt },
+  provenance: { repo: 'engine-ut2003', gitSha, builtAt },
   toolchain: { emscripten: args.emcc || 'unknown', ...deps },
   buildFlags: [
     // Descriptive, hand-maintained: keep it in step with the linker block. A threaded artifact (WasmFS,

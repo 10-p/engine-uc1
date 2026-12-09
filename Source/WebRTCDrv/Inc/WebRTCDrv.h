@@ -1,6 +1,6 @@
 /*=============================================================================
 	WebRTCDrv.h: the WebRTC network driver (web multiplayer).
-	Copyright 2026 UT2004 Web Port Project. All Rights Reserved.
+	Copyright 2026 UT2003 Web Port Project. All Rights Reserved.
 =============================================================================*/
 
 #ifndef _WEBRTCDRV_H_

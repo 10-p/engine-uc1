@@ -7,7 +7,7 @@
 =============================================================================*/
 
 #if defined(__ANDROID__)
-// GLog goes straight to logcat (tag "UT2004"); see the echo block below.
+// GLog goes straight to logcat (tag "UT2003"); see the echo block below.
 #include <android/log.h>
 #endif
 
@@ -53,7 +53,7 @@ public:
 					{
                         // The base-dir prefix belongs to the Windows file manager, not to the
                         // platform: this build is a Windows binary using FFileManagerUnix, which
-                        // resolves relative paths itself (including the ~/.ut2004 redirect under
+                        // resolves relative paths itself (including the ~/.ut2003 redirect under
                         // -usehomedir), so prefixing an absolute "Z:\path\System/" would nest it.
                         // Leave it empty, as on Linux.
                         #if WIN32 && defined(_MSC_VER)
@@ -180,7 +180,7 @@ public:
 				if( Event != NAME_Title )
 				{
 #if defined(__ANDROID__)
-					// Android: GLog goes straight to logcat (tag "UT2004") instead of the stdout pipe
+					// Android: GLog goes straight to logcat (tag "UT2003") instead of the stdout pipe
 					// (SDLLaunch.cpp), which is subject to stdio buffering and logd throttling; the pipe
 					// stays for raw printf and stderr.
 					WriteLogcat( FName::SafeString(Event), Data );
@@ -274,14 +274,14 @@ private:
 				if( Len == ARRAY_COUNT(Entry)-1 )
 				{
 					Entry[Len] = 0;
-					__android_log_write( ANDROID_LOG_INFO, "UT2004", Entry );
+					__android_log_write( ANDROID_LOG_INFO, "UT2003", Entry );
 					Len = 0;
 				}
 				Entry[Len++] = EchoChar( *C );
 			}
 		}
 		Entry[Len] = 0;
-		__android_log_write( ANDROID_LOG_INFO, "UT2004", Entry );
+		__android_log_write( ANDROID_LOG_INFO, "UT2003", Entry );
 	}
 #endif
 };

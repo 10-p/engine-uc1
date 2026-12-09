@@ -1,7 +1,7 @@
 /*=============================================================================
 	WebRTCNetDriver.cpp: UWebRTCNetDriver, UE2 packets over the host's WebRTC
 	data channels. Modelled on IpDrv's TcpNetDriver.cpp.
-	Copyright 2026 UT2004 Web Port Project. All Rights Reserved.
+	Copyright 2026 UT2003 Web Port Project. All Rights Reserved.
 =============================================================================*/
 
 #include "Engine.h"
@@ -96,7 +96,7 @@ UBOOL UWebRTCNetDriver::InitConnect( FNetworkNotify* InNotify, FURL& ConnectURL,
 	}
 
 	// Construct server peer ID from room name.
-	FString ServerPeerId = FString::Printf( TEXT("ut2k4-%s-srv"), *RoomName );
+	FString ServerPeerId = FString::Printf( TEXT("ut2k3-%s-srv"), *RoomName );
 
 	// Connect to the server peer via WebRTC.
 	debugf( NAME_DevNet, TEXT("[WebRTC] InitConnect: Connecting to room '%s' (server peer '%s')"), *RoomName, *ServerPeerId );
@@ -450,7 +450,7 @@ void UWebRTCNetDriver::TickDispatch( FLOAT DeltaTime )
 				}
 			}
 			if( !SName.Len() )
-				SName = TEXT("UT2004 Server");
+				SName = TEXT("UT2003 Server");
 			ue_net_set_listen_status( TCHAR_TO_ANSI(*SName), TCHAR_TO_ANSI(*MapName), Players, MaxPl, TCHAR_TO_ANSI(*GType) );
 		}
 	}

@@ -17,7 +17,7 @@
 	                                   Epic's CheatManager.Teleport (to the surface looked at),
 	                                   unchanged.
 
-	The guard: allowed for the local player of a standalone game (UT2004's own rule: the
+	The guard: allowed for the local player of a standalone game (UT2003's own rule: the
 	CheatManager, which PlayerController.AddCheats creates only for NM_Standalone) and for
 	the local player of a listen server (the host is the server); every network client and
 	a dedicated server refuse: "Cheat: <COMMAND> refused: ..." in the log and on the
@@ -82,7 +82,7 @@ static UBOOL CheatsWouldAllow( UEngine* Engine, APlayerController* PC, INT* OutN
 static UBOOL CheatsAllowed( UEngine* Engine, APlayerController* PC, const TCHAR* Command, const TCHAR* Args, FOutputDevice& Ar )
 {
 	guard(CheatsAllowed);
-	// The local player of a standalone game (UT2004's own rule: the CheatManager, PlayerController.AddCheats) and the
+	// The local player of a standalone game (UT2003's own rule: the CheatManager, PlayerController.AddCheats) and the
 	// local player of a listen server (the host is the server's authority). Every network client and a dedicated
 	// server: refused, unless the test key [Engine.GameEngine] AllowNetCheats opens them for a test harness.
 	UBOOL ByKey = 0;

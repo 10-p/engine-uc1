@@ -3,9 +3,9 @@
 
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Only for running the game in place from shared storage outside the app's own folder (/sdcard/UT2004,
-         an SD card's UT2004): All files access, asked for then. A folder chosen with the folder picker and
-         copied into internal storage, or a UT2004 folder in Android/data/com.ut2004.android/files, needs none. -->
+    <!-- Only for running the game in place from shared storage outside the app's own folder (/sdcard/UT2003,
+         an SD card's UT2003): All files access, asked for then. A folder chosen with the folder picker and
+         copied into internal storage, or a UT2003 folder in Android/data/com.ut2003.android/files, needs none. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- The same on Android 10 and earlier (API <= 29), where MANAGE_EXTERNAL_STORAGE does not exist:
          these runtime permissions, asked for at the same point. Superseded on API 30+. -->
@@ -21,7 +21,7 @@
         android:extractNativeLibs="true">
 
         <!-- Launcher: where the game folder is (the internal copy, made from a folder chosen with the
-             folder picker, or a UT2004 folder in place), copying and clearing the internal copy; starts the
+             folder picker, or a UT2003 folder in place), copying and clearing the internal copy; starts the
              game process. -->
         <activity
             android:name=".MainActivity"

@@ -1,4 +1,4 @@
-package com.ut2004.android;
+package com.ut2003.android;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -27,12 +27,12 @@ import java.util.Locale;
  * combined turn and twist.
  */
 final class GyroAim implements SensorEventListener {
-    private static final String TAG = "UT2004";
+    private static final String TAG = "UT2003";
 
     /** The launcher's settings: whether gyro aiming is on, and the two sensitivities. Absent: off, 1 and 1. */
-    static final String EXTRA_GYRO_AIM = "com.ut2004.android.GYRO_AIM";
-    static final String EXTRA_GYRO_YAW_SCALE = "com.ut2004.android.GYRO_YAW_SCALE";
-    static final String EXTRA_GYRO_PITCH_SCALE = "com.ut2004.android.GYRO_PITCH_SCALE";
+    static final String EXTRA_GYRO_AIM = "com.ut2003.android.GYRO_AIM";
+    static final String EXTRA_GYRO_YAW_SCALE = "com.ut2003.android.GYRO_YAW_SCALE";
+    static final String EXTRA_GYRO_PITCH_SCALE = "com.ut2003.android.GYRO_PITCH_SCALE";
     static final float SCALE_MIN = 0.1f, SCALE_MAX = 5f, SCALE_DEFAULT = 1f;
 
     static float scale(float v) {

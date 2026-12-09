@@ -692,7 +692,7 @@ public:
 	}
 	// --- gam
 	// The home-dir redirect is opt-in: user files (log, User.ini, saves, the download cache) stay
-	// beside the game unless -usehomedir asks for ~/.ut2004/System/. -nohomedir is accepted and is
+	// beside the game unless -usehomedir asks for ~/.ut2003/System/. -nohomedir is accepted and is
 	// the default.
 	void Init(UBOOL Startup)
 	{
@@ -762,15 +762,15 @@ public:
 		UE_MKDIR(appToAnsi(tmp));
 
 		#if DEMOVERSION
-			appStrcat( tmp, TEXT("/Unreal Tournament 2004 Demo") );
+			appStrcat( tmp, TEXT("/Unreal Tournament 2003 Demo") );
 		#else
-			appStrcat( tmp, TEXT("/Unreal Tournament 2004") );
+			appStrcat( tmp, TEXT("/Unreal Tournament 2003") );
 		#endif
 	#else
 		#if DEMOVERSION
-			appStrcat( tmp, TEXT("/.ut2004demo") );
+			appStrcat( tmp, TEXT("/.ut2003demo") );
 		#else
-			appStrcat( tmp, TEXT("/.ut2004") );
+			appStrcat( tmp, TEXT("/.ut2003") );
 		#endif
 	#endif
 
@@ -794,7 +794,7 @@ public:
 
 protected:
 	// Windows FindFirstFile wildcard semantics: '*' and '?', "*.*" matches every name, and (with
-	// __FILE_NOCASE, which UT2004 defines) letters match regardless of case, so GetOGGList's
+	// __FILE_NOCASE, which UT2003 defines) letters match regardless of case, so GetOGGList's
 	// "..\\Music\\*.OGG" finds the .ogg files.
 	static UBOOL WildcardMatch( const char* Pattern, const char* Name )
 	{

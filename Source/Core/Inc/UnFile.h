@@ -80,7 +80,7 @@ CORE_API UBOOL appIsDebuggerPresent();
 CORE_API void* appGetDllHandle( const TCHAR* DllName );
 // Load a genuine external library (OpenAL, a driver), as opposed to an engine package: appGetDllHandle
 // answers "is this package in the exe?", which on a static Windows build is always yes, and pointed at a
-// file name it would LoadLibrary the retail 2004 DLLs of a UT2004 System\ directory. Returns NULL when
+// file name it would LoadLibrary the retail DLLs of a UT2003 System\ directory. Returns NULL when
 // the library is absent (ALAudio then runs without sound).
 CORE_API void* appGetSystemDllHandle( const TCHAR* DllName );
 CORE_API void appFreeDllHandle( void* DllHandle );
