@@ -7,11 +7,11 @@ Revision history:
 	* Modified by Michel Comeau
 =============================================================================*/
 
+#include "Engine.h"
+
 #if SUPPORTS_PRAGMA_PACK
 #pragma pack(push,4)
 #endif
-
-#include "Engine.h"
 
 #if !_MSC_VER
 #define UWEB_API 

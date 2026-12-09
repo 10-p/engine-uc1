@@ -477,11 +477,11 @@ enum ETerrainBrush
 	TB_EdgeTurn			= 11,	// Turns edges of terrain triangulation
 };
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif
+
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
-#endif
-
-#if SUPPORTS_PRAGMA_PACK
-#pragma pack(pop)
 #endif

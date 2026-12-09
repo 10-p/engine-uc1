@@ -20,6 +20,7 @@
 #define _CRT_RAND_S		// rand_s() for the key generator below
 #pragma pack(push, 8)
 #include <windows.h>
+#pragma pack(pop)
 #endif
 #include "EnginePrivate.h"
 
