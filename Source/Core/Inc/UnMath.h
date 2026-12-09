@@ -2350,7 +2350,7 @@ inline FVector FVector::TransformPointBy( const FCoords &Coords ) const
 	FVector Temp;
 	ASMTransformPoint( Coords, *this, Temp);
 	return Temp;
-#elif ASMLINUX
+#elif 0 //ASMLINUX
 	static FVector Temp;
 	ASMTransformPoint( Coords, *this, Temp);
 	return Temp;
@@ -2370,7 +2370,7 @@ inline FVector FVector::TransformVectorBy( const FCoords &Coords ) const
 	FVector Temp;
 	ASMTransformVector( Coords, *this, Temp);
 	return Temp;
-#elif ASMLINUX
+#elif 0 //ASMLINUX   // (apparently broken. --ryan.)
 	FVector Temp;
 	ASMTransformVector( Coords, *this, Temp);
 	return Temp;

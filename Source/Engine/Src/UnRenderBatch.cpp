@@ -472,26 +472,19 @@ INT FStaticMeshBatch::AddElement(AActor* Actor,INT SectionIndex)
 // FSortedStaticMeshBatchIndexBuffer
 //
 
-#if ASMLINUX
-inline void FloatToInt(int *int_pointer, float f)
-{
-    __asm__ __volatile__
-    (
-        "  flds    (%%eax)  \n\t"
-        "  frndint          \n\t"
-        "  fistp   (%%edx)  \n\t"
-            : /* output to *int_pointer is done by fistp */
-            : "d" (int_pointer), "a" (&f)
-            : "cc", "memory"
-    );
-}
-#else
+#if _MSC_VER && !_WIN64
 __forceinline void FloatToInt(int *int_pointer, float f)
 {
     __asm  fld  f
     __asm  mov  edx,int_pointer
     __asm  FRNDINT
     __asm  fistp dword ptr [edx];
+}
+#else
+// Round to the nearest integer as the x87 FRNDINT does (the default rounding mode), on any CPU.
+inline void FloatToInt(int *int_pointer, float f)
+{
+    *int_pointer = (int) lrintf( f );
 }
 #endif
 

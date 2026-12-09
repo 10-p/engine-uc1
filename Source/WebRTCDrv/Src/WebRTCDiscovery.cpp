@@ -137,8 +137,6 @@ INT WebRTCDiscovery_Drain( TArray<FServerResponseLine>& Out )
 		Server.CurrentPlayers = Players;
 		Server.MaxPlayers     = (MaxPlrs > 0) ? MaxPlrs : 16;
 		Server.Ping           = (PingMs > 0) ? PingMs : 1;  // 0 -> UI bumps to 9999 "?"
-		Server.Flags          = 0;
-		Server.SkillLevel     = TEXT("0");
 		debugf( NAME_DevNet, TEXT("[WebRTC-Discovery]   '%s' room=%s map=%s %d/%d %dms"),
 			*Server.ServerName, *Server.IP, *Server.MapName, Server.CurrentPlayers, Server.MaxPlayers, Server.Ping );
 	}

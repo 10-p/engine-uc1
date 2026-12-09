@@ -114,7 +114,7 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 		// Report problem to user.
 
 		debugf(TEXT("UnPenLev::NotifyReceiveText [%s]"),Text);
-		Engine->SetProgress( *FString::Printf(TEXT("menu:%s"),GameEngine->DisconnectMenuClass),TEXT("Rejected By Server"), Text );
+		Engine->SetProgress( *FString::Printf(TEXT("menu:%s"),*GameEngine->DisconnectMenuClass),TEXT("Rejected By Server"), Text );
 	}
 	else if( ParseCommand(&Text,TEXT("FAILCODE")) )
 	{

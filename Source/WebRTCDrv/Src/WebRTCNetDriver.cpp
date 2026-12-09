@@ -213,19 +213,18 @@ void UWebRTCNetDriver::NormalizeConfigDefaults( const TCHAR* Context )
 	// and no game ticks run while a map streams.
 	UFRONT_NETCFG( InitialConnectTimeout, 600.f )
 	UFRONT_NETCFG( ConnectionTimeout,     300.f )
-	// Stock UT2004 values, straight from the shipped [IpDrv.TcpNetDriver] section.
+	// Stock UT2003 values, straight from the shipped [IpDrv.TcpNetDriver] section.
 	UFRONT_NETCFG( KeepAliveTime,           0.2f )
 	UFRONT_NETCFG( RelevantTimeout,         5.0f )
 	UFRONT_NETCFG( SpawnPrioritySeconds,    1.0f )
 	UFRONT_NETCFG( ServerTravelPause,       4.0f )
-	UFRONT_NETCFG( MaxClientRate,          15000 )
-	UFRONT_NETCFG( MaxInternetClientRate,  10000 )
+	UFRONT_NETCFG( MaxClientRate,          20000 )
 	UFRONT_NETCFG( NetServerMaxTickRate,      20 )
 	#undef UFRONT_NETCFG
 
-	debugf( NAME_Log, TEXT("[WebRTC] %s: net config resolved — ConnectionTimeout=%.1f InitialConnectTimeout=%.1f KeepAliveTime=%.2f RelevantTimeout=%.1f SpawnPrioritySeconds=%.1f ServerTravelPause=%.1f MaxClientRate=%i MaxInternetClientRate=%i NetServerMaxTickRate=%i%s"),
+	debugf( NAME_Log, TEXT("[WebRTC] %s: net config resolved — ConnectionTimeout=%.1f InitialConnectTimeout=%.1f KeepAliveTime=%.2f RelevantTimeout=%.1f SpawnPrioritySeconds=%.1f ServerTravelPause=%.1f MaxClientRate=%i NetServerMaxTickRate=%i%s"),
 		Context, ConnectionTimeout, InitialConnectTimeout, KeepAliveTime, RelevantTimeout,
-		SpawnPrioritySeconds, ServerTravelPause, MaxClientRate, MaxInternetClientRate, NetServerMaxTickRate,
+		SpawnPrioritySeconds, ServerTravelPause, MaxClientRate, NetServerMaxTickRate,
 		Patched.Len() ? *(FString(TEXT("  [substituted:")) + Patched + TEXT(" ]")) : TEXT("  [all from ini]") );
 
 	unguard;

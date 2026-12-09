@@ -3815,7 +3815,7 @@ void UGUIMultiColumnList::execAddedItem(FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 	INT j = SortData.AddZeroed();
 	InvSortData.Add();
-	SortData(j).SortString = eventGetSortString(j) + appItoa(j);
+	SortData(j).SortString = eventGetSortString(j) + FString(appItoa(j));
 	SortData(j).SortItem = j;
 	if( j < InvSortData.Num() )	// this should always be true
 		InvSortData(j) = j;
@@ -3831,7 +3831,7 @@ void UGUIMultiColumnList::execUpdatedItem(FFrame& Stack, RESULT_DECL )
 	{
 		INT i = InvSortData(listitem);
 		if( i>=0 && i<SortData.Num() )
-			SortData(i).SortString = eventGetSortString(listitem) + appItoa(listitem);
+			SortData(i).SortString = eventGetSortString(listitem) + FString(appItoa(listitem));
 	}
 	unguard;
 }
@@ -3844,7 +3844,7 @@ void UGUIMultiColumnList::execChangeSortOrder(FFrame& Stack, RESULT_DECL )
 	for( INT i=0;i<SortData.Num();i++ )
 	{
 		SortData(i).SortItem = i;
-		SortData(i).SortString = eventGetSortString(SortData(i).SortItem) + appItoa(SortData(i).SortItem);
+		SortData(i).SortString = eventGetSortString(SortData(i).SortItem) + FString(appItoa(SortData(i).SortItem));
 	}
 
 	unguard;

@@ -321,14 +321,13 @@ void UHTTPDownload::WebReceiveFile()
 {
 	guard(UHTTPDownload::WebReceiveFile);
 
-	// The URL the native path requests, put back together: FormatFilename escapes the path exactly as
-	// the GET line does. The scheme is kept, so an https redirect works here although it never could
-	// over the native plain socket.
+	// The URL the native path requests, put back together: the map path, as the GET line sends it. The
+	// scheme is kept, so an https redirect works here although it never could over the native plain socket.
 	const UBOOL bSecure = DownloadURL.Protocol.Caps()==TEXT("HTTPS");
 	FString Url = FString::Printf( TEXT("%s://%s"), bSecure ? TEXT("https") : TEXT("http"), *DownloadURL.Host );
 	if( DownloadURL.Port!=80 && !(bSecure && DownloadURL.Port==443) )
 		Url += FString::Printf( TEXT(":%i"), DownloadURL.Port );
-	Url += FString(TEXT("/")) + FormatFilename( *(DownloadURL.Map+DownloadURL.OptionString()) );
+	Url += FString(TEXT("/")) + DownloadURL.Map;
 
 	WebHandle = GWebHttp ? GWebHttp->Open( Connection, TCHAR_TO_ANSI(*Url) ) : -1;
 	if( WebHandle < 0 )
@@ -377,8 +376,7 @@ void UHTTPDownload::WebTick()
 		// The response has begun: what the native path reads from Content-Length.
 		if( Total > 0 )
 		{
-			Info->DownloadSize = Total;
-			if( !IsCompressed && Info->DownloadSize != Info->FileSize )
+			if( !IsCompressed && Total != Info->FileSize )
 			{
 				DownloadError( LocalizeError( TEXT("NetSize"), TEXT("Engine")) );
 				HTTPState = HTTP_Closed;

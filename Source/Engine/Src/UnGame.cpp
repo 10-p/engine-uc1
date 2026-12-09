@@ -1144,7 +1144,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 				{
 					const TCHAR* Name = PackageMap->List(i).Parent->GetName();
 					TCHAR Found[256];
-					const UBOOL HaveFile = appFindPackageFile( Name, &PackageMap->List(i).Guid, Found, PackageMap->List(i).RemoteGeneration );
+					const UBOOL HaveFile = appFindPackageFile( Name, &PackageMap->List(i).Guid, Found );
 					Error = FString::Printf( HaveFile ? LocalizeError(TEXT("PackageVersion"),TEXT("Core")) : LocalizeError(TEXT("PackageNotFound"),TEXT("Core")), Name );
 					debugf( TEXT("LoadMap failed: %s — failing the join gracefully (no abort)"), *Error );
 					EndLoad();

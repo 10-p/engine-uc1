@@ -353,18 +353,18 @@ CORE_API INT appStrlen( const TCHAR* String )
 CORE_API TCHAR* appStrstr( const TCHAR* String, const TCHAR* Find )
 {
 #if UNICODE
-	return wcsstr( String, Find );
+	return (TCHAR *) wcsstr( String, Find );
 #else
-	return strstr( String, Find );
+	return (TCHAR *) strstr( String, Find );
 #endif
 }
 
 CORE_API TCHAR* appStrchr( const TCHAR* String, int c )
 {
 #if UNICODE
-	return wcschr( String, c );
+	return (TCHAR *) wcschr( String, c );
 #else
-	return strchr( String, c );
+	return (TCHAR *) strchr( String, c );
 #endif
 }
 
@@ -431,12 +431,8 @@ CORE_API TCHAR* appItoa( const INT Num )
 #else
 	static char Buffer[20];
 	appMemzero( Buffer, 20*sizeof(char) );
-  #if __linux__
     snprintf(Buffer, sizeof (Buffer), "%d", Num);
     return(Buffer);
-  #else
-	return _itoa( Num, Buffer, 10 );
-  #endif
 #endif
 }
 
@@ -481,12 +477,7 @@ CORE_API QWORD appStrtoq( const TCHAR* Start, TCHAR** End, INT Base )
 #if UNICODE
 	return _wcstoui64( Start, End, Base );
 #else
-  #if __linux__
-    debugf("FIXME: appStrtoq() is undefined!");
-    return(0);
-  #else
-	return _strtoui64( Start, End, Base );
-  #endif
+	return strtoull( Start, End, Base );
 #endif
 }
 
@@ -497,14 +488,18 @@ CORE_API TCHAR* appQtoa( QWORD Num, INT Base )
 	appMemzero( Buffer, sizeof(Buffer) );
 	return _ui64tow( Num, Buffer, Base );
 #else
-	static char Buffer[30];
-	appMemzero( Buffer, sizeof(Buffer) );
-  #if __linux__
-    debugf("FIXME: appQtoa() is undefined!");
-    return(appItoa((INT) Num));
-  #else
-	return _ui64toa( Num, Buffer, Base );
-  #endif
+	// The digits of Num in Base (2 to 36, lowercase), as _ui64toa writes them.
+	static char Buffer[66];
+	char* P = Buffer + ARRAY_COUNT(Buffer) - 1;
+	*P = 0;
+	if( Base < 2 || Base > 36 )
+		Base = 10;
+	do
+	{
+		*--P = "0123456789abcdefghijklmnopqrstuvwxyz"[Num % Base];
+		Num /= Base;
+	} while( Num );
+	return P;
 #endif
 }
 
