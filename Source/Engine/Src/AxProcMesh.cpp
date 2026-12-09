@@ -354,7 +354,7 @@ void AxProcMesh::CalcMeshData(void)
     }
 
     if ( !pProcData )
-        pProcData = (int)(new MeshData);
+        pProcData = (PTRINT)(new MeshData);
 
     MeshData* pData = (MeshData*)pProcData;
     pData->StaticMesh = StaticMesh;

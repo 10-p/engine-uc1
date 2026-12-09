@@ -3,6 +3,10 @@
 	Copyright 1997-1999 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(push,4)	// script mirrors: laid out as the script lays them out, 8-byte members on 4
+#endif
+
 /*-----------------------------------------------------------------------------
 	UPackage.
 -----------------------------------------------------------------------------*/
@@ -148,6 +152,10 @@ class CORE_API USystem : public USubsystem
 	// FExec interface.
 	UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
 };
+
+#if SUPPORTS_PRAGMA_PACK
+#pragma pack(pop)
+#endif
 
 /*----------------------------------------------------------------------------
 	The End.

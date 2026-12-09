@@ -598,7 +598,7 @@ void MEAPI KInitSkeletonKarma(USkeletalMeshInstance* inst)
 
 	check(list);
 	KarmaTriListDataInit(list);
-	skelParams->KTriList = (INT)list;
+	skelParams->KTriList = (PTRINT)list;
 
 	// DEFERRED VELOCITY AND IMPULSE ETC.
 

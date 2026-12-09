@@ -1941,7 +1941,7 @@ UBOOL UALAudioSubsystem::alError( TCHAR* Text, UBOOL Log )
 UALAudioSubsystem::FALAudioStats::FALAudioStats()
 {
 	guard(FALAudioStats::FALAudioStats)
-	appMemset( &STATS_FirstEntry, 0xFF, (DWORD) &STATS_LastEntry - (DWORD) &STATS_FirstEntry );
+	appMemset( &STATS_FirstEntry, 0xFF, (PTRINT) &STATS_LastEntry - (PTRINT) &STATS_FirstEntry );
 	unguard;
 }
 

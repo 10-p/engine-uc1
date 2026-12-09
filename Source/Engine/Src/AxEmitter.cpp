@@ -414,7 +414,7 @@ void AxEmitter::Initialize()
         mLifeRange[1] = 0.0f;
     }
 
-	if ( mpIterator == (int)&sBranchIterator )
+	if ( mpIterator == (PTRINT)&sBranchIterator )
 	{
         mBounds.IsValid = 0;
 	    mBounds += Location;
@@ -480,7 +480,7 @@ void AxEmitter::Spawned()
 	if ( mpParticles == 0 )
 	{
 #if USEPOOL
-		mpParticles = (int)gPclPool.GetArray( mMaxParticles );
+		mpParticles = (PTRINT)gPclPool.GetArray( mMaxParticles );
 #endif
 	}
     unguard;

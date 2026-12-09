@@ -807,7 +807,7 @@ void ParticleIterator::Update( AxEmitter* pEmitter )
 			pos_delta = vlen / (float)num_to_spawn;
 		}
 
-		if ( pEmitter->mpIterator == (int)&sBranchIterator ) // hackish
+		if ( pEmitter->mpIterator == (PTRINT)&sBranchIterator ) // hackish
 		{
 			SpawnBranchParticles( pEmitter, pcl_index, num_to_spawn );
 		}

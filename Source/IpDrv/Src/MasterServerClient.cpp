@@ -327,7 +327,7 @@ public:
 void AServerQueryClient::Init()
 {
 	if( !LinkPtr )
-		LinkPtr = (INT)(new FServerQueryLink(this, bLANQuery ? LANPort : 0));
+		LinkPtr = (PTRINT)(new FServerQueryLink(this, bLANQuery ? LANPort : 0));
 }
 
 void AServerQueryClient::execPingServer( FFrame& Stack, RESULT_DECL )
@@ -725,7 +725,7 @@ void AMasterServerClient::Init()
 	// Make a new link to the master server
 	if( MSLinkPtr )
 		delete ((FMasterServerClientLink*)MSLinkPtr);  
-    MSLinkPtr = (INT)(new FMasterServerClientLink(this));
+    MSLinkPtr = (PTRINT)(new FMasterServerClientLink(this));
 }
 
 UBOOL AMasterServerClient::Poll( INT WaitTime )

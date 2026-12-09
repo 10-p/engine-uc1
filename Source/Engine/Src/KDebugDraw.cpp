@@ -294,7 +294,7 @@ void KConvexDraw(const McdConvexMeshID convex, const MeMatrix4 tm, const MeDebug
             MeMatrix4MultiplyVector(wv2, tm, lv2);
 
 #if CRAZY_COLOR
-			FColor crazy((DWORD)convex);
+			FColor crazy((DWORD)(PTRINT)convex);
             drawFn(wv1, wv2, crazy.R/255.0f, crazy.G/255.0f, crazy.B/255.0f);
 #else
             drawFn(wv1, wv2, collColor[0], collColor[1], collColor[2]);
@@ -734,7 +734,7 @@ void UKMeshProps::Draw(FRenderInterface* RI, INT ShowFlags)
 			tempTM.M[3][2] *= K_ME2UScale;
 
 #if CRAZY_COLOR
-			FColor vertColor = FColor((DWORD)conElem);
+			FColor vertColor = FColor((DWORD)(PTRINT)conElem);
 #else
 			FLOAT colorScale = 1.0f - (i/AggGeom.ConvexElems.Num() * 0.5f);
 			FColor vertColor = FColor(255.f*colorScale*collColor[0], 255.f*colorScale*collColor[1], 255.f*colorScale*collColor[2]);

@@ -614,6 +614,26 @@ class CORE_API UConst : public UField
 };
 
 /*-----------------------------------------------------------------------------
+	Native placeholders (UnClass.cpp).
+-----------------------------------------------------------------------------*/
+
+// UStruct::Link gives a script variable that stands in for C++ data (a pointer, a vtable, a map) its C++ size, and
+// reports a native class whose script size is not its C++ size: fatal at 64 bits, except in `ucc verifyclasses`,
+// which lists them all. The C++ size of a native class is the size its static constructor was given.
+enum ENativePlaceholderKind { PH_Member, PH_ArrayElement };
+CORE_API void RegisterNativeStructSize( UStruct* Struct, INT Size );
+CORE_API INT GetNativeStructSize( UStruct* Struct );
+CORE_API INT LinkedPropertySize( UStruct* Owner, UProperty* Property );
+CORE_API void NativeLayoutMismatch( UStruct* Struct, INT ScriptSize, INT NativeSize );
+CORE_API UBOOL IsNativePlaceholder( UProperty* Property );
+CORE_API void CopyNativePlaceholders( UStruct* Struct, void* Dest, void* Src );
+extern CORE_API UBOOL GLayoutWarnOnly;
+extern CORE_API INT GLayoutMismatches;
+extern CORE_API INT GLayoutChecked;
+extern CORE_API INT GWideStructPlaceholderCount;
+#define COPY_NATIVE_PLACEHOLDERS(Struct,Dest,Src) { if( GWideStructPlaceholderCount ) CopyNativePlaceholders( Struct, Dest, Src ); }
+
+/*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
 

@@ -218,11 +218,14 @@ CORE_API UBOOL GUnicodeOS=0;
 #endif
 
 // System identification.
-#if __INTEL__
+// x86-64 and the Mac define some of these as constants (UnGnuG.h); every other target has the variables.
+#ifndef GIsMMX
 CORE_API UBOOL GIsMMX=0;
-CORE_API UBOOL GIsSSE=0;
-CORE_API UBOOL GIsPentiumPro=0;
 #endif
+#ifndef GIsSSE
+CORE_API UBOOL GIsSSE=0;
+#endif
+CORE_API UBOOL GIsPentiumPro=0;
 
 // For development.
 UBOOL GNoGC=0;

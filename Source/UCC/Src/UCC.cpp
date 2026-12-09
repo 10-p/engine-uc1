@@ -211,6 +211,11 @@ int main( int argc, char* argv[] )
 
 
 
+		// `ucc verifyclasses` lists every native class whose script size is not its C++ size; any other run stops on
+		// the first at 64 bits (UStruct::Link).
+		if( argc>1 && appStricmp( ANSI_TO_TCHAR(argv[1]), TEXT("verifyclasses") )==0 )
+			GLayoutWarnOnly = 1;
+
 		// Init engine core.
 		appInit( TEXT("UT2003"), CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
 
@@ -329,6 +334,18 @@ printf("INTEL_ORDER32() test %s.\n", x == 0x1000000 ? "succeeded" : "failed");
 		{
 			ShowBanner( Warn );
 			Warn.Logf( TEXT("Use \"ucc help\" for help") );
+		}
+		else if( Token==TEXT("VERIFYCLASSES") )
+		{
+			// The packages with native classes; linking a class compares its script size with its C++ size.
+			static const TCHAR* Packages[] = { TEXT("Core"), TEXT("Engine"), TEXT("Fire"), TEXT("IpDrv"), TEXT("UWeb"), TEXT("XInterface"), TEXT("XGame") };
+			for( INT i=0; i<ARRAY_COUNT(Packages); i++ )
+				UObject::LoadPackage( NULL, Packages[i], LOAD_NoFail );
+			for( TObjectIterator<UClass> It; It; ++It )
+				if( It->GetFlags() & RF_Native )
+					It->GetDefaultObject();
+			Warn.Logf( TEXT("%i native classes checked: %s"), GLayoutChecked, GLayoutMismatches ? TEXT("layout mismatches found (the \"Native class layout\" warnings)") : TEXT("all layouts match") );
+			ErrorLevel = GLayoutMismatches ? 1 : 0;
 		}
 		else if( Token==TEXT("HELP") )
 		{

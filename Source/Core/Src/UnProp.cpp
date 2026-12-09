@@ -837,7 +837,7 @@ void UObjectProperty::Link( FArchive& Ar, UProperty* Prev )
 	guard(UObjectProperty::Link);
 	Super::Link( Ar, Prev );
 	ElementSize = sizeof(UObject*);
-	Offset      = Align( GetOuterUField()->GetPropertiesSize(), sizeof(UObject*) );
+	Offset      = Align( GetOuterUField()->GetPropertiesSize(), 4 );	// (also at 64 bits: the C++ mirrors are #pragma pack(4))
 	if( ((PropertyFlags & CPF_EditInline) && (PropertyFlags & CPF_ExportObject)) || (PropertyClass->ClassFlags & CLASS_AutoInstancedProps) )
 		PropertyFlags |= CPF_NeedCtorLink;
 	unguardobj;
@@ -2100,6 +2100,7 @@ void UStructProperty::CopySingleValue( void* Dest, void* Src, UObject* SuperObje
 	guardSlow(UStructProperty::CopySingleValue);
 	for( TFieldFlagIterator<UProperty,CLASS_IsAUProperty> It(Struct); It; ++It )
 		It->CopyCompleteValue( (BYTE*)Dest + It->Offset, (BYTE*)Src + It->Offset, SuperObject );
+	COPY_NATIVE_PLACEHOLDERS( Struct, Dest, Src );
 	//could just do memcpy + ReinstanceCompleteValue
 	unguardobjSlow;
 }

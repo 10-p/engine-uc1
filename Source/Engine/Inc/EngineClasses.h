@@ -712,7 +712,7 @@ public:
     FName InitialState;
     FName Group;
     TArrayNoInit<class AActor*> Touching;
-    TArrayNoInit<INT> OctreeNodes;
+    TArrayNoInit<PTRINT> OctreeNodes;
     FBox OctreeBox;
     FVector OctreeBoxCenter;
     FVector OctreeBoxRadii;
@@ -2208,7 +2208,7 @@ public:
 class ENGINE_API AFileLog : public AInfo
 {
 public:
-    INT LogAr GCC_PACK(4);
+    PTRINT LogAr GCC_PACK(4);
     FStringNoInit LogFileName;
     DECLARE_FUNCTION(execLogf);
     DECLARE_FUNCTION(execCloseLog);
@@ -4859,7 +4859,7 @@ struct AKConstraint_eventKForceExceed_Parms
 class ENGINE_API AKConstraint : public AKActor
 {
 public:
-    INT KConstraintData GCC_PACK(4);
+    PTRINT KConstraintData GCC_PACK(4);
     class AActor* KConstraintActor1;
     class AActor* KConstraintActor2;
     FName KConstraintBone1;
@@ -5072,7 +5072,7 @@ public:
     BYTE ProcType;
     BITFIELD bForceAffected:1 GCC_PACK(4);
     BITFIELD bRigidEdges:1;
-    INT pProcData GCC_PACK(4);
+    PTRINT pProcData GCC_PACK(4);
     class UClass* HitEffect;
     class UClass* BigHitEffect;
     FLOAT BigMomentumThreshold;
@@ -5208,9 +5208,9 @@ public:
     BITFIELD bForceAffected:1;
     INT SystemHandle GCC_PACK(4);
     INT Expire;
-    INT mpParticles;
+    PTRINT mpParticles;
     INT mNumActivePcl;
-    INT mpIterator;
+    PTRINT mpIterator;
     INT mbSpinningNodes;
     FVector mLastPos;
     FVector mLastVector;
@@ -5229,7 +5229,7 @@ public:
     FLOAT mTexV;
     FLOAT mTotalTiles;
     FLOAT mInvTileCols;
-    INT mpSprings;
+    PTRINT mpSprings;
     INT mNumSprings;
     FLOAT mWavePhaseA;
     FLOAT mWavePhaseB;
@@ -5632,7 +5632,7 @@ public:
 class ENGINE_API UShadowBitmapMaterial : public UBitmapMaterial
 {
 public:
-    INT TextureInterfaces[2] GCC_PACK(4);
+    PTRINT TextureInterfaces[2] GCC_PACK(4);
     class AActor* ShadowActor;
     FVector LightDirection;
     FLOAT LightDistance;
@@ -5654,7 +5654,7 @@ public:
 class ENGINE_API UScriptedTexture : public UBitmapMaterial
 {
 public:
-    INT RenderTarget GCC_PACK(4);
+    PTRINT RenderTarget GCC_PACK(4);
     class UViewport* RenderViewport;
     class AActor* Client;
     INT Revision;
@@ -7325,7 +7325,7 @@ public:
 class ENGINE_API UKarmaParamsCollision : public UObject
 {
 public:
-    INT KarmaData GCC_PACK(4);
+    PTRINT KarmaData GCC_PACK(4);
     FLOAT KScale;
     FVector KScale3D;
     FLOAT KFriction;
@@ -7339,8 +7339,8 @@ public:
 class ENGINE_API UKarmaParams : public UKarmaParamsCollision
 {
 public:
-    INT KAng3 GCC_PACK(4);
-    INT KTriList;
+    PTRINT KAng3 GCC_PACK(4);
+    PTRINT KTriList;
     FLOAT KLastVel;
     FLOAT KMass;
     FLOAT KLinearDamping;

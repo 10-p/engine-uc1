@@ -310,7 +310,7 @@ UStruct::UStruct( EStaticConstructor, INT InSize, const TCHAR* InName, const TCH
 ,	ConfigLink	    ( NULL )
 ,	ConstructorLink	( NULL )
 ,	FriendlyName	( /*Uninitialized*/ )
-{}
+{ RegisterNativeStructSize( this, InSize ); }
 UStruct::UStruct( UStruct* InSuperStruct )
 :	UField( InSuperStruct )
 ,	PropertiesSize( InSuperStruct ? InSuperStruct->GetPropertiesSize() : 0 )
@@ -354,6 +354,8 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 	guard(LinkProperties);
 	if( Props )
 	{
+		// The sizeof() of a native class's C++ class: the script layout computed below must come out the same.
+		INT NativeSize = GetNativeStructSize( this );
 		PropertiesSize = 0;
 		if( GetInheritanceSuper() )
 		{
@@ -370,28 +372,15 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 			if( Property )
 			{
 				Property->Link( Ar, Prev );
-#if PLATFORM_64BITS
-				// 64-bit (LP64): the retail 3369 .u declares USound.Data as a native `byte[44]`
-				// placeholder for the C++ FSoundData, whose real size is 48 on LP64 (an 8-byte-aligned
-				// FLazyLoader vtable + FArchive* + Owner). The 32-bit .u cannot change, so this one
-				// placeholder is linked at its 64-bit size; otherwise every property after it (Sound.
-				// BaseSound, SoundGroup's object refs) is placed 4 bytes low and the GC reference pass
-				// reads a garbage UObject*. Uniquely matched (the only native byte[44] "Data"
-				// placeholder) and idempotent (a re-link sees ArrayDim==48).
-				if( Property->ArrayDim==44
-					&& (Property->PropertyFlags & CPF_Native)
-					&& Cast<UByteProperty>(Property)
-					&& appStricmp( GetName(), TEXT("Sound") )==0
-					&& appStricmp( Property->GetName(), TEXT("Data") )==0 )
-				{
-					Property->ArrayDim = 48; // sizeof(FSoundData) on LP64
-				}
-#endif
-				PropertiesSize = Property->Offset + Property->GetSize();
+				PropertiesSize = Property->Offset + LinkedPropertySize( this, Property );
 				Prev = Property;
 			}
 		}
 		PropertiesSize = Align(PropertiesSize,4);
+		if( NativeSize )
+			GLayoutChecked++;
+		if( NativeSize && NativeSize!=PropertiesSize )
+			NativeLayoutMismatch( this, PropertiesSize, NativeSize );
 	}
 	else
 	{
@@ -1633,6 +1622,190 @@ void UConst::Serialize( FArchive& Ar )
 	unguard;
 }
 IMPLEMENT_CLASS(UConst);
+
+/*-----------------------------------------------------------------------------
+	Native placeholders.
+-----------------------------------------------------------------------------*/
+
+//
+// The game's packages were compiled for 32-bit pointers and declare as `int` the script variables that stand in for
+// C++ data script never touches: the object header, the tables of secondary C++ bases, pointers, maps. Where a
+// pointer is 8 bytes the C++ data is bigger than its stand-in, so UStruct::Link gives each one the size of its C++
+// counterpart (the property itself stays a 4-byte int). PH_Member advances the layout by Size; PH_ArrayElement makes
+// Size the element stride of an array<int> that C++ fills with pointers. The generated class headers declare these
+// members PTRINT. At 32 bits every Size is the stand-in's own. Matched by name (property, struct, package).
+//
+struct FNativePlaceholder
+{
+	const TCHAR* Package;
+	const TCHAR* Struct;
+	const TCHAR* Property;
+	INT Size;
+	INT Kind;
+};
+static const FNativePlaceholder GNativePlaceholders[] =
+{
+	// vtable, Index, HashNext, StateFrame, _Linker, _LinkerIndex: everything before Outer.
+	{ TEXT("Core"),   TEXT("Object"),    TEXT("ObjectInternal"), (INT)(sizeof(UObject) - sizeof(UObject*) - sizeof(DWORD) - sizeof(FName) - sizeof(UClass*)), PH_Member },
+	{ TEXT("Core"),   TEXT("Subsystem"), TEXT("ExecVtbl"),       (INT)sizeof(FExec),         PH_Member },
+	{ TEXT("Engine"), TEXT("Player"),    TEXT("vfOut"),          (INT)sizeof(FOutputDevice), PH_Member },
+	{ TEXT("Engine"), TEXT("Player"),    TEXT("vfExec"),         (INT)sizeof(FExec),         PH_Member },
+	// FSoundData (UnAudio.h): a TLazyArray<BYTE> and its owner.
+	{ TEXT("Engine"), TEXT("Sound"),     TEXT("Data"),           (INT)Align(sizeof(TLazyArray<BYTE>) + sizeof(void*), sizeof(void*)), PH_Member },
+	// Pointers kept in PTRINT members of the generated headers.
+	{ TEXT("Engine"), TEXT("Actor"),                TEXT("OctreeNodes"),     (INT)sizeof(void*), PH_ArrayElement },	// FOctreeNode*
+	{ TEXT("Engine"), TEXT("KarmaParamsCollision"), TEXT("KarmaData"),       (INT)sizeof(void*), PH_Member },	// McdModelID
+	{ TEXT("Engine"), TEXT("KarmaParams"),          TEXT("KAng3"),           (INT)sizeof(void*), PH_Member },	// MdtConstraintID
+	{ TEXT("Engine"), TEXT("KarmaParams"),          TEXT("KTriList"),        (INT)sizeof(void*), PH_Member },	// KarmaTriListData*
+	{ TEXT("Engine"), TEXT("KConstraint"),          TEXT("KConstraintData"), (INT)sizeof(void*), PH_Member },	// MdtConstraintID
+	{ TEXT("Engine"), TEXT("FileLog"),              TEXT("LogAr"),           (INT)sizeof(void*), PH_Member },	// FArchive*
+	{ TEXT("Engine"), TEXT("xProcMesh"),            TEXT("pProcData"),       (INT)sizeof(void*), PH_Member },	// MeshData*
+	{ TEXT("Engine"), TEXT("xEmitter"),             TEXT("mpParticles"),     (INT)sizeof(void*), PH_Member },	// TArray<ParticleT>*
+	{ TEXT("Engine"), TEXT("xEmitter"),             TEXT("mpIterator"),      (INT)sizeof(void*), PH_Member },	// ParticleIterator*
+	{ TEXT("Engine"), TEXT("xEmitter"),             TEXT("mpSprings"),       (INT)sizeof(void*), PH_Member },	// Spring*
+	{ TEXT("Engine"), TEXT("ShadowBitmapMaterial"), TEXT("TextureInterfaces"), (INT)(2*sizeof(void*)), PH_Member },	// FAuxRenderTarget*[2]
+	{ TEXT("Engine"), TEXT("ScriptedTexture"),      TEXT("RenderTarget"),    (INT)sizeof(void*), PH_Member },	// FAuxRenderTarget*
+	{ TEXT("IpDrv"),  TEXT("InternetLink"),         TEXT("PrivateResolveInfo"), (INT)sizeof(void*), PH_Member },	// FResolveInfo*
+	{ TEXT("IpDrv"),  TEXT("MasterServerLink"),     TEXT("LinkPtr"),         (INT)sizeof(void*), PH_Member },	// FMasterServerLink*
+	{ TEXT("IpDrv"),  TEXT("MasterServerClient"),   TEXT("MSLinkPtr"),       (INT)sizeof(void*), PH_Member },	// FMasterServerClientLink*
+	// Pointers and maps in hand-written declarations (noexport classes, typedef'd structs).
+	{ TEXT("Engine"), TEXT("ActorRenderDataPtr"),               TEXT("Ptr"), (INT)sizeof(void*), PH_Member },	// FDynamicActor*
+	{ TEXT("Engine"), TEXT("LightRenderDataPtr"),               TEXT("Ptr"), (INT)sizeof(void*), PH_Member },	// FDynamicLight*
+	{ TEXT("Engine"), TEXT("ProjectorRenderInfoPtr"),           TEXT("Ptr"), (INT)sizeof(void*), PH_Member },	// FProjectorRenderInfo*
+	{ TEXT("Engine"), TEXT("StaticMeshProjectorRenderInfoPtr"), TEXT("Ptr"), (INT)sizeof(void*), PH_Member },	// FStaticProjectorInfo*
+	{ TEXT("Engine"), TEXT("Orientation"),    TEXT("MA"),                     (INT)sizeof(void*), PH_Member },	// UMatSubAction* (FOrientation, Engine.h)
+	{ TEXT("Engine"), TEXT("Canvas"),         TEXT("pCanvasUtil"),            (INT)sizeof(void*), PH_Member },	// FCanvasUtil*
+	{ TEXT("Engine"), TEXT("Texture"),        TEXT("RenderInterface"),        (INT)sizeof(void*), PH_Member },	// FStaticTexture*
+	{ TEXT("Engine"), TEXT("Cubemap"),        TEXT("CubemapRenderInterface"), (INT)sizeof(void*), PH_Member },	// FStaticCubemap*
+	{ TEXT("Engine"), TEXT("MotionBlur"),     TEXT("RenderTargets"),          (INT)(2*sizeof(void*)), PH_Member },	// FAuxRenderTarget*[2]
+	{ TEXT("Fire"),   TEXT("WaterTexture"),   TEXT("SourceFields"),           (INT)sizeof(void*), PH_Member },	// BYTE* (UnFractal.h)
+	{ TEXT("Fire"),   TEXT("WetTexture"),     TEXT("LocalSourceBitmap"),      (INT)sizeof(void*), PH_Member },	// BYTE*
+	{ TEXT("Fire"),   TEXT("IceTexture"),     TEXT("LocalSource"),            (INT)sizeof(void*), PH_Member },	// BYTE* LocalSourceBitmap
+	{ TEXT("UWeb"),   TEXT("WebResponse"),    TEXT("ReplacementMap"),         (INT)sizeof(TMap<FString,FString>),      PH_Member },
+	{ TEXT("UWeb"),   TEXT("WebRequest"),     TEXT("VariableMap"),            (INT)sizeof(TMultiMap<FString,FString>), PH_Member },
+};
+static const FNativePlaceholder* FindNativePlaceholder( UStruct* Owner, UProperty* Property )
+{
+	UIntProperty* Int = Cast<UIntProperty>( Property );
+	UByteProperty* Byte = Int ? NULL : Cast<UByteProperty>( Property );
+	UArrayProperty* Array = Int || Byte ? NULL : Cast<UArrayProperty>( Property );
+	if( !Int && !Byte && !(Array && Cast<UIntProperty>(Array->Inner)) )
+		return NULL;
+	// Script structs are outered to their class; the package is the outermost object.
+	UObject* Package = Owner;
+	while( Package->GetOuter() )
+		Package = Package->GetOuter();
+	for( INT i=0; i<ARRAY_COUNT(GNativePlaceholders); i++ )
+	{
+		const FNativePlaceholder& P = GNativePlaceholders[i];
+		if
+		(	(P.Kind==PH_ArrayElement)==(Array!=NULL)
+		&&	appStricmp( Property->GetName(), P.Property )==0
+		&&	appStricmp( Owner->GetName(), P.Struct )==0
+		&&	appStricmp( Package->GetName(), P.Package )==0 )
+			return &P;
+	}
+	return NULL;
+}
+// The stand-ins in script structs (not classes) that are wider than their property: CopyNativePlaceholders copies them.
+struct FWideStructPlaceholder
+{
+	UStruct* Struct;
+	UProperty* Property;
+	INT Size;
+};
+enum { MAX_WIDE_STRUCT_PLACEHOLDERS = 64 };
+static FWideStructPlaceholder GWideStructPlaceholders[MAX_WIDE_STRUCT_PLACEHOLDERS];
+INT GWideStructPlaceholderCount = 0;
+static void RecordWideStructPlaceholder( UStruct* Owner, UProperty* Property, INT Size )
+{
+	if( Owner->GetClass()!=UStruct::StaticClass() || Size<=Property->GetSize() )
+		return;
+	for( INT i=0; i<GWideStructPlaceholderCount; i++ )
+		if( GWideStructPlaceholders[i].Property==Property )
+		{
+			GWideStructPlaceholders[i].Size = Size;
+			return;
+		}
+	if( GWideStructPlaceholderCount>=MAX_WIDE_STRUCT_PLACEHOLDERS )
+		appErrorf( TEXT("More than %i wide native placeholders in script structs"), (INT)MAX_WIDE_STRUCT_PLACEHOLDERS );
+	FWideStructPlaceholder& W = GWideStructPlaceholders[GWideStructPlaceholderCount++];
+	W.Struct = Owner;
+	W.Property = Property;
+	W.Size = Size;
+}
+void CopyNativePlaceholders( UStruct* Struct, void* Dest, void* Src )
+{
+	for( INT i=0; i<GWideStructPlaceholderCount; i++ )
+	{
+		const FWideStructPlaceholder& W = GWideStructPlaceholders[i];
+		for( UStruct* S=Struct; S; S=S->GetSuperStruct() )
+			if( S==W.Struct )
+			{
+				appMemcpy( (BYTE*)Dest + W.Property->Offset, (BYTE*)Src + W.Property->Offset, W.Size );
+				break;
+			}
+	}
+}
+INT LinkedPropertySize( UStruct* Owner, UProperty* Property )
+{
+	const FNativePlaceholder* P = Owner->GetOuter() ? FindNativePlaceholder( Owner, Property ) : NULL;
+	if( !P )
+		return Property->GetSize();
+	if( P->Kind==PH_ArrayElement )
+	{
+		((UArrayProperty*)Property)->Inner->ElementSize = P->Size;
+		return Property->GetSize();
+	}
+	RecordWideStructPlaceholder( Owner, Property, P->Size );
+	return P->Size;
+}
+UBOOL IsNativePlaceholder( UProperty* Property )
+{
+	UStruct* Owner = Cast<UStruct>( Property->GetOuter() );
+	return Owner && Owner->GetOuter() && FindNativePlaceholder( Owner, Property )!=NULL;
+}
+
+// The C++ size of each native class, as its static constructor was given it (a loaded class's PropertiesSize no
+// longer holds it when UStruct::Link compares). Plain storage: static constructors run before any other.
+enum { MAX_NATIVE_STRUCTS = 4096 };
+static UStruct* GNativeStructs[MAX_NATIVE_STRUCTS];
+static INT GNativeStructSizes[MAX_NATIVE_STRUCTS];
+static INT GNativeStructCount;
+void RegisterNativeStructSize( UStruct* Struct, INT Size )
+{
+	if( GNativeStructCount<MAX_NATIVE_STRUCTS )
+	{
+		GNativeStructs[GNativeStructCount] = Struct;
+		GNativeStructSizes[GNativeStructCount] = Size;
+		GNativeStructCount++;
+	}
+}
+INT GetNativeStructSize( UStruct* Struct )
+{
+	if( !(Struct->GetFlags() & RF_Native) || Struct->GetClass()!=UClass::StaticClass() )
+		return 0;
+	for( INT i=GNativeStructCount-1; i>=0; i-- )
+		if( GNativeStructs[i]==Struct )
+			return GNativeStructSizes[i];
+	return 0;
+}
+
+// A native class whose script layout is not its C++ layout is read through two layouts: every member after the first
+// difference is silent corruption, and its objects are allocated at the script size. At 64 bits that stops the
+// program, except in `ucc verifyclasses`, which lists every mismatch.
+UBOOL GLayoutWarnOnly = 0;
+INT GLayoutMismatches = 0;
+INT GLayoutChecked = 0;
+void NativeLayoutMismatch( UStruct* Struct, INT ScriptSize, INT NativeSize )
+{
+	GLayoutMismatches++;
+	debugf( NAME_Warning, TEXT("Native class layout: %s is %i bytes in script, %i in C++"), Struct->GetFullName(), ScriptSize, NativeSize );
+#if PLATFORM_64BITS
+	if( !GLayoutWarnOnly )
+		appErrorf( TEXT("Native class %s is %i bytes in script, %i in C++ (ucc verifyclasses lists every such class)"), Struct->GetPathName(), ScriptSize, NativeSize );
+#endif
+}
 
 /*-----------------------------------------------------------------------------
 	The End.

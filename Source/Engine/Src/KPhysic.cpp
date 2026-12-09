@@ -164,7 +164,7 @@ void UKarmaParams::PostEditChange()
 
 			MdtAngular3Enable(ang3);
 
-			this->KAng3 = (INT)ang3;
+			this->KAng3 = (PTRINT)ang3;
 		}
 
 		if(MdtAngular3RotationIsEnabled(ang3) && !this->bKAllowRotate)

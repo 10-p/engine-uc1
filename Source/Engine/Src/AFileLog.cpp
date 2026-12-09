@@ -35,7 +35,7 @@ void AFileLog::execOpenLog( FFrame& Stack, RESULT_DECL )
 
 	debugf(TEXT("Opening user log %s"),*LogFileName);
 
-	LogAr = (INT) GFileManager->CreateFileWriter( *LogFileName, FILEWRITE_EvenIfReadOnly + FILEWRITE_Append );
+	LogAr = (PTRINT) GFileManager->CreateFileWriter( *LogFileName, FILEWRITE_EvenIfReadOnly + FILEWRITE_Append );
 	unguardexec;
 }
 

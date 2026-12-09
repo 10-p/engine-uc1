@@ -9,9 +9,15 @@
 
 // This is a hack, but MUST be defined for 64-bit platforms right now! --ryan.
 // An object reference in bytecode keeps its 4-byte slot and holds the object's index in the object table,
-// INDEX_NONE for None (UObject::SerialPointerIndex / SerialIndexPointer, O(1)).
+// INDEX_NONE for None (UObject::SerialPointerIndex / SerialIndexPointer, O(1)). A native object waiting for
+// registration keeps its name and the next one in members of a pointer's size (UnObj.cpp).
 #ifdef PLATFORM_64BITS
 #define SERIAL_POINTER_INDEX 1
+#define AUTOREGISTER_NAME StateFrame
+#define AUTOREGISTER_NEXT _Linker
+#else
+#define AUTOREGISTER_NAME Name
+#define AUTOREGISTER_NEXT _LinkerIndex
 #endif
 /*-----------------------------------------------------------------------------
 	Core enumerations.

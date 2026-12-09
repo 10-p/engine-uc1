@@ -212,7 +212,7 @@ void MEAPI KInitConstraintKarma(AKConstraint* con)
 #endif
 	
 	/* Set pointers between objects */
-	con->KConstraintData = (INT)mdtCon;
+	con->KConstraintData = (PTRINT)mdtCon;
 	MdtConstraintSetUserData(mdtCon, (void*)con);
 	
 	/* Sync parameters between Unreal structs and Karma. */
