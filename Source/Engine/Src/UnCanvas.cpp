@@ -749,6 +749,20 @@ IMPLEMENT_FUNCTION( UCanvas, 466, execDrawTile );
 
 void UCanvas::DrawActor( AActor* Actor, UBOOL WireFrame, UBOOL ClearZ, FLOAT DisplayFOV )
 {
+	// AutoFOV, viewmodel pass. This is the first-person weapon path: Weapon.uc calls
+	// Canvas.DrawActor(self,false,false,DisplayFOV) with its own DisplayFOV (default 90), which becomes a
+	// separate FActorSceneNode below, so UE2 corrects it explicitly; without this the world would widen
+	// to 106 deg at 16:9 while the weapon stayed at 90 (bigger and vertically cropped). AutoFOVWeapon=0
+	// opts out.
+	//
+	// Take the uncorrected base when the caller did not pass a FOV: execDrawActor defaults DisplayFOV to
+	// Viewport->Actor->FovAngle, which during the draw already holds the corrected value, and correcting
+	// it again would double-apply. GAutoFovFrameBase is published by the scoped override in
+	// UGameEngine::Draw for this.
+	if( Abs( DisplayFOV - Viewport->Actor->FovAngle ) < 0.01f )
+		DisplayFOV = GAutoFovFrameBase;
+	DisplayFOV = ufrontWeaponFov( DisplayFOV, ufrontEffectiveFov( DisplayFOV, Viewport->SizeX, Viewport->SizeY ) );
+
     guard(UCanvas::DrawActor)
 
     if ( pCanvasUtil ) // sjs

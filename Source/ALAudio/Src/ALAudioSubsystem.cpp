@@ -11,6 +11,9 @@ Revision history:
 	Audio includes.
 ------------------------------------------------------------------------------------*/
 
+#if defined(__ANDROID__)
+#include "SDL.h"		// before the engine's headers, whose macros (clock) its system headers would meet
+#endif
 #include "ALAudioPrivate.h"
 #if SUPPORTS_PRAGMA_PACK
 #pragma pack (push,8)
@@ -23,25 +26,72 @@ Revision history:
 
 // OpenAL functions.
 #define DYNAMIC_BIND 1
-#define AL_EXT(name) static UBOOL SUPPORTS##name;
-#define AL_PROC(ext,ret,func,parms) static ret (CDECL *func)parms;
+#define AL_EXT(name) UBOOL UALAudioSubsystem::SUPPORTS##name;
+#define AL_PROC(ext,ret,func,parms) ret (CDECL *UALAudioSubsystem::func)parms;
 #include "ALFuncs.h"
 #define INITGUID 1
 #undef DEFINE_GUID
 #define OPENAL
 
-#if __WIN32__
-#define __EAX__ 1
-#endif
+// The EAX property-set GUIDs get internal linkage. eax.h would define them extern, which is fine against an
+// OpenAL DLL/.so but collides with openal-soft's own DSPROPSETID_EAX* objects when it is linked statically
+// (the web). The values are identical; each side keeps its own copy.
+#define DEFINE_GUID(name, l, w1, w2, b1, b2, b3, b4, b5, b6, b7, b8) \
+	static const GUID name = { l, w1, w2, { b1, b2, b3, b4, b5, b6, b7, b8 } }
 
-#if __EAX__
+#define __EAX__ 1
+
 //!!WARNING: relies on modified eax.h
 #include <eax.h>
 EAXGet alEAXGet;
 EAXSet alEAXSet;
+
+// These structs cross into openal-soft's EAXSet, which reads 32-bit fields on every ABI.
+static_assert( sizeof(GUID) == 16, "EAX GUID must be 16 bytes" );
+static_assert( sizeof(((EAXLISTENERPROPERTIES*)0)->lRoom) == 4, "EAX long fields must be 32-bit" );
+static_assert( sizeof(((EAXLISTENERPROPERTIES*)0)->ulFlags) == 4, "EAX unsigned long fields must be 32-bit" );
+static_assert( sizeof(((EAXBUFFERPROPERTIES*)0)->lOcclusion) == 4, "EAX long fields must be 32-bit" );
+
+#if defined(__ANDROID__)
+// The app in the background: SDL's event pump blocks the game thread until it returns, and the output device is
+// paused (ALC_SOFT_pause_device), so nothing plays and openal-soft's mixer thread stops. SDL sends both events
+// from that pump, on the game thread: the first just before it blocks, the second right after it wakes.
+typedef void (CDECL *FALCDeviceFunc)( ALCdevice* Device );	// alcDevicePauseSOFT, alcDeviceResumeSOFT
+static FALCDeviceFunc AlcDevicePause  = NULL;
+static FALCDeviceFunc AlcDeviceResume = NULL;
+
+static int SDLCALL PauseInBackground( void* Device, SDL_Event* Event )
+{
+	if( Event->type == SDL_APP_DIDENTERBACKGROUND )
+	{
+		AlcDevicePause( (ALCdevice*)Device );
+		debugf( TEXT("ALAudio: output paused (the app is in the background)") );
+	}
+	else if( Event->type == SDL_APP_WILLENTERFOREGROUND )
+	{
+		AlcDeviceResume( (ALCdevice*)Device );
+		debugf( TEXT("ALAudio: output resumed") );
+	}
+	return 1;
+}
+
+static void WatchAppBackground( ALCdevice* Device, UBOOL On )
+{
+	if( !On )
+	{
+		SDL_DelEventWatch( PauseInBackground, Device );
+		return;
+	}
+	AlcDevicePause  = UALAudioSubsystem::alcIsExtensionPresent( Device, (ALubyte*)"ALC_SOFT_pause_device" )
+		? (FALCDeviceFunc)UALAudioSubsystem::alcGetProcAddress( Device, (ALubyte*)"alcDevicePauseSOFT" ) : NULL;
+	AlcDeviceResume = AlcDevicePause ? (FALCDeviceFunc)UALAudioSubsystem::alcGetProcAddress( Device, (ALubyte*)"alcDeviceResumeSOFT" ) : NULL;
+	if( AlcDevicePause && AlcDeviceResume )
+		SDL_AddEventWatch( PauseInBackground, Device );
+	else
+		debugf( NAME_Warning, TEXT("ALAudio: this OpenAL cannot pause its device (no ALC_SOFT_pause_device): sound plays on in the background") );
+}
 #else
-void *alEAXGet = NULL;
-void *alEAXSet = NULL;
+static void WatchAppBackground( ALCdevice* Device, UBOOL On ) {}
 #endif
 
 #undef AL_EXT
@@ -92,6 +142,11 @@ void UALAudioSubsystem::StaticConstructor()
 	new(GetClass(),TEXT("TimeBetweenHWUpdates"),RF_Public)UFloatProperty (CPP_PROPERTY(TimeBetweenHWUpdates), TEXT("ALAudio"), CPF_Config );
 	new(GetClass(),TEXT("DisablePitch"),    RF_Public)UBoolProperty  (CPP_PROPERTY(DisablePitch    ), TEXT("ALAudio"), CPF_Config );
 	new(GetClass(),TEXT("LowQualitySound"), RF_Public)UBoolProperty  (CPP_PROPERTY(UseLowQualitySound ), TEXT("ALAudio"), CPF_Config );
+	new(GetClass(),TEXT("UseHRTF"),         RF_Public)UBoolProperty  (CPP_PROPERTY(UseHRTF         ), TEXT("ALAudio"), CPF_Config );
+	// Compiled defaults for an ini that lacks the keys. EAX is on (openal-soft provides it on every platform);
+	// HRTF stays the player's explicit choice.
+	UseEAX	= 1;
+	UseHRTF	= 0;
 	unguard;
 }
 
@@ -148,6 +203,7 @@ void UALAudioSubsystem::Destroy()
 			alDeleteBuffers( BUFFERS_PER_STREAM, &Streams(i).Buffer[0] );
 		Streams.Empty();
 
+		WatchAppBackground( SoundDevice, 0 );
 		alcMakeContextCurrent( NULL );
 		alcDestroyContext( SoundContext );
 		alcCloseDevice( SoundDevice );
@@ -217,25 +273,32 @@ UBOOL UALAudioSubsystem::Init()
 	if( USound::Audio )
 		return 1;
 
+	// Which OpenAL got loaded, named in the failure messages below.
+	UBOOL UsingDefaultDriverDLL = 0;
+
 #if DYNAMIC_BIND
 	guard(DynamicBinding);
+
 	// Find DLL's.
-	DLLHandle = NULL;
-	if( !UseDefaultDriver )
-	{
-		DLLHandle = appGetDllHandle( AL_DLL );
-		if( !DLLHandle )
-			debugf( NAME_Init, TEXT("Couldn't locate %s - trying default next."), AL_DLL );
-	}
+	// appGetSystemDllHandle, not appGetDllHandle: the latter answers "is this package already in the exe?",
+	// which on the static build is a sentinel (UnFile.h). AL_DLL (the OpenAL Soft this build ships beside
+	// the binary) is tried first, then AL_DEFAULT_DLL; UseDefaultDriver is read but does not change the
+	// order (a retail DefOpenAL32.dll binds and then cannot open a device on a current OS).
+	DLLHandle = appGetSystemDllHandle( AL_DLL );
 	if( !DLLHandle )
 	{
-		DLLHandle = appGetDllHandle( AL_DEFAULT_DLL );
+		debugf( NAME_Warning, TEXT("ALAudio: couldn't load %s - trying %s next."), AL_DLL, AL_DEFAULT_DLL );
+		DLLHandle = appGetSystemDllHandle( AL_DEFAULT_DLL );
+		UsingDefaultDriverDLL = 1;
 		if( !DLLHandle )
 		{
-			debugf( NAME_Init, TEXT("Couldn't locate %s - giving up."), AL_DEFAULT_DLL );
+			debugf( NAME_Warning, TEXT("ALAudio: couldn't load %s either - giving up, there will be no sound."), AL_DEFAULT_DLL );
 			return 0;
 		}
 	}
+	// Not NAME_Init: a stock UT2003.ini carries `Suppress=Init`, which would hide this subsystem's
+	// diagnostics. Say which DLL won, at a level nobody suppresses.
+	debugf( TEXT("ALAudio: bound to %s"), UsingDefaultDriverDLL ? AL_DEFAULT_DLL : AL_DLL );
 	
 	// Find functions.
 	SUPPORTS_AL = 1;
@@ -257,18 +320,48 @@ UBOOL UALAudioSubsystem::Init()
 	unguard;
 	if (!SoundDevice)
 	{
-		debugf(NAME_Init,TEXT("ALAudio: no OpenAL devices found."));
+		debugf(NAME_Warning,TEXT("ALAudio: no OpenAL devices found -- %s loaded but opened no device."), UsingDefaultDriverDLL ? AL_DEFAULT_DLL : AL_DLL);
 		return 0;
 	}
 
-	INT Caps[] = { ALC_FREQUENCY, 44100, 0 };
+	// HRTF is asked for explicitly, on or off, whenever the library knows the attribute (ALC_SOFT_HRTF:
+	// openal-soft on every platform). Left to itself openal-soft decides from whether the output "is
+	// headphones", which a browser cannot tell it, and HRTF over speakers sounds wrong, so it is the
+	// player's setting, off by default. 0x1992 is ALC_HRTF_SOFT, spelled out because the native headers
+	// here predate <AL/alext.h>.
+	//
+	// HRTF is a stereo rendering: on a 5.1/7.1 device (which a browser may report) openal-soft renders
+	// surround and reports ALC_HRTF_UNSUPPORTED_FORMAT_SOFT. So UseHRTF=True also asks for the output mode
+	// ALC_STEREO_HRTF_SOFT (0x19AC = ALC_OUTPUT_MODE_SOFT, 0x19B2 = ALC_STEREO_HRTF_SOFT), which makes the
+	// device stereo: headphone audio whatever the OS speaker setup.
+	ALint Caps[] = { ALC_FREQUENCY, 44100, 0, 0, 0, 0, 0 };
+	const UBOOL HasHRTF = alcIsExtensionPresent( SoundDevice, (ALubyte*)"ALC_SOFT_HRTF" );
+	if( HasHRTF )
+	{
+		Caps[2] = 0x1992;
+		Caps[3] = UseHRTF ? 1 : 0;
+		if( UseHRTF && alcIsExtensionPresent( SoundDevice, (ALubyte*)"ALC_SOFT_output_mode" ) )
+		{
+			Caps[4] = 0x19AC;
+			Caps[5] = 0x19B2;
+		}
+	}
+	debugf( TEXT("ALAudio: HRTF %s"), !HasHRTF ? TEXT("not supported by this OpenAL") : UseHRTF ? TEXT("requested (UseHRTF=True)") : TEXT("off (UseHRTF=False)") );
 	guard(alcCreateContext);
 	SoundContext = alcCreateContext( SoundDevice, Caps );
 	unguard;
 	if (!SoundContext)
 	{
-		debugf(NAME_Init, TEXT("ALAudio: context creation failed."));
+		debugf(NAME_Warning, TEXT("ALAudio: context creation failed."));
 		return 0;
+	}
+	if( HasHRTF )
+	{
+		// Read back what the library actually did: a request is not a result (no HRTF data set, a mono
+		// device, or a layout HRTF cannot drive all leave it off). 0x1992 = ALC_HRTF_SOFT.
+		ALint HRTFActive = 0;
+		alcGetIntegerv( SoundDevice, 0x1992, 1, &HRTFActive );
+		debugf( TEXT("ALAudio: HRTF is %s"), HRTFActive ? TEXT("ACTIVE") : TEXT("inactive") );
 	}
 
 	guard(alcMakeContextCurrent);
@@ -278,12 +371,16 @@ UBOOL UALAudioSubsystem::Init()
 	
 	if ( alError(TEXT("Init")) )
 	{
-		debugf(NAME_Init,TEXT("ALAudio: makecurrent failed."));
+		debugf(NAME_Warning,TEXT("ALAudio: makecurrent failed."));
 		return 0;
 	}
 
 	if ( !MaxChannels )
+	{
+		// Log the reason: without it this is a silent audio failure.
+		debugf( NAME_Warning, TEXT("ALAudio: Channels=0 -- no sound.") );
 		return 0;
+	}
 
 	// Initialize channels.
 	guard(InitializingChannels);
@@ -338,11 +435,21 @@ UBOOL UALAudioSubsystem::Init()
 				// Set 'plain' EAX preset.
 				ALuint uEnvironment = EAX_ENVIRONMENT_PLAIN;
 				alEAXSet(&DSPROPSETID_EAX30_ListenerProperties,DSPROPERTY_EAXLISTENER_ENVIRONMENT,NULL, &uEnvironment, sizeof(ALuint));
-				debugf(NAME_Init,TEXT("ALAudio: using EAX"));
+				debugf(NAME_Init,TEXT("ALAudio: using EAX 3.0"));
+			}
+			else
+			{
+				alEAXSet = NULL;
+				alEAXGet = NULL;
+				debugf(NAME_Init,TEXT("ALAudio: EAX 3.0 advertised but EAXSet/EAXGet not found - EAX off"));
 			}
 		}
+		else
+			debugf(NAME_Init,TEXT("ALAudio: EAX off (%s)"), !UseEAX ? TEXT("UseEAX=False") : TEXT("this OpenAL has no EAX 3.0"));
 	#endif
 	unguard;
+
+	WatchAppBackground( SoundDevice, 1 );
 
 	LastRealtime		= 0;	
 			
@@ -851,7 +958,7 @@ UBOOL UALAudioSubsystem::PlaySound( AActor* Actor, INT Id, USound* Sound, FVecto
 	else
 	{
 		#if __EAX__
-			long Occlusion = Flags & SF_No3D ? 0 : (long) ( 868.589f * log( Max( Sources(Index).UsedRadius / Radius, 0.00001f) ) ) ;
+			INT Occlusion = Flags & SF_No3D ? 0 : (INT) ( 868.589f * log( Max( Sources(Index).UsedRadius / Radius, 0.00001f) ) ) ;	// INT, not long: 32-bit on every ABI, as EAXSet reads it
 			alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_OCCLUSION, sid, &Occlusion, sizeof(Occlusion));
 			alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_DIRECT, sid, &Occlusion, sizeof(Occlusion));
 			alSourcef( sid, AL_REFERENCE_DISTANCE, Sources(Index).UsedRadius * DISTANCE_FACTOR );
@@ -1095,6 +1202,12 @@ static INT Compare(ALAmbient& A,ALAmbient& B)
 void UALAudioSubsystem::Update( FSceneNode* SceneNode )
 {
 	guard(UALAudioSubsystem::Update);
+
+#ifdef __EMSCRIPTEN__
+	// On the web Core starts no file streaming thread, so the requested chunks are read here, before the
+	// per-source update consumes them; streaming music then keeps advancing its read position.
+	appServiceFileStreams();
+#endif
 
 	if(!Viewport)
 		return;
@@ -1378,7 +1491,7 @@ void UALAudioSubsystem::Update( FSceneNode* SceneNode )
 				else
 				{
 					#if __EAX__
-						long Occlusion = (long) (868.589f * log( Max( Radius / Sources(i).Radius, 0.00001f) ) ) ;
+						INT Occlusion = (INT) (868.589f * log( Max( Radius / Sources(i).Radius, 0.00001f) ) ) ;	// INT: 32-bit on every ABI, as EAXSet reads it
 						alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_OCCLUSION, Sources(i).Source, &Occlusion, sizeof(Occlusion));
 						alEAXSet(&DSPROPSETID_EAX30_BufferProperties, DSPROPERTY_EAXBUFFER_DIRECT, Sources(i).Source, &Occlusion, sizeof(Occlusion));
 						alSourcef( Sources(i).Source, AL_REFERENCE_DISTANCE, Radius * DISTANCE_FACTOR );
@@ -1659,6 +1772,7 @@ void UALAudioSubsystem::SetI3DL2Listener( UI3DL2Listener* Listener )
 		return;
 
 	OldListener	= Listener;
+	ALenum EAXResult = AL_NO_ERROR;	// checked below, logged once
 	
 	if( !Listener )
 	{
@@ -1698,7 +1812,7 @@ void UALAudioSubsystem::SetI3DL2Listener( UI3DL2Listener* Listener )
 												| EAXLISTENERFLAGS_REVERBDELAYSCALE
 												| EAXLISTENERFLAGS_DECAYHFLIMIT;			
 
-		alEAXSet(&DSPROPSETID_EAX30_ListenerProperties,DSPROPERTY_EAXLISTENER_ALLPARAMETERS, NULL, &EAXProperties, sizeof(EAXProperties));
+		EAXResult = alEAXSet(&DSPROPSETID_EAX30_ListenerProperties,DSPROPERTY_EAXLISTENER_ALLPARAMETERS, NULL, &EAXProperties, sizeof(EAXProperties));
 	}
 	else
 	{
@@ -1749,10 +1863,26 @@ void UALAudioSubsystem::SetI3DL2Listener( UI3DL2Listener* Listener )
 		EAXProperties.flRoomRolloffFactor		= Listener->RoomRolloffFactor ? Listener->RoomRolloffFactor : RollOff;
 		EAXProperties.ulFlags					= Flags;
 
-		alEAXSet(&DSPROPSETID_EAX30_ListenerProperties,DSPROPERTY_EAXLISTENER_ALLPARAMETERS, NULL, &EAXProperties, sizeof(EAXProperties));
+		EAXResult = alEAXSet(&DSPROPSETID_EAX30_ListenerProperties,DSPROPERTY_EAXLISTENER_ALLPARAMETERS, NULL, &EAXProperties, sizeof(EAXProperties));
 
 		// Change has been commited.
 		Listener->Updated = false;
+	}
+
+	// Say once that EAX works: the first zone room effect the library accepted, or the first one it
+	// refused (and why).
+	static UBOOL LoggedRoom = 0, LoggedFailure = 0;
+	if( EAXResult != AL_NO_ERROR )
+	{
+		if( !LoggedFailure )
+			debugf( NAME_Warning, TEXT("ALAudio: EAX room effect REFUSED by the library (AL error 0x%x)"), EAXResult );
+		LoggedFailure = 1;
+	}
+	else if( Listener && !LoggedRoom )
+	{
+		if( GUfrontLog )
+			debugf( TEXT("ALAudio: EAX 3.0 room effect applied (%s)"), Listener->GetName() );
+		LoggedRoom = 1;
 	}
 
 #endif  // __EAX__
@@ -1876,8 +2006,18 @@ void UALAudioSubsystem::FindProc( void*& ProcAddress, char* Name, char* SupportN
 void UALAudioSubsystem::FindProcs( UBOOL AllowExt )
 {
 	guard(UALAudioSubsystem::FindProcs);
+#ifdef __EMSCRIPTEN__
+	// The web links openal-soft statically, and dlsym (appGetDllExport -> dlsym(RTLD_DEFAULT,...)) cannot
+	// see the in-binary AL symbols, so FindProc would report "Missing function 'alEnable'". Bind each
+	// entry point straight to the statically linked global symbol instead. The ABI matches the legacy
+	// ALubyte* prototypes (string args are layout-identical to const char*).
+	(void)AllowExt;
+	#define AL_EXT(name) SUPPORTS##name = 1;
+	#define AL_PROC(ext,ret,func,parms) *(void**)&func = (void*)&(::func);
+#else
 	#define AL_EXT(name) if( AllowExt ) SUPPORTS##name = FindExt( TEXT(#name)+1 );
 	#define AL_PROC(ext,ret,func,parms) FindProc( *(void**)&func, #func, #ext, SUPPORTS##ext, AllowExt );
+#endif
 	#include "ALFuncs.h"
 	#undef AL_EXT
 	#undef AL_PROC

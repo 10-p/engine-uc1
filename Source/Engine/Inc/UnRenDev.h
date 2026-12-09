@@ -129,6 +129,22 @@ enum EPrecacheMode
 };
 
 
+// The hints a render interface can give Pixomatic (PixoDrv) about what it draws next.
+enum EPixoHint
+{
+	PIXOHINT_Bilinear   = 1,
+	PIXOHINT_HUD		= 2,
+	PIXOHINT_Skybox		= 4,
+
+	PIXOHINT_All		= PIXOHINT_Bilinear | PIXOHINT_HUD | PIXOHINT_Skybox
+};
+
+// The bucket of a render resource's cache id in a device's resource hash.
+FORCEINLINE INT GetResourceHashIndex(QWORD CacheId)
+{
+	return ((DWORD) CacheId & 0xfff) ^ (((DWORD) CacheId & 0xff00) >> 4) + (((DWORD) CacheId & 0xf0000) >> 16);
+}
+
 class ENGINE_API FRenderInterface
 {
 public:
@@ -152,7 +168,7 @@ public:
 	virtual void SetNPatchTesselation( FLOAT Tesselation ) = 0;
 	virtual void SetDistanceFog(UBOOL Enable,FLOAT FogStart,FLOAT FogEnd,FColor Color) = 0;
 	virtual void SetGlobalColor(FColor Color) = 0;
-	virtual void SetTransform(ETransformType Type,FMatrix Matrix) = 0;
+	virtual void SetTransform(ETransformType Type,const FMatrix& Matrix) = 0;
 	virtual void SetMaterial(UMaterial* Material,FString* ErrorString=NULL, UMaterial** ErrorMaterial=NULL, INT* NumPasses=NULL) = 0;
 
 	virtual void SetStencilOp(ECompareFunction Test,DWORD Ref,DWORD Mask,EStencilOp FailOp,EStencilOp ZFailOp,EStencilOp PassOp,DWORD WriteMask) = 0;
@@ -168,6 +184,11 @@ public:
 	virtual INT SetDynamicIndexBuffer(FIndexBuffer* IndexBuffer,INT BaseIndex) = 0;
 
 	virtual void DrawPrimitive(EPrimitiveType PrimitiveType,INT FirstIndex,INT NumPrimitives,INT MinIndex = INDEX_NONE,INT MaxIndex = INDEX_NONE) = 0;
+
+	// Pixo helpers.
+	virtual void PixoSetHint(DWORD Hint){}
+	virtual void PixoResetHint(DWORD Hint){}
+	virtual UTexture* PixoCreateTexture( FRenderTarget* RenderTarget, UBOOL CreateMips ) { return NULL; }
 
 	// sjs ---
 	virtual int  LockDynBuffer(BYTE** pOutBuffer, int numVerts, int stride, DWORD componentFlags) {*pOutBuffer=NULL; return 0;};
@@ -241,6 +262,10 @@ class ENGINE_API URenderDevice : public USubsystem
 	BITFIELD		Use16bitTextures;
 	BITFIELD		IsVoodoo3;
 	BITFIELD		Is3dfx;
+	BITFIELD		SupportsRenderToTextureRGBA8888;	// Set by the device: render targets of these formats work.
+	BITFIELD		SupportsRenderToTextureRGB565;
+	BITFIELD		SupportsRenderToTextureNPOT;
+	BITFIELD		SkyboxHack;						// Pixomatic: the skybox drawn with its own hint.
 	BITFIELD		Pad1[8];
 	DWORD			Pad0[8];
 
@@ -265,7 +290,7 @@ class ENGINE_API URenderDevice : public USubsystem
 	virtual void Unlock( FRenderInterface* RI ) = 0;
 	virtual void Present( UViewport* Viewport ) = 0;
 
-	virtual void ReadPixels( UViewport* Viewport, FColor* Pixels )=0;
+	virtual void ReadPixels( UViewport* Viewport, FColor* Pixels, UBOOL Flipped = 0 )=0;
 	virtual void SetEmulationMode(EHardwareEmulationMode Mode) = 0;
 	virtual FRenderCaps* GetRenderCaps() = 0;
 };

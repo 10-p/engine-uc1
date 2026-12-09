@@ -14,11 +14,6 @@ class UOpenGLRenderDevice;
 #define INITIAL_DYNAMIC_VERTEXBUFFER_SIZE	65536	// Initial size of dynamic vertex buffers, in bytes.
 #define INITIAL_DYNAMIC_INDEXBUFFER_SIZE	32768	// Initial size of dynamic index buffers, in bytes.
 
-//
-//	GetResourceHashIndex
-//
-INT GetResourceHashIndex(QWORD CacheId);
-
 
 //
 //	FOpenGLResource
@@ -62,12 +57,11 @@ class FOpenGLTexture : public FOpenGLResource
 {
 public:
 
-	//IDirect3DSurface8*		RenderTargetSurface;
-	//IDirect3DSurface8*		DepthStencilSurface;
+	GLuint					RenderTargetSurface;
+	GLuint					DepthStencilSurface;
 
 	GLuint					TextureID;
 	UBOOL					IsCubemap,
-							IsRenderTarget,
 							WasCubemap;
 
 	INT						CachedWidth,
@@ -156,7 +150,7 @@ public:
 	virtual void* GetVertexData()=0;
 
 	// IsVAR - VAR extension requires certain mojo.
-	virtual UBOOL IsVAR() { return 0; }
+	virtual GLuint IsVAR() { return 0; }
 
 	// rolling dynamic vertex buffer
 
@@ -173,15 +167,48 @@ protected:
 	UBOOL	IsDynamicVB;
 };
 
-
 //
-//	FOpenGLVertexStreamARB
+//	FOpenGLVertexStreamARB_VBO
 //
-class FOpenGLVertexStreamARB : public FOpenGLVertexStream
+class FOpenGLVertexStreamARB_VBO : public FOpenGLVertexStream
 {
 public:
 	// Constructor/destructor.
-	FOpenGLVertexStreamARB(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicVB)
+	FOpenGLVertexStreamARB_VBO(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicVB)
+		: FOpenGLVertexStream(InRenDev,InCacheId,InIsDynamicVB), Initialized(0), Buffer(0)
+	{
+		if( IsDynamicVB )
+			Reallocate( INITIAL_DYNAMIC_VERTEXBUFFER_SIZE );
+	}
+
+	virtual ~FOpenGLVertexStreamARB_VBO();
+
+	// GetVertexPointer
+	virtual void* GetVertexData() { return (void*) ((PTRINT) Buffer); }
+
+	// Cache - Ensure that the cached vertex stream is up to date.
+	virtual void Cache(FVertexStream* SourceStream);
+
+	// Reallocate - Reallocates the dynamic vertex buffer.
+	virtual void Reallocate(INT NewSize);
+
+	// AddVertices - Adds the vertices from the given stream to the end of the stream.  
+	// Returns the index of the first vertex in the stream.
+	virtual INT AddVertices(FVertexStream* Vertices);
+
+protected:
+	GLuint	Buffer;
+	UBOOL	Initialized;
+};
+
+//
+//	FOpenGLVertexStreamARB_VA
+//
+class FOpenGLVertexStreamARB_VA : public FOpenGLVertexStream
+{
+public:
+	// Constructor/destructor.
+	FOpenGLVertexStreamARB_VA(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicVB)
 		: FOpenGLVertexStream(InRenDev,InCacheId,InIsDynamicVB)
 	{
 		if( IsDynamicVB )
@@ -208,13 +235,13 @@ protected:
 #define DYNAMIC_VERTEXBUFFER_VARSIZE (1024 * 1024)
 
 //
-//	FOpenGLVertexStreamNVIDIA
+//	FOpenGLVertexStreamNV_VAR
 //
-class FOpenGLVertexStreamNVIDIA : public FOpenGLVertexStream
+class FOpenGLVertexStreamNV_VAR : public FOpenGLVertexStream
 {
 public:
 	// Constructor/destructor.
-	FOpenGLVertexStreamNVIDIA(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicVB)
+	FOpenGLVertexStreamNV_VAR(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicVB)
 		: FOpenGLVertexStream(InRenDev,InCacheId,InIsDynamicVB)
 	{
 		if( IsDynamicVB )
@@ -228,7 +255,7 @@ public:
 	virtual void Cache(FVertexStream* SourceStream);
 
 	// IsVAR - VAR requires certain mojo.
-	virtual UBOOL IsVAR() { return 1; }
+	virtual GLuint IsVAR() { return 1; }
 
 	// Reallocate - Reallocates the dynamic vertex buffer.
 	virtual void Reallocate(INT NewSize);
@@ -245,21 +272,21 @@ protected:
 //
 //	FOpenGLVertexStreamATI
 //
-class FOpenGLVertexStreamATI : public FOpenGLVertexStream
+class FOpenGLVertexStreamATI_VAO : public FOpenGLVertexStream
 {
 public:
 	// Constructor/destructor.
-	FOpenGLVertexStreamATI(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicVB)
-		: FOpenGLVertexStream(InRenDev,InCacheId,InIsDynamicVB), Initialized(0)
+	FOpenGLVertexStreamATI_VAO(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicVB)
+		: FOpenGLVertexStream(InRenDev,InCacheId,InIsDynamicVB), Initialized(0), Buffer(0)
 	{
 		if( IsDynamicVB )
 			Reallocate( INITIAL_DYNAMIC_VERTEXBUFFER_SIZE );
 	}
 
-	virtual ~FOpenGLVertexStreamATI();
+	virtual ~FOpenGLVertexStreamATI_VAO();
 
 	// GetVertexPointer
-	virtual void* GetVertexData() { return (void*) Buffer; }
+	virtual void* GetVertexData() { return (void*) ((PTRINT) Buffer); }
 
 	// Cache - Ensure that the cached vertex stream is up to date.
 	virtual void Cache(FVertexStream* SourceStream);
@@ -273,6 +300,45 @@ public:
 
 protected:
 	GLuint	Buffer;
+	UBOOL	Initialized;
+};
+
+
+//
+//	FOpenGLVertexStreamAPPLE_VAO
+//
+class FOpenGLVertexStreamAPPLE_VAO : public FOpenGLVertexStream
+{
+public:
+	// Constructor/destructor.
+	FOpenGLVertexStreamAPPLE_VAO(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicVB)
+		: FOpenGLVertexStream(InRenDev,InCacheId,InIsDynamicVB), Initialized(0), VertexData(NULL), Buffer(0)
+	{
+		if( IsDynamicVB )
+			Reallocate( INITIAL_DYNAMIC_VERTEXBUFFER_SIZE );
+	}
+
+	virtual ~FOpenGLVertexStreamAPPLE_VAO();
+
+	// IsVAR - VAR requires certain mojo.
+	virtual GLuint IsVAR() { return Buffer; }
+
+	// GetVertexPointer
+	virtual void* GetVertexData() { return VertexData; }
+
+	// Cache - Ensure that the cached vertex stream is up to date.
+	virtual void Cache(FVertexStream* SourceStream);
+
+	// Reallocate - Reallocates the dynamic vertex buffer.
+	virtual void Reallocate(INT NewSize);
+
+	// AddVertices - Adds the vertices from the given stream to the end of the stream.  
+	// Returns the index of the first vertex in the stream.
+	virtual INT AddVertices(FVertexStream* Vertices);
+
+protected:
+	GLuint	Buffer;
+	BYTE*	VertexData;
 	UBOOL	Initialized;
 };
 
@@ -422,7 +488,42 @@ public:
 	virtual ~FOpenGLIndexBufferATI();
 
 	// GetIndexData
-	virtual void* GetIndexData() { return (void*) Buffer; }
+	virtual void* GetIndexData() { return (void*) ((PTRINT) Buffer); }
+	
+	// Cache - Ensure the cached index buffer is up to date.
+	virtual void Cache(FIndexBuffer* SourceIndexBuffer);
+
+	// Reallocate - Reallocates the dynamic index buffer.
+	virtual void Reallocate(INT NewSize);
+
+	// AddIndices - Adds the indices from the given buffer to the end of this buffer.  Returns the old tail.
+	virtual INT AddIndices(FIndexBuffer* Indices);
+
+protected:
+	
+	GLuint	Buffer;
+	UBOOL	Initialized;
+};
+
+
+//
+//	FOpenGLIndexBufferARB_VBO
+//
+class FOpenGLIndexBufferARB_VBO : public FOpenGLIndexBuffer
+{
+public:
+	// Constructor/destructor.
+	FOpenGLIndexBufferARB_VBO(UOpenGLRenderDevice* InRenDev,QWORD InCacheId,UBOOL InIsDynamicIB)
+		: FOpenGLIndexBuffer(InRenDev,InCacheId,InIsDynamicIB),Initialized(0)
+	{
+		if( IsDynamicIB )
+			Reallocate( INITIAL_DYNAMIC_INDEXBUFFER_SIZE );
+	}
+
+	virtual ~FOpenGLIndexBufferARB_VBO();
+
+	// GetIndexData
+	virtual void* GetIndexData() { return (void*) ((PTRINT) Buffer); }
 	
 	// Cache - Ensure the cached index buffer is up to date.
 	virtual void Cache(FIndexBuffer* SourceIndexBuffer);
@@ -487,9 +588,9 @@ public:
 
 
 //
-//	FDynVertStream
+//	FOpenGLDynVertStream
 //
-class FDynVertStream : public FVertexStream
+class FOpenGLDynVertStream : public FVertexStream
 {
 public:
 	QWORD		    CacheId;
@@ -512,7 +613,7 @@ public:
         Revision++;
     }
 
-	FDynVertStream()
+	FOpenGLDynVertStream()
 	{
 		CacheId = MakeCacheID(CID_RenderVertices);
         Revision = 1;
@@ -626,8 +727,40 @@ struct FOpenGLMaterialStateStage
 	UBOOL				TexGenProjected;
 	UBOOL				UseTexGenMatrix;
 
+	// The stage reads the lightmap (HandleLightmap_SP, HandleLighting_MP).
+	UBOOL				IsLightmap;
+	// The coordinate generation SetMaterialBlending last set for the stage: the GL mode and the
+	// number of components (from s) it generates.
+	DWORD				TexGenModeApplied;
+	INT					TexGenCountApplied;
+
 	FOpenGLMaterialStateStage();
 };
 
+enum EPixelShader
+{
+	PS_None					=0,
+	PS_Terrain3Layer		=1,
+	PS_Terrain4Layer		=2,
+};
+
+
+//
+//	FOpenGLPixelShader
+//
+class FOpenGLPixelShader
+{
+public:
+	ANSICHAR*			Source;
+	GLuint				Handle;
+	EPixelShader		Type;
+
+	UOpenGLRenderDevice*	RenDev;
+	FOpenGLPixelShader*	NextPixelShader;
+
+	// Constructor/destructor.
+	FOpenGLPixelShader(UOpenGLRenderDevice* InRenDev, EPixelShader InType, ANSICHAR* InSource);
+	~FOpenGLPixelShader();
+};
 
 #endif

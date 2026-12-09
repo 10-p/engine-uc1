@@ -9,6 +9,14 @@
 =============================================================================*/
 
 #include "PixoDrv.h"
+#if defined(_WIN32) && !USE_SDL
+// SDL_syswm.h for the HWND translation in SetRes (SDL2 is linked on every platform).
+#include "SDL.h"
+#include "SDL_syswm.h"
+#endif
+#if defined(__linux__)
+#include <signal.h>
+#endif
 
 INT UPixoRenderDevice::STATS_NumVertsXformed = -1;
 INT UPixoRenderDevice::STATS_NumTrianglesSubmitted = -1;
@@ -62,6 +70,9 @@ void UPixoRenderDevice::StaticConstructor()
 	new(GetClass(),TEXT("LimitTextureSize"),    RF_Public)UBoolProperty ( CPP_PROPERTY(LimitTextureSize    ), TEXT("Options"), CPF_Config );
 	new(GetClass(),TEXT("SimpleMaterials"),		RF_Public)UBoolProperty ( CPP_PROPERTY(SimpleMaterials     ), TEXT("Options"), CPF_Config );
 	new(GetClass(),TEXT("UseVisibilityQuery"),	RF_Public)UBoolProperty ( CPP_PROPERTY(UseVisibilityQuery  ), TEXT("Options"), CPF_Config );
+	new(GetClass(),TEXT("UseHardwareGamma"),	RF_Public)UBoolProperty ( CPP_PROPERTY(UseHardwareGamma    ), TEXT("Options"), CPF_Config );
+	// Off: UpdateGamma reprograms the display's ramp, not the game's (as OpenGLDrv's UseHardwareGamma).
+	UseHardwareGamma					= 0;
 
 	GIsPixomatic						= 1;
 	GIsOpenGL							= 0;
@@ -108,23 +119,9 @@ UBOOL UPixoRenderDevice::Init()
 
 	debugf( NAME_Init, TEXT("Initializing PixoDrv...") );
 
-	#if USE_SDL  //(not actually used; SDLDrv doesn't need this. --ryan)
-		SDL_PixelFormat *vfmt = SDL_GetVideoInfo()->vfmt;
-		SDL_Rect **sdlmodes = SDL_ListModes(vfmt, SDL_FULLSCREEN);
-		if ( (sdlmodes == NULL) || (sdlmodes == (SDL_Rect **) -1) )
-		{
-			debugf( NAME_Init, TEXT("PixoDrv: SDL found no modes?!") );
-			//return 0;
-		}
-		else
-		{
-			for (INT j = 0; sdlmodes[j] != NULL; j++)
-			{
-				SDL_Rect *mode = sdlmodes[j];
-				Modes.AddUniqueItem( FPlane( mode->w, mode->h, vfmt->BitsPerPixel, 60 ) );
-			}
-		}
-
+	#if USE_SDL
+		// SDL2: the fullscreen mode list is unused (the engine drives resolution through the viewport),
+		// and SDL2 has no SDL_GetVideoInfo/SDL_ListModes -- skip enumeration.
 	#else
 		// Get list of device modes.
 		for( INT i=0; ; i++ )
@@ -164,6 +161,12 @@ UBOOL UPixoRenderDevice::Init()
 		}
 	#endif
 
+#if defined(__linux__)
+	// Pixomatic's CPU probe leaves SIGILL at the default action when it is done: the engine's own handler (the crash
+	// report appPlatformInit installs, one-shot on the alternate signal stack) is saved here and put back after it.
+	struct sigaction EngineSigIll;
+	const UBOOL SavedSigIll = sigaction( SIGILL, NULL, &EngineSigIll ) == 0;
+#endif
 	PixoStartup(PIXO_ZCLIPRANGE_0_1);
 	PixoSetBottomUpRendering(PIXO_BOTTOMUPRENDERING_ON);
 	PixoSetCullingPolarityToggle(PIXO_CULLINGPOLARITYTOGGLE_OFF);
@@ -174,6 +177,10 @@ UBOOL UPixoRenderDevice::Init()
 	// zeroes, with no performance penalty.
     PIXO_CPU_FEATURES pixo_cpu_features;
     PixoGetCPUIDFeatures(&pixo_cpu_features, 0);
+#if defined(__linux__)
+	if( SavedSigIll )
+		sigaction( SIGILL, &EngineSigIll, NULL );
+#endif
 
     cpu_features = pixo_cpu_features.features;
 
@@ -365,9 +372,10 @@ UBOOL UPixoRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Full
 
 	// Change window size.
 
-#if USE_SDL   // Teh Lame.  --ryan.
+#if USE_SDL
+	// SDL2: PixoDrv presents through the GL window, so request a GL viewport and context.
 	UBOOL Result = Viewport->ResizeViewport(
-		(Fullscreen ? BLIT_Fullscreen : 0), NewX, NewY );
+		(Fullscreen ? BLIT_Fullscreen | BLIT_OpenGL : BLIT_OpenGL), NewX, NewY );
 #else
 	UBOOL Result = Viewport->ResizeViewport(
 		(Fullscreen ? BLIT_Fullscreen | BLIT_OpenGL:  BLIT_OpenGL), NewX, NewY );
@@ -391,7 +399,24 @@ UBOOL UPixoRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Full
 
 	UpdateGamma( Viewport );
 
-	if(!CreatePixoBuffers((HWND)Viewport->GetWindow(), NewX, NewY, PIXO_ZBUFFER_TYPE_16, Zoom2X ? PIXO_BUF_2XZOOM : 0 ))
+	// On Windows USDL2Viewport::GetWindow() returns the SDL_Window*, not an HWND, and pixomatic.dll's
+	// PixoBufferOpen takes the window's DC and sizes its DIB from GetDeviceCaps() (a bogus handle divides
+	// by zero inside it). Resolve the real HWND through SDL's WM info. The Linux branch never looks at the
+	// handle (PixoBufferOpen maps to the RAD shim's PixoSurface_BufferOpen(w,h,f)).
+#if defined(_WIN32) && !USE_SDL
+	HWND PixoHwnd = NULL;
+	{
+		SDL_SysWMinfo WmInfo;
+		SDL_VERSION(&WmInfo.version);
+		if( SDL_GetWindowWMInfo( (SDL_Window*)Viewport->GetWindow(), &WmInfo ) && WmInfo.subsystem == SDL_SYSWM_WINDOWS )
+			PixoHwnd = WmInfo.info.win.window;
+		else
+			debugf( NAME_Warning, TEXT("PixoDrv: SDL_GetWindowWMInfo failed (%s); Pixomatic gets no HWND"), appFromAnsi(SDL_GetError()) );
+	}
+#else
+	HWND PixoHwnd = (HWND)Viewport->GetWindow();
+#endif
+	if(!CreatePixoBuffers(PixoHwnd, NewX, NewY, PIXO_ZBUFFER_TYPE_16, Zoom2X ? PIXO_BUF_2XZOOM : 0 ))
 		return 0;
 
 	return 1;
@@ -531,6 +556,11 @@ void UPixoRenderDevice::Flush(UViewport* Viewport)
 }
 
 
+// Hardware gamma is opt-in (UseHardwareGamma, off by default; -NOGAMMA forces it off): the ramp is the
+// display's, not the game's. RestoreGamma puts back the ramp found before the first change.
+static _WORD GPixoOriginalGammaRamp[3][256];
+static UBOOL GPixoOriginalGammaSaved = 0;
+
 //
 // UPixoRenderDevice::UpdateGamma
 //
@@ -538,7 +568,7 @@ void UPixoRenderDevice::UpdateGamma(UViewport* Viewport)
 {
 	guard(UPixoRenderDevice::UpdateGamma);
 
-	if( ParseParam(appCmdLine(),TEXT("NOGAMMA")) )
+	if( !UseHardwareGamma || ParseParam(appCmdLine(),TEXT("NOGAMMA")) )
 		return;
 
 #if !USE_SDL
@@ -576,13 +606,21 @@ void UPixoRenderDevice::UpdateGamma(UViewport* Viewport)
 	}
 
 #if USE_SDL
-	SDL_SetGammaRamp( Ramp.red, Ramp.green, Ramp.blue );
+	// SDL2: per-window gamma ramp.
+	if( Viewport && Viewport->GetWindow() )
+	{
+		if( !GPixoOriginalGammaSaved )
+			GPixoOriginalGammaSaved = ( SDL_GetWindowGammaRamp( (SDL_Window*)Viewport->GetWindow(), GPixoOriginalGammaRamp[0], GPixoOriginalGammaRamp[1], GPixoOriginalGammaRamp[2] ) == 0 );
+		SDL_SetWindowGammaRamp( (SDL_Window*)Viewport->GetWindow(), Ramp.red, Ramp.green, Ramp.blue );
+	}
 #elif WIN32
+	if( !GPixoOriginalGammaSaved )
+		GPixoOriginalGammaSaved = GetDeviceGammaRamp( hDC, GPixoOriginalGammaRamp );
 	SetDeviceGammaRamp( hDC, &Ramp );
 	ReleaseDC(hWnd, hDC);
 #else
 #   error Please handle this for your platform.
-#endif	    
+#endif
 
 	unguard;
 }
@@ -595,26 +633,20 @@ void UPixoRenderDevice::RestoreGamma()
 {
 	guard(UPixoRenderDevice::RestoreGamma);
 
-	if( ParseParam(appCmdLine(), TEXT("NOGAMMA")) )
+	// Nothing was changed unless gamma was opted into and applied, so there is nothing to undo.
+	if( !UseHardwareGamma || !GPixoOriginalGammaSaved )
 		return;
 
-	struct
-	{
-		_WORD red[256];
-		_WORD green[256];
-		_WORD blue[256];
-	} Ramp;
-
-	for(INT i=0; i<256; i++)
-		Ramp.red[i] = Ramp.green[i] = Ramp.blue[i] = i << 8;
-
 #if USE_SDL
-	SDL_SetGammaRamp( Ramp.red, Ramp.green, Ramp.blue );
+	// SDL2: the window that has the focus is the game's.
+	SDL_Window* GammaWindow = SDL_GetKeyboardFocus();
+	if( GammaWindow )
+		SDL_SetWindowGammaRamp( GammaWindow, GPixoOriginalGammaRamp[0], GPixoOriginalGammaRamp[1], GPixoOriginalGammaRamp[2] );
 #elif WIN32
-	SetDeviceGammaRamp( GetDC( GetDesktopWindow() ), &Ramp );
+	SetDeviceGammaRamp( GetDC( GetDesktopWindow() ), GPixoOriginalGammaRamp );
 #else
 #   error Please handle this for your platform.
-#endif	    
+#endif
 
 	unguard;
 }
@@ -814,6 +846,94 @@ void UPixoRenderDevice::Unlock(FRenderInterface* RI)
 }
 
 
+#if USE_SDL
+// ===== SDL2 GL present path for the Pixomatic software renderer (through gl4es) =====
+#include <stdlib.h>
+#include "GL/gl.h"
+#include "GL/glext.h"
+#include "gl4esinit.h"
+
+// GL4ES must be initialized before any gl* call. GL4ESRenderDevice does this in its SetRes, which does not
+// run when the software renderer is the active device, so initialize here once, the same way.
+static void PixoEnsureGL4ES()
+{
+	static UBOOL Inited = 0;
+	if( Inited ) return;
+	Inited = 1;
+	setenv( "LIBGL_ES", "2", 1 );
+	setenv( "LIBGL_NOBANNER", "1", 1 );
+	setenv( "LIBGL_NPOT", "2", 1 );
+	setenv( "LIBGL_SILENTSTUB", "1", 1 );
+	set_getprocaddress( SDL_GL_GetProcAddress );
+	initialize_gl4es();
+}
+
+static GLuint GPixoPresentTex = 0;
+static INT    GPixoPresentW   = 0;
+static INT    GPixoPresentH   = 0;
+
+// Upload the Pixomatic ARGB8888 software framebuffer to a GL texture and draw it as a fullscreen quad,
+// then swap. Fixed-function GL (GL4ES translates to GLES2). The buffer is top-down, so V is flipped.
+static void PixoPresentGL( SDL_Window* Window, const void* Pixels, INT W, INT H, INT PitchBytes )
+{
+	if( !Window || !Pixels || W <= 0 || H <= 0 )
+		return;
+	PixoEnsureGL4ES();
+
+	if( !GPixoPresentTex )
+	{
+		glGenTextures( 1, &GPixoPresentTex );
+		glBindTexture( GL_TEXTURE_2D, GPixoPresentTex );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	}
+	glBindTexture( GL_TEXTURE_2D, GPixoPresentTex );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
+#ifdef GL_UNPACK_ROW_LENGTH
+	glPixelStorei( GL_UNPACK_ROW_LENGTH, PitchBytes / 4 );   // ARGB8888 == 4 bytes/pixel
+#endif
+	if( W != GPixoPresentW || H != GPixoPresentH )
+	{
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA, W, H, 0, GL_BGRA, GL_UNSIGNED_BYTE, Pixels );
+		GPixoPresentW = W;
+		GPixoPresentH = H;
+	}
+	else
+	{
+		glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, W, H, GL_BGRA, GL_UNSIGNED_BYTE, Pixels );
+	}
+#ifdef GL_UNPACK_ROW_LENGTH
+	glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+#endif
+
+	// The framebuffer we're handed here is already the full window-resolution composited image (see Present:
+	// with Zoom2X the caller locks with PIXO_BUF_LOCK_COMPOSITE, which 2x-zooms the half-res 3D scene and
+	// overlays the full-res HUD). So W x H == the window size; a straight fullscreen quad is correct.
+	glViewport( 0, 0, W, H );
+	glDisable( GL_DEPTH_TEST );
+	glDisable( GL_CULL_FACE );
+	glDisable( GL_BLEND );
+	glDisable( GL_LIGHTING );
+	glEnable( GL_TEXTURE_2D );
+	glMatrixMode( GL_PROJECTION ); glPushMatrix(); glLoadIdentity();
+	glMatrixMode( GL_MODELVIEW  ); glPushMatrix(); glLoadIdentity();
+	glColor4f( 1.f, 1.f, 1.f, 1.f );
+	glBegin( GL_TRIANGLE_STRIP );
+		glTexCoord2f( 0.f, 1.f ); glVertex3f( -1.f, -1.f, 0.f );
+		glTexCoord2f( 1.f, 1.f ); glVertex3f(  1.f, -1.f, 0.f );
+		glTexCoord2f( 0.f, 0.f ); glVertex3f( -1.f,  1.f, 0.f );
+		glTexCoord2f( 1.f, 0.f ); glVertex3f(  1.f,  1.f, 0.f );
+	glEnd();
+	glMatrixMode( GL_PROJECTION ); glPopMatrix();
+	glMatrixMode( GL_MODELVIEW  ); glPopMatrix();
+	glDisable( GL_TEXTURE_2D );
+
+	SDL_GL_SwapWindow( Window );
+}
+#endif // USE_SDL
+
 //
 // UPixoRenderDevice::Present
 //
@@ -822,22 +942,17 @@ void UPixoRenderDevice::Present(UViewport* Viewport)
 	guard(UPixoRenderDevice::Present);
 
 #if USE_SDL
-    // !!! FIXME: cache the screen surface pointer somewhere...  --ryan.
-    SDL_Surface *screen = SDL_GetVideoSurface();
-
-    // !!! FIXME: Don't recalculate the blit function every frame! --ryan.
-	PIXOSURFACE_BLITFUNC *BlitFunc = GetPixoBlitFunc(
-	                                        screen->format->BitsPerPixel,
-	                                        screen->format->Amask,
-	                                        screen->format->Rmask,
-	                                        screen->format->Gmask,
-	                                        screen->format->Bmask);
-
-	if (SDL_MUSTLOCK(screen)) SDL_LockSurface(screen);
-	PixoSurface_BufferBlitDest(PixoBuffer, screen->pixels, 0, 0,
-	                            screen->pitch, BlitFunc);
-	if (SDL_MUSTLOCK(screen)) SDL_UnlockSurface(screen);
-	SDL_Flip(screen);
+	// SDL2 has no software video surface to blit+flip on a GL window, so present the Pixomatic software
+	// framebuffer through GL: upload the ARGB8888 buffer to a texture, draw a fullscreen quad, then
+	// SDL_GL_SwapWindow (GL4ES translates the fixed-function calls to GLES2). With Zoom2X the 3D scene is
+	// rendered at half-res and the HUD at full-res into separate layers; PIXO_BUF_LOCK_COMPOSITE makes
+	// Pixomatic 2x-zoom the 3D and overlay the HUD into one window-resolution image. The composited image
+	// is Viewport->SizeX x SizeY (BufferWidth/Height report the internal layer size), so present those
+	// dims with the buffer pitch.
+	PixoBufferLock( PixoBuffer, Zoom2X ? PIXO_BUF_LOCK_COMPOSITE : 0 );
+	PixoPresentGL( (SDL_Window*)Viewport->GetWindow(),
+	               PixoBuffer->Buffer, Viewport->SizeX, Viewport->SizeY, PixoBuffer->BufferPitch );
+	PixoBufferUnlock( PixoBuffer );
 #else
 	PixoBufferBlit(PixoBuffer, NULL, 0, 0);
 #endif

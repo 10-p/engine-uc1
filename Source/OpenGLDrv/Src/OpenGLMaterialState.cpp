@@ -9,8 +9,6 @@
 
 #include "OpenGLDrv.h"
 
-#define GL_MODULATE_ADD_ATI 0x8744
-
 //
 // FOpenGLModifierInfo::FOpenGLModifierInfo
 //
@@ -62,6 +60,7 @@ void FOpenGLModifierInfo::SetDetailTextureScale( FLOAT Scale )
 // FOpenGLRenderInterface::FOpenGLSavedState::FOpenGLSavedState
 //
 FOpenGLRenderInterface::FOpenGLSavedState::FOpenGLSavedState()
+	: LitSphere(0)
 {
 	ViewportX			= 0;
 	ViewportY			= 0;
@@ -94,9 +93,6 @@ FOpenGLRenderInterface::FOpenGLSavedState::FOpenGLSavedState()
 	AmbientLightColor	= FColor(0,0,0,0);
 
 	appMemzero( Lights, sizeof(Lights) );
-	LightsDirty			= 0;
-
-	ArraysDirty			= 0;
 
 	HasDiffuse			= 1;
 
@@ -161,6 +157,9 @@ FOpenGLMaterialStateStage::FOpenGLMaterialStateStage()
 	UseTexGenMatrix				= 0;
 	TexCoordIndex				= TCS_NoChange;
 	TexCoordCount				= TCN_2DCoords;
+	IsLightmap					= 0;
+	TexGenModeApplied			= 0;
+	TexGenCountApplied			= 0;
 	TextureAddressU				= GL_CLAMP_TO_EDGE;
 	TextureAddressV				= GL_CLAMP_TO_EDGE;
 	TextureAddressW				= GL_CLAMP_TO_EDGE;
@@ -196,7 +195,7 @@ FOpenGLMaterialStateStage::FOpenGLMaterialStateStage()
 //
 FOpenGLMaterialState::FOpenGLMaterialState()
 {
-	//PixelShader			= PS_None;
+	PixelShader			= PS_None;
 	AlphaBlending		= 0;
 	AlphaTest			= 0;
 	AlphaRef			= 0;
@@ -209,6 +208,7 @@ FOpenGLMaterialState::FOpenGLMaterialState()
 	TFactorColor		= 0;
 	StagesUsed			= 0;
 	OverrideFogColor	= 0;
+	PatchLighting		= 1;
 }
 
 /*----------------------------------------------------------------------------
@@ -285,6 +285,7 @@ void FOpenGLRenderInterface::HandleLightmap_SP( FOpenGLMaterialStateStage& Stage
 	Stage.ColorOp					= GL_MODULATE;
 	Stage.ColorScale				= CurrentState->LightingModulate2X ? 2.0f : 1.0f;
 	Stage.Texture					= Lightmap;
+	Stage.IsLightmap				= 1;
 	Stage.TextureAddressU			= GL_CLAMP_TO_EDGE; 
 	Stage.TextureAddressV			= GL_CLAMP_TO_EDGE; 
 	Stage.TexCoordIndex				= TCS_Stream1;
@@ -373,6 +374,7 @@ void FOpenGLRenderInterface::HandleLighting_MP( FOpenGLMaterialStateStage& Stage
 	}
 
 	Stage.Texture			= Lightmap;
+	Stage.IsLightmap		= Lightmap != NULL;
 	Stage.TextureAddressU	= GL_REPEAT;
 	Stage.TextureAddressV	= GL_REPEAT;
 	
@@ -568,9 +570,10 @@ void FOpenGLRenderInterface::HandleSelfIllumination_SP( FOpenGLMaterialStateStag
 	SetShaderBitmap( Stage, Bitmap );
 	Stage.AlphaArg1 = GL_PREVIOUS;
 	Stage.AlphaOp   = GL_REPLACE;
-	Stage.ColorArg1	= GL_TEXTURE;
-	Stage.ColorArg2	= GL_PREVIOUS;
-	Stage.ColorArg0 = GL_CONSTANT;
+	Stage.ColorMod0 = GL_SRC_ALPHA;
+	Stage.ColorArg0 = GL_PREVIOUS;
+	Stage.ColorArg1 = GL_TEXTURE;
+	Stage.ColorArg2 = GL_PREVIOUS;
 	Stage.ColorOp   = GL_INTERPOLATE;
 }
 
@@ -590,6 +593,11 @@ void FOpenGLRenderInterface::HandleSpecular_SP( FOpenGLMaterialStateStage& Stage
 		Stage.ColorArg2 = GL_TEXTURE;
 		Stage.ColorOp   = ModulateSpecular2X ? GL_MODULATE : GL_ADD;
 		Stage.ColorScale= ModulateSpecular2X ? 2.0f : 1.0f;
+	}
+	else if( !(RenDev->SUPPORTS_GL_ATI_texture_env_combine3 || RenDev->SUPPORTS_GL_NV_texture_env_combine4) )
+	{
+		Stage.ColorArg1 = GL_PREVIOUS;
+		Stage.ColorOp	= GL_REPLACE;
 	}
 	else if( UseConstantSpecularity )
 	{
@@ -611,13 +619,7 @@ void FOpenGLRenderInterface::HandleSpecular_SP( FOpenGLMaterialStateStage& Stage
 		else if( RenDev->SUPPORTS_GL_NV_texture_env_combine4 )
 		{
 			Stage.UseNVCombine4	= 1;
-			Stage.ColorOp		= GL_ADD;
-		}
-		else
-		{
-			Stage.ColorOp		= GL_MODULATE;
-			Stage.ColorScale	= 2.0f;
-			//!!Stage.ColorOp   = D3DTOP_MULTIPLYADD;
+			Stage.ColorOp		= GL_ADD;				
 		}
 	}
 	else
@@ -646,12 +648,15 @@ void FOpenGLRenderInterface::HandleSpecular_SP( FOpenGLMaterialStateStage& Stage
 			Stage.ColorMod2		= GL_SRC_ALPHA;
 			Stage.UseNVCombine4	= 1;
 		}
-		else
-		{
-			Stage.ColorOp		= GL_MODULATE;
-			Stage.ColorScale	= 2.0f;
-			//!!Stage.ColorOp	= D3DTOP_MODULATEALPHA_ADDCOLOR;
-		}
+	}
+
+	// Emulate GL_REPLACE
+	if( Stage.UseNVCombine4 )
+	{
+		Stage.AlphaArg0		= GL_PREVIOUS;
+		Stage.AlphaArg1		= GL_ZERO;
+		Stage.AlphaMod1		= GL_SRC_ALPHA;
+		Stage.AlphaOp		= GL_ADD;
 	}
 }
 
@@ -674,7 +679,7 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 		return 1;
 	}
 	else
-	if( (VertexColor=CheckMaterial<UVertexColor>(this, InMaterial, &ModifierInfo)) != NULL )
+	if( (VertexColor=CheckMaterial<UVertexColor,MT_VertexColor>(this, InMaterial, &ModifierInfo)) != NULL )
 	{
 //!!TODO: use texture_env_combine3/4
 		if( StagesUsed >= MaxTextureStages )
@@ -701,7 +706,7 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 		return 1;
 	}
 	else
-	if( (ConstantMaterial=CheckMaterial<UConstantMaterial>(this, InMaterial, &ModifierInfo)) != NULL )
+	if( (ConstantMaterial=CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(this, InMaterial, &ModifierInfo)) != NULL )
 	{
 		FColor	Color = ConstantMaterial->GetColor(Viewport->Actor->Level->TimeSeconds);
 
@@ -745,7 +750,7 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 		}
 	}
 	else
-	if( (BitmapMaterial=CheckMaterial<UBitmapMaterial>(this, InMaterial, &ModifierInfo)) != NULL )
+	if( (BitmapMaterial=CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InMaterial, &ModifierInfo)) != NULL )
 	{
 		// handle simple case
 		if( StagesUsed >= MaxTextureStages )
@@ -765,10 +770,10 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 		return 1;
 	}
 	else
-	if( (Combiner=CheckMaterial<UCombiner>(this, InMaterial, &ModifierInfo)) != NULL )
+	if( (Combiner=CheckMaterial<UCombiner,MT_Combiner>(this, InMaterial, &ModifierInfo)) != NULL )
 	{
-		UBitmapMaterial* BitmapMaterial1 = CheckMaterial<UBitmapMaterial>(this, Combiner->Material1);
-		UBitmapMaterial* BitmapMaterial2 = CheckMaterial<UBitmapMaterial>(this, Combiner->Material2);
+		UBitmapMaterial* BitmapMaterial1 = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, Combiner->Material1);
+		UBitmapMaterial* BitmapMaterial2 = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, Combiner->Material2);
 
 		if( !Combiner->Material1 )
 		{
@@ -837,7 +842,7 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 
 					// Unfortunately we need to load the texture again to support an inverted mask for argument 2, when argument1 is complex
 					FOpenGLModifierInfo MaskModifier = ModifierInfo;
-					SetShaderBitmap( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], CheckMaterial<UBitmapMaterial>(this, Combiner->Mask, &MaskModifier) );
+					SetShaderBitmap( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, Combiner->Mask, &MaskModifier) );
 					ApplyTexModifier( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], &MaskModifier );
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaArg1 = GL_TEXTURE;		
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaMod1 = GL_ONE_MINUS_SRC_ALPHA;
@@ -864,7 +869,7 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 				UVertexColor*		VertexColor;
 				UConstantMaterial*	ConstantMaterial;
 
-				if( (MaskBitmap=CheckMaterial<UBitmapMaterial>(this, Combiner->Mask)) != NULL )
+				if( (MaskBitmap=CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, Combiner->Mask)) != NULL )
 				{
 					// Process alpha channel from Mask Bitmap.
 					if( StagesUsed >= MaxTextureStages )
@@ -875,8 +880,9 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 					}
 					
 					FOpenGLModifierInfo MaskModifier = ModifierInfo;
-					SetShaderBitmap( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], CheckMaterial<UBitmapMaterial>(this, Combiner->Mask, &MaskModifier) );
+					SetShaderBitmap( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, Combiner->Mask, &MaskModifier) );
 					ApplyTexModifier( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], &MaskModifier );
+					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaArg1 = GL_TEXTURE;
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaMod1 = Combiner->InvertMask ? GL_ONE_MINUS_SRC_ALPHA : GL_SRC_ALPHA;
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaOp   = GL_REPLACE;
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorArg1 = GL_PREVIOUS;
@@ -887,13 +893,13 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaMod1 = InvertOutputAlpha ? GL_ONE_MINUS_SRC_ALPHA : GL_SRC_ALPHA;
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaOp   = GL_REPLACE;
 				}
-				else if( (VertexColor=CheckMaterial<UVertexColor>(this, Combiner->Mask)) != NULL )
+				else if( (VertexColor=CheckMaterial<UVertexColor,MT_VertexColor>(this, Combiner->Mask)) != NULL )
 				{
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaArg1	= GL_PRIMARY_COLOR;
 					CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].AlphaOp	= GL_REPLACE;
 					UseDiffuseAlpha = 1;
 				}
-				else if( (ConstantMaterial=CheckMaterial<UConstantMaterial>(this, Combiner->Mask)) != NULL)
+				else if( (ConstantMaterial=CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(this, Combiner->Mask)) != NULL)
 				{
 					FColor	Color = ConstantMaterial->GetColor(Viewport->Actor->Level->TimeSeconds);
 
@@ -929,7 +935,7 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 
 		// Process Material2
 		FOpenGLModifierInfo Material2Modifier = ModifierInfo;
-		SetShaderBitmap( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], CheckMaterial<UBitmapMaterial>(this, Material2, &Material2Modifier) );
+		SetShaderBitmap( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, Material2, &Material2Modifier) );
 		ApplyTexModifier( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], &Material2Modifier );
 
 		switch( Combiner->CombineOperation )
@@ -967,13 +973,14 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 	
 			break;
 		case CO_Add_With_Mask_Modulation:
+			CurrentState->MaterialPasses[PassesUsed]->PatchLighting = 0;
 			if( RenDev->SUPPORTS_GL_ATI_texture_env_combine3 )	
 			{
 				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorArg1		= Swapped ? GL_TEXTURE : GL_PREVIOUS;
 				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorArg2		= Swapped ? GL_PREVIOUS : GL_TEXTURE;
-				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorOp		= GL_MODULATE_ADD_ATI;
 				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorArg0		= Swapped ? GL_PREVIOUS : GL_TEXTURE;
 				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorMod0		= GL_SRC_ALPHA;
+				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorOp		= GL_MODULATE_ADD_ATI;				
 			}
 			else if( RenDev->SUPPORTS_GL_NV_texture_env_combine4 )
 			{
@@ -986,7 +993,15 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 			}
 			else
 			{
-				//!!TODO
+#if 1
+				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorArg1 = GL_PREVIOUS;
+				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorOp   = GL_REPLACE;
+#else
+				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorArg1 = GL_TEXTURE;
+				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorArg2 = GL_PREVIOUS;
+				CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].ColorOp   = GL_ADD;
+#endif
+				break;
 			}
 			break;
 		}
@@ -1074,6 +1089,34 @@ UBOOL FOpenGLRenderInterface::HandleCombinedMaterial( UMaterial* InMaterial, INT
 			}
 			break;
 		}
+
+		// The lack of orthogonality in NV_texture_env_combine4 blows.
+		if( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed].UseNVCombine4 )
+		{
+			FOpenGLMaterialStateStage& Stage = CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed];
+			switch( Stage.AlphaOp )
+			{
+			case GL_MODULATE:
+				Stage.AlphaArg0		= GL_ZERO;
+				Stage.AlphaMod0		= GL_SRC_ALPHA;
+				Stage.AlphaOp		= GL_ADD;
+				break;
+			case GL_ADD:
+				Stage.AlphaArg0		= Stage.AlphaArg2;
+				Stage.AlphaArg2		= GL_ZERO;
+				Stage.AlphaMod2		= GL_SRC_ALPHA;
+				Stage.AlphaOp		= GL_ADD;
+				break;
+			case GL_REPLACE:
+			default:
+				Stage.AlphaArg0		= Stage.AlphaArg1;
+				Stage.AlphaArg1		= GL_ZERO;
+				Stage.AlphaMod1		= GL_SRC_ALPHA;
+				Stage.AlphaOp		= GL_ADD;
+				break;
+			}
+		}
+
 		StagesUsed++;
 	}
 
@@ -1177,6 +1220,8 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 				{
 					CurrentState->MaterialPasses[PassesUsed]->SrcBlend				= GL_DST_COLOR;
 					CurrentState->MaterialPasses[PassesUsed]->DestBlend				= GL_ZERO;
+					CurrentState->MaterialPasses[PassesUsed]->OverriddenFogColor	= FColor( 255, 255, 255, 0 );
+					CurrentState->MaterialPasses[PassesUsed]->OverrideFogColor		= 1;
 				}
 				else
 				{
@@ -1201,8 +1246,8 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			FOpenGLModifierInfo SelfIlluminationModifierInfo		= BaseModifierInfo;
 			FOpenGLModifierInfo SelfIlluminationMaskModifierInfo	= BaseModifierInfo;
 
-			UBitmapMaterial* SelfIlluminationBitmap		= CheckMaterial<UBitmapMaterial>(this, InShader->SelfIllumination, &SelfIlluminationModifierInfo );
-			UBitmapMaterial* SelfIlluminationMaskBitmap = CheckMaterial<UBitmapMaterial>(this, InShader->SelfIlluminationMask, &SelfIlluminationMaskModifierInfo );
+			UBitmapMaterial* SelfIlluminationBitmap		= CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InShader->SelfIllumination, &SelfIlluminationModifierInfo );
+			UBitmapMaterial* SelfIlluminationMaskBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InShader->SelfIlluminationMask, &SelfIlluminationMaskModifierInfo );
 
 			if( PassesUsed==0 && StagesUsed<MaxTextureStages-1 && SelfIlluminationBitmap && SelfIlluminationMaskBitmap )
 			{
@@ -1277,7 +1322,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			}
 			else
 			{
-				UTexture* DiffuseTex = CheckMaterial<UTexture>(this, InDiffuse);
+				UTexture* DiffuseTex = CheckMaterial<UTexture,MT_Texture>(this, InDiffuse);
 				if( DiffuseTex )
 				{
 					DetailMaterial	= DiffuseTex->Detail;
@@ -1289,7 +1334,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			{
 				FOpenGLModifierInfo DetailModifierInfo = BaseModifierInfo;
 				DetailModifierInfo.SetDetailTextureScale( DetailScale );
-				UBitmapMaterial* DetailBitmap = CheckMaterial<UBitmapMaterial>(this, DetailMaterial, &DetailModifierInfo);
+				UBitmapMaterial* DetailBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, DetailMaterial, &DetailModifierInfo);
 				if( DetailBitmap )
 					HandleDetail( DetailBitmap, PassesUsed, StagesUsed, DetailModifierInfo );
 			}
@@ -1303,9 +1348,9 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			FOpenGLModifierInfo SpecularModifierInfo		= BaseModifierInfo;
 			FOpenGLModifierInfo SpecularityMaskModifierInfo = BaseModifierInfo;
 
-			UBitmapMaterial*	SpecularBitmap				= CheckMaterial<UBitmapMaterial>(this, InShader->Specular, &SpecularModifierInfo );
-			UBitmapMaterial*	SpecularityMaskBitmap		= CheckMaterial<UBitmapMaterial>(this, InShader->SpecularityMask, &SpecularityMaskModifierInfo );
-			UConstantMaterial*	SpecularityMaskConstant		= CheckMaterial<UConstantMaterial>(this, InShader->SpecularityMask, &SpecularityMaskModifierInfo );
+			UBitmapMaterial*	SpecularBitmap				= CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InShader->Specular, &SpecularModifierInfo );
+			UBitmapMaterial*	SpecularityMaskBitmap		= CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InShader->SpecularityMask, &SpecularityMaskModifierInfo );
+			UConstantMaterial*	SpecularityMaskConstant		= CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(this, InShader->SpecularityMask, &SpecularityMaskModifierInfo );
 
 			if(	PassesUsed==0 && StagesUsed<MaxTextureStages && SpecularBitmap && ((!InShader->SpecularityMask)||(InShader->SpecularityMask==InShader->Diffuse&&!SinglePassSelfIllum)||SpecularityMaskConstant) )
 			{
@@ -1441,7 +1486,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			UBitmapMaterial*	OpacityBitmap;
 			UConstantMaterial*	ConstantMaterial;
 			UVertexColor*		VertexColor;
-			if( (OpacityBitmap=CheckMaterial<UBitmapMaterial>(this, InOpacity, &OpacityModifierInfo )) != NULL )
+			if( (OpacityBitmap=CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InOpacity, &OpacityModifierInfo )) != NULL )
 			{
 				if( StagesUsed < MaxTextureStages )
 				{
@@ -1457,7 +1502,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 					return 0;
 				}
 			}
-			else if( (ConstantMaterial=CheckMaterial<UConstantMaterial>(this, InOpacity, &OpacityModifierInfo )) != NULL )
+			else if( (ConstantMaterial=CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(this, InOpacity, &OpacityModifierInfo )) != NULL )
 			{
 				if( StagesUsed < MaxTextureStages )
 				{
@@ -1486,7 +1531,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 					return 0;
 				}
 			}
-			else if( (VertexColor=CheckMaterial<UVertexColor>(this, InOpacity, &OpacityModifierInfo )) != NULL )
+			else if( (VertexColor=CheckMaterial<UVertexColor,MT_VertexColor>(this, InOpacity, &OpacityModifierInfo )) != NULL )
 			{
 				if( StagesUsed < MaxTextureStages )
 				{
@@ -1520,7 +1565,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			CurrentState->MaterialPasses[PassesUsed]->TwoSided = InShader->TwoSided;
 
 			FOpenGLModifierInfo OpacityModifierInfo = OpacityUseBaseModifier ? BaseModifierInfo : FOpenGLModifierInfo();
-			UBitmapMaterial* OpacityBitmap = CheckMaterial<UBitmapMaterial>(this, InOpacity, &OpacityModifierInfo );
+			UBitmapMaterial* OpacityBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InOpacity, &OpacityModifierInfo );
 
 			if( !OpacityBitmap )
 			{
@@ -1532,7 +1577,7 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			FOpenGLModifierInfo SelfIlluminationModifierInfo = BaseModifierInfo;
 			FOpenGLModifierInfo SelfIlluminationMaskModifierInfo = BaseModifierInfo;
 
-			UBitmapMaterial* SelfIlluminationMaskBitmap = CheckMaterial<UBitmapMaterial>(this, InShader->SelfIlluminationMask, &SelfIlluminationMaskModifierInfo );
+			UBitmapMaterial* SelfIlluminationMaskBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InShader->SelfIlluminationMask, &SelfIlluminationMaskModifierInfo );
 
 			// Load SelfIllumination
 			if( !HandleCombinedMaterial( InShader->SelfIllumination, PassesUsed, StagesUsed, BaseModifierInfo, 0, ErrorString, ErrorMaterial ) )
@@ -1578,8 +1623,8 @@ UBOOL FOpenGLRenderInterface::SetShaderMaterial( UShader* InShader, FOpenGLModif
 			FOpenGLModifierInfo SpecularModifierInfo = BaseModifierInfo;
 			FOpenGLModifierInfo SpecularityMaskModifierInfo = BaseModifierInfo;
 
-			UBitmapMaterial* SpecularityMaskBitmap = CheckMaterial<UBitmapMaterial>(this, InShader->SpecularityMask, &SpecularityMaskModifierInfo );
-			UConstantMaterial* SpecularityMaskConstant = CheckMaterial<UConstantMaterial>(this, InShader->SpecularityMask, &SpecularityMaskModifierInfo );
+			UBitmapMaterial* SpecularityMaskBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InShader->SpecularityMask, &SpecularityMaskModifierInfo );
+			UConstantMaterial* SpecularityMaskConstant = CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(this, InShader->SpecularityMask, &SpecularityMaskModifierInfo );
 
 			// We need to perform specular in its own pass
 			NEWPASS();
@@ -1816,7 +1861,30 @@ UBOOL FOpenGLRenderInterface::SetSimpleMaterial( UMaterial* InMaterial, FOpenGLM
 		return 0;
 
 	if( CurrentState->UseStaticLighting || CurrentState->UseDynamicLighting )
-		HandleDiffuse_Patch( CurrentState->MaterialPasses[PassesUsed]->Stages[0] );
+	{
+		if( CurrentState->MaterialPasses[PassesUsed]->PatchLighting )
+		{		
+			HandleDiffuse_Patch( CurrentState->MaterialPasses[PassesUsed]->Stages[0] );
+		}
+		else if( StagesUsed < MaxTextureStages )
+		{
+			HandleDiffuse_Stage( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed++] );
+		}
+		else
+		{
+			NEWPASS();
+			HandleLighting_MP( CurrentState->MaterialPasses[PassesUsed]->Stages[StagesUsed], NULL, 1 );
+			StagesUsed++;
+
+			CurrentState->MaterialPasses[PassesUsed]->SrcBlend				= GL_DST_COLOR;
+			CurrentState->MaterialPasses[PassesUsed]->DestBlend				= GL_SRC_COLOR;
+			CurrentState->MaterialPasses[PassesUsed]->OverriddenFogColor	= FColor( 127, 127, 127, 0 );
+			CurrentState->MaterialPasses[PassesUsed]->OverrideFogColor		= 1;
+			
+			CurrentState->MaterialPasses[PassesUsed]->TwoSided				= InModifierInfo.TwoSided;
+			CurrentState->MaterialPasses[PassesUsed]->AlphaBlending			= 1;
+		}
+	}
 
 	if( CurrentState->Lightmap )
 	{
@@ -1894,7 +1962,7 @@ UBOOL FOpenGLRenderInterface::SetSimpleMaterial( UMaterial* InMaterial, FOpenGLM
 	{
 		FOpenGLModifierInfo DetailModifierInfo = InModifierInfo;
 		DetailModifierInfo.SetDetailTextureScale( DetailScale );
-		UBitmapMaterial* DetailBitmap = CheckMaterial<UBitmapMaterial>(this, DetailMaterial, &DetailModifierInfo);
+		UBitmapMaterial* DetailBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, DetailMaterial, &DetailModifierInfo);
 		if( DetailBitmap )
 			HandleDetail( DetailBitmap, PassesUsed, StagesUsed, DetailModifierInfo );
 	}
@@ -2192,7 +2260,7 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 		TexModifier.Matrix					= TerrainMaterial->Layers(0).TextureMatrix;
 		TexModifier.TexCoordSource			= TCS_WorldCoords;
 		TexModifier.TexCoordCount			= TCN_3DCoords;
-		if( (BitmapMaterial = CheckMaterial<UBitmapMaterial>(this, TerrainMaterial->Layers(0).Texture, &TexModifier )) != NULL )
+		if( (BitmapMaterial = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, TerrainMaterial->Layers(0).Texture, &TexModifier )) != NULL )
 		{
 			// This is a regular bitmap material.
 			FOpenGLMaterialStateStage* Stage = &CurrentState->MaterialPasses[0]->Stages[0];
@@ -2269,7 +2337,7 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 
 			FOpenGLModifierInfo ShaderModifierInfo;
 			UShader* Shader;
-			if( (Shader = CheckMaterial<UShader>(this, InMaterial, &ShaderModifierInfo )) != NULL )
+			if( (Shader = CheckMaterial<UShader,MT_Shader>(this, InMaterial, &ShaderModifierInfo )) != NULL )
 			{
 				if( !SetShaderMaterial( Shader, ShaderModifierInfo, ErrorString, ErrorMaterial ) )
 					return 0;
@@ -2324,7 +2392,7 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 			TexModifier.ModifyTextureTransforms = 1;
 			TexModifier.Matrix = TerrainMaterial->Layers(0).TextureMatrix;
 			TexModifier.TexCoordSource = TCS_WorldCoords;
-			SetShaderBitmap( *Stage, CheckMaterial<UBitmapMaterial>(this, TerrainMaterial->Layers(0).Texture, &TexModifier ) );
+			SetShaderBitmap( *Stage, CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, TerrainMaterial->Layers(0).Texture, &TexModifier ) );
 			ApplyTexModifier( *Stage, &TexModifier );
 			Stage++;
 			
@@ -2334,7 +2402,7 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 				TexModifier.ModifyTextureTransforms = 1;
 				TexModifier.Matrix = TerrainMaterial->Layers(1).TextureMatrix;
 				TexModifier.TexCoordSource = TCS_WorldCoords;
-				SetShaderBitmap( *Stage, CheckMaterial<UBitmapMaterial>(this, TerrainMaterial->Layers(1).Texture, &TexModifier ) );
+				SetShaderBitmap( *Stage, CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, TerrainMaterial->Layers(1).Texture, &TexModifier ) );
 				ApplyTexModifier( *Stage, &TexModifier );
 				Stage++;
 
@@ -2344,7 +2412,7 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 					TexModifier.ModifyTextureTransforms = 1;
 					TexModifier.Matrix = TerrainMaterial->Layers(2).TextureMatrix;
 					TexModifier.TexCoordSource = TCS_WorldCoords;
-					SetShaderBitmap( *Stage, CheckMaterial<UBitmapMaterial>(this, TerrainMaterial->Layers(2).Texture, &TexModifier ) );
+					SetShaderBitmap( *Stage, CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, TerrainMaterial->Layers(2).Texture, &TexModifier ) );
 					ApplyTexModifier( *Stage, &TexModifier );
 					Stage++;
 
@@ -2354,16 +2422,14 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 						TexModifier.ModifyTextureTransforms = 1;
 						TexModifier.Matrix = TerrainMaterial->Layers(3).TextureMatrix;
 						TexModifier.TexCoordSource = TCS_WorldCoords;
-						SetShaderBitmap( *Stage, CheckMaterial<UBitmapMaterial>(this, TerrainMaterial->Layers(3).Texture, &TexModifier ) );
+						SetShaderBitmap( *Stage, CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, TerrainMaterial->Layers(3).Texture, &TexModifier ) );
 						ApplyTexModifier( *Stage, &TexModifier );
 						Stage++;
 					}
 				}
 			}
 
-//!!vogel: TODO
-#if 0
-			switch( TerrainMaterial->Layers.Num() ) 
+			switch( TerrainMaterial->Layers.Num() )
 			{
 			case 3:
 				CurrentState->MaterialPasses[0]->PixelShader = PS_Terrain3Layer;
@@ -2374,11 +2440,10 @@ UBOOL FOpenGLRenderInterface::SetTerrainMaterial( UTerrainMaterial* TerrainMater
 			default:
 				appErrorf(TEXT("too many layers at once"));
 			}
-#endif
 		}
 		else
 		{
-			check( 0 );
+			check(0);
 		}
 	}
 	CurrentState->NumMaterialPasses	= 1;
@@ -2575,7 +2640,7 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 		// See if the projected texture is simple.
 
 		FOpenGLModifierInfo	ProjectedModifier;
-		UBitmapMaterial*	ProjectedBitmap = CheckMaterial<UBitmapMaterial>(this,ProjectorMaterial->Projected,&ProjectedModifier,0);
+		UBitmapMaterial*	ProjectedBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this,ProjectorMaterial->Projected,&ProjectedModifier,0);
 
 		if(ProjectedBitmap)
 		{
@@ -2697,7 +2762,7 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 				// Handle the base material.
 
 				FOpenGLModifierInfo	BaseModifier = InModifierInfo;
-				UBitmapMaterial*	BaseBitmap = CheckMaterial<UBitmapMaterial>(this,BaseDiffuse,&BaseModifier,0);
+				UBitmapMaterial*	BaseBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this,BaseDiffuse,&BaseModifier,0);
 
 				if(!BaseBitmap)
 				{
@@ -2777,7 +2842,7 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 			if(StagesUsed < MaxTextureStages)
 			{
 				FOpenGLModifierInfo	BaseOpacityModifier = InModifierInfo;
-				UBitmapMaterial*	BaseOpacityBitmap = CheckMaterial<UBitmapMaterial>(this,BaseOpacity);
+				UBitmapMaterial*	BaseOpacityBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this,BaseOpacity);
 
 				if(BaseOpacityBitmap)
 				{
@@ -2906,7 +2971,7 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 	{
 		// See if the projected texture is simple.
 		FOpenGLModifierInfo	ProjectedModifier;
-		UBitmapMaterial*	ProjectedBitmap = CheckMaterial<UBitmapMaterial>(this,ProjectorMaterial->Projected,&ProjectedModifier,0);
+		UBitmapMaterial*	ProjectedBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this,ProjectorMaterial->Projected,&ProjectedModifier,0);
 
 		if(ProjectedBitmap)
 		{
@@ -2921,7 +2986,7 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 			if(StagesUsed < MaxTextureStages)
 			{
 				SetShaderBitmap(MaterialState->Stages[StagesUsed],ProjectedBitmap);
-				MaterialState->Stages[StagesUsed].TextureTransformMatrix	= ProjectorMaterial->Matrix * ProjectedModifier.Matrix;
+				MaterialState->Stages[StagesUsed].TextureTransformMatrix	= CurrentState->LocalToWorld * ProjectorMaterial->Matrix * ProjectedModifier.Matrix;
 				MaterialState->Stages[StagesUsed].TexCoordCount				= TCN_3DCoords;
 				MaterialState->Stages[StagesUsed].TexGenMode				= TCS_WorldCoords;
 				MaterialState->Stages[StagesUsed].UseTexGenMatrix			= 1;
@@ -2982,7 +3047,7 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 			ProjectedModifier.TexCoordSource			= TCS_WorldCoords;
 			ProjectedModifier.TexCoordCount				= TCN_3DCoords;
 			ProjectedModifier.TexCoordProjected			= ProjectorMaterial->bProjected;
-			ProjectedModifier.Matrix					= ProjectorMaterial->Matrix;
+			ProjectedModifier.Matrix					= CurrentState->LocalToWorld * ProjectorMaterial->Matrix;
 
 			if(!HandleCombinedMaterial(ProjectorMaterial->Projected,PassesUsed,StagesUsed,ProjectedModifier,0,ErrorString,ErrorMaterial))
 				return 0;
@@ -2992,7 +3057,7 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 				// Handle the base material.
 
 				FOpenGLModifierInfo	BaseModifier = InModifierInfo;
-				UBitmapMaterial*	BaseBitmap = CheckMaterial<UBitmapMaterial>(this,BaseDiffuse,&BaseModifier,0);
+				UBitmapMaterial*	BaseBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this,BaseDiffuse,&BaseModifier,0);
 
 				if(!BaseBitmap)
 				{
@@ -3064,14 +3129,15 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 			}
 		}
 
-		if(ProjectorMaterial->bGradient)
+		// The projector gradient stage (the projector's axial attenuation), as D3D8/D3D9 run it.
+		if (ProjectorMaterial->bGradient)
 		{
 			// Handle the gradient texture.
 			if(StagesUsed < MaxTextureStages)
 			{
 				SetShaderBitmap(MaterialState->Stages[StagesUsed],ProjectorMaterial->Gradient);
 
-				MaterialState->Stages[StagesUsed].TextureTransformMatrix	= ProjectedModifier.Matrix * ProjectedModifier.Matrix;
+				MaterialState->Stages[StagesUsed].TextureTransformMatrix	= CurrentState->LocalToWorld * ProjectorMaterial->GradientMatrix;
 				MaterialState->Stages[StagesUsed].TexCoordCount				= TCN_3DCoords;
 				MaterialState->Stages[StagesUsed].TexGenMode				= TCS_WorldCoords;
 				MaterialState->Stages[StagesUsed].UseTexGenMatrix			= 1;
@@ -3132,7 +3198,7 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 			if(StagesUsed < MaxTextureStages)
 			{
 				FOpenGLModifierInfo	BaseOpacityModifier = InModifierInfo;
-				UBitmapMaterial*	BaseOpacityBitmap = CheckMaterial<UBitmapMaterial>(this,BaseOpacity);
+				UBitmapMaterial*	BaseOpacityBitmap = CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this,BaseOpacity);
 
 				if(BaseOpacityBitmap)
 				{
@@ -3338,3 +3404,4 @@ UBOOL FOpenGLRenderInterface::SetProjectorMaterial( UProjectorMaterial* Projecto
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
+

@@ -24,8 +24,18 @@ extern "C" {
 
 #endif
 
+// The blit/stretch functions this points at are Pixomatic archive entry points, whose calling convention
+// is PIXO_DYNLINK's: __stdcall on Windows (pixomatic.dll), cdecl on Linux (pixomatic_linux.a under
+// BUILDING_PIXO_STATIC). A stdcall call site into a cdecl callee pops nobody's arguments and leaves esp
+// 40 bytes low, which an -O2 build (no frame pointer) turns into a return into the heap. The path is armed
+// by Zoom2X=True: PIXO_BUF_LOCK_COMPOSITE -> PixoSurface_BufferLock -> scale_buffer.
+#if defined(_WIN32)
 typedef void __stdcall PIXOSURFACE_BLITFUNC(void *dest, int dx, int dy, int dpitch,
     void *src, int sx, int sy, int sw, int sh, int spitch);
+#else
+typedef void PIXOSURFACE_BLITFUNC(void *dest, int dx, int dy, int dpitch,
+    void *src, int sx, int sy, int sw, int sh, int spitch);
+#endif
 
 typedef struct PIXOSURFACE PIXOSURFACE;
 struct PIXOSURFACE

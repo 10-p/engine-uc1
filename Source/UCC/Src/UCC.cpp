@@ -7,46 +7,62 @@ Revision history:
 =============================================================================*/
 
 #if WIN32
+	#pragma pack(push,8)
 	#include <windows.h>
 	#include <process.h>
+	#pragma pack(pop)
 #else
 	#include <errno.h>
 	#include <sys/stat.h>
 #endif
-#include <malloc.h>
+
 #include <stdio.h>
+
+#if 0 //def WIN64
+#define CATCH_SIGSEGV 1
+#endif
+
+#if CATCH_SIGSEGV
+#include <signal.h>
+#endif
 
 // Core and Engine
 #include "Engine.h"
 
 #if __STATIC_LINK
+#include "Engine.h"
 
-// Extra stuff for static links for Engine.
-//#include "UnCon.h"
-#include "UnRender.h"
-#include "UnNet.h"
-
-// NullNetDriver static stuff
-//#include "NullNetDriver.h"
-
-#ifdef __LINUX_X86__
-// Fire static stuff.
-//#include "UnFractal.h"
-
-// IpDrv static stuff.
-//#include "UnIpDrv.h"
-//#include "UnTcpNetDriver.h"
-//#include "UnIpDrvCommandlets.h"
-//#include "UnIpDrvNative.h"
-
-// UWeb static stuff
-//#include "UWeb.h"
-//#include "UWebNative.h"
+#if __UNIX__ || defined(__MINGW32__)  // !!! FIXME: Macro problem! --ryan.
+// MinGW too: FFileManagerUnix.h, the file manager there, includes <time.h>, whose clock() the macro breaks.
+#undef clock
 #endif
 
+#include "UnRender.h"
+#include "UnNullRenderDevice.h"
+#include "UnNet.h"
+#include "UnFractal.h"
+#include "UnIpDrv.h"
+#include "UnTcpNetDriver.h"
+#include "UnIpDrvCommandlets.h"
+#include "UnIpDrvNative.h"
+#include "XInterface.h"
+#include "UWeb.h"
+#include "UWebNative.h"
+#ifndef UCC_NO_EDITOR   // the native ucc has no Editor module (no Editor CMake target), so the
+void autoInitializeRegistrantsEditor(INT &Lookup);   // make/editor commandlets are unavailable
+#endif
 #endif
 
 INT GFilesOpen, GFilesOpened;
+
+#if MACOSX  // stubbed GameRanger stuff...  --ryan.
+extern "C"
+{
+    int GameRangerClientsWaiting = 0;
+    void AlertGameRangerHostReady(void) { /* do nothing. */ }
+}
+#endif
+
 
 /*-----------------------------------------------------------------------------
 	Global variables.
@@ -75,7 +91,7 @@ FOutputDeviceAnsiError Error;
 FFeedbackContextAnsi Warn;
 
 // File manager.
-#if WIN32
+#if _MSC_VER
 	#include "FFileManagerWindows.h"
 	FFileManagerWindows FileManager;
 	#include "FMallocAnsi.h"
@@ -85,9 +101,10 @@ FFeedbackContextAnsi Warn;
 	FFileManagerPSX2 FileManager;
 	#include "FMallocAnsi.h"
 	FMallocAnsi Malloc;
-#elif __LINUX_X86__
-	#include "FFileManagerLinux.h"
-	FFileManagerLinux FileManager;
+#elif ((__LINUX_X86__) || (__FreeBSD__) || (MACOSX) || (__MINGW32__))
+	// MinGW: UnUnix.cpp is the platform layer of every non-MSVC build, Windows included.
+	#include "FFileManagerUnix.h"
+	FFileManagerUnix FileManager;
 	#include "FMallocAnsi.h"
 	FMallocAnsi Malloc;
 #else
@@ -99,6 +116,7 @@ FFeedbackContextAnsi Warn;
 
 // Config.
 #include "FConfigCacheIni.h"
+
 
 /*-----------------------------------------------------------------------------
 	Main.
@@ -124,59 +142,34 @@ void ShowBanner( FOutputDevice& Warn )
 	Warn.Logf( TEXT("") );
 }
 
-#if __DO_LINUX_MCHECKING__
-extern "C"
+
+#if CATCH_SIGSEGV
+void sigcatch(int sig)
 {
-    int mcheck(void *feh);
+    printf("SIGSEGV caught.\n");
+    #if DO_PORTABLE_GUARD_BLOCKS
+	FString GuardBackTrace;
+    UnGuardBlock::GetBackTrace(GuardBackTrace);
+    char *bt = (char *) appAlloca(GuardBackTrace.Len() + 1);
+	printf("Unreal Call Stack: %s\n\n", appToAnsi(*GuardBackTrace, bt));
+	#endif
+    _exit(0);
 }
 #endif
 
+
 int main( int argc, char* argv[] )
 {
-    #if __LINUX__
+    #if ((__UNIX__) && (defined _DEBUG))
         setbuf(stdout, NULL);
         setbuf(stderr, NULL);
-        #if __DO_LINUX_MCHECKING__
-            mcheck(NULL);
-        #endif
     #endif
 
-	#if __STATIC_LINK
-	// Clean lookups.
-	for (INT k=0; k<ARRAY_COUNT(GNativeLookupFuncs); k++)
-	{
-		GNativeLookupFuncs[k] = NULL;
-	}
+    appArgv0(argv[0]);
 
-	// Core lookups.
-	GNativeLookupFuncs[0] = &FindCoreUObjectNative;
-	GNativeLookupFuncs[1] = &FindCoreUCommandletNative;
-
-	// Engine lookups.
-	GNativeLookupFuncs[2] = &FindEngineAActorNative;
-	GNativeLookupFuncs[3] = &FindEngineAPawnNative;
-	GNativeLookupFuncs[4] = &FindEngineAPlayerPawnNative;
-	GNativeLookupFuncs[5] = &FindEngineADecalNative;
-	GNativeLookupFuncs[6] = &FindEngineAZoneInfoNative;
-	GNativeLookupFuncs[7] = &FindEngineAWarpZoneInfoNative;
-	GNativeLookupFuncs[8] = &FindEngineALevelInfoNative;
-	GNativeLookupFuncs[9] = &FindEngineAGameInfoNative;
-	GNativeLookupFuncs[10] = &FindEngineANavigationPointNative;
-	GNativeLookupFuncs[11] = &FindEngineUCanvasNative;
-	GNativeLookupFuncs[12] = &FindEngineUConsoleNative;
-
-	#ifdef __LINUX_X86__
-	// IpDrv lookups.
-//	GNativeLookupFuncs[13] = &FindIpDrvAInternetLinkNative;
-//	GNativeLookupFuncs[14] = &FindIpDrvAUdpLinkNative;
-//	GNativeLookupFuncs[15] = &FindIpDrvATcpLinkNative;
-
-	// UWeb lookups.
-//	GNativeLookupFuncs[16] = &FindUWebUWebResponseNative;
-//	GNativeLookupFuncs[17] = &FindUWebUWebRequestNative;
-	#endif
-
-	#endif
+#if CATCH_SIGSEGV
+    signal(SIGSEGV, sigcatch);
+#endif
 
 	INT ErrorLevel = 0;
 	GIsStarted     = 1;
@@ -196,7 +189,9 @@ int main( int argc, char* argv[] )
 		// Parse command line.
 		TCHAR CmdLine[1024], *CmdLinePtr=CmdLine;
 		*CmdLinePtr = 0;
-		#if WIN32
+		// Every build but MSVC passes the arguments after the commandlet's name (argv[1]), which is what `ucc help`
+		// and the commandlets parse; MSVC keeps Epic's whole command line.
+		#if _MSC_VER
 			ANSICHAR* Ch = GetCommandLineA();
 			while( *Ch && *Ch!=' ' )
 				Ch++;
@@ -214,8 +209,10 @@ int main( int argc, char* argv[] )
 			}
 		#endif
 
+
+
 		// Init engine core.
-		appInit( TEXT("UT2003"), CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 ); // gam
+		appInit( TEXT("UT2003"), CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
 
 		// Launch the bug report monitor.
 #if ((WIN32) && (!defined _DEBUG))
@@ -229,16 +226,33 @@ int main( int argc, char* argv[] )
 #endif
 #endif
 
-		// Init static classes.
-		#if __STATIC_LINK
-			AUTO_INITIALIZE_REGISTRANTS_ENGINE;
-			AUTO_INITIALIZE_REGISTRANTS_NULLNETDRIVER;
-			#ifdef __LINUX_86__
-		//	AUTO_INITIALIZE_REGISTRANTS_FIRE;
-		//	AUTO_INITIALIZE_REGISTRANTS_IPDRV;
-		//	AUTO_INITIALIZE_REGISTRANTS_UWEB;
-			#endif
-		#endif
+#if __STATIC_LINK
+        // Clean lookups.
+        for( INT k=0; k<ARRAY_COUNT(GNativeLookupFuncs); k++ )
+            GNativeLookupFuncs[k] = NULL;
+
+        INT Lookup = 0;
+        // Core natives.
+        GNativeLookupFuncs[Lookup++] = &FindCoreUObjectNative;
+        GNativeLookupFuncs[Lookup++] = &FindCoreUCommandletNative;
+
+        // auto-generated lookups and statics
+        AUTO_INITIALIZE_REGISTRANTS_ENGINE;
+        AUTO_INITIALIZE_REGISTRANTS_FIRE;
+        AUTO_INITIALIZE_REGISTRANTS_IPDRV;
+        RegisterNamesXInterface();
+        AUTO_INITIALIZE_REGISTRANTS_XINTERFACE;
+        AUTO_INITIALIZE_REGISTRANTS_XGAME;
+        AUTO_INITIALIZE_REGISTRANTS_UWEB;
+#ifndef UCC_NO_EDITOR   // no Editor module in the native static build (see UCC/CMakeLists.txt)
+        autoInitializeRegistrantsEditor(Lookup);
+#endif
+
+        GNativeLookupFuncs[Lookup++] = &FindUWebUWebResponseNative;
+        GNativeLookupFuncs[Lookup++] = &FindUWebUWebRequestNative;
+        check( Lookup < ARRAY_COUNT(GNativeLookupFuncs) );
+#endif
+
 
 		// Set up meta package readers.
 //		for( i=0; i<GSys->MetaPackages.Num(); i++ )
@@ -261,6 +275,56 @@ int main( int argc, char* argv[] )
 		GLazyLoad = 0;
 		UBOOL Help = 0;
 		DWORD LoadFlags = LOAD_NoWarn | LOAD_Quiet;
+
+#if 0  // Roughly test appSeconds() functionality...  --ryan.
+DOUBLE x = appSeconds() + 1.0;
+while (1)
+{
+    while (appSeconds() < x)
+    {
+        /* spin. */
+    }
+
+    printf("...second (%f).\n", x);
+    x += 1.0;
+}
+#endif
+
+#if 0  // Test byte swapping...
+#if __INTEL_BYTE_ORDER__
+_WORD y = 1;
+y = INTEL_ORDER16(y);
+printf("INTEL_ORDER16() test %s.\n", y == 1 ? "succeeded" : "failed");
+DWORD x = 1;
+x = INTEL_ORDER32(x);
+printf("INTEL_ORDER32() test %s.\n", x == 1 ? "succeeded" : "failed");
+#else
+_WORD y = 1;
+y = INTEL_ORDER16(y);
+printf("INTEL_ORDER16() test %s.\n", y == 0x100 ? "succeeded" : "failed");
+DWORD x = 1;
+x = INTEL_ORDER32(x);
+printf("INTEL_ORDER32() test %s.\n", x == 0x1000000 ? "succeeded" : "failed");
+#endif
+#endif
+
+
+#if 0
+    printf("testing byteswap speed...\n");
+    DOUBLE start = appSeconds();
+    DWORD x = 1;
+    DWORD y;
+    for (int i = 0; i < 1000000; i++)
+    {
+        for (int j = 0; j < 1000; j++)
+        x++;
+        y = INTEL_ORDER32(x);
+    }
+    DOUBLE end = appSeconds() - start;
+    printf("Done in %f seconds\n", end);
+#endif
+
+
 		if( Token==TEXT("") )
 		{
 			ShowBanner( Warn );
@@ -286,7 +350,8 @@ int main( int argc, char* argv[] )
 					if( Class )
 					{
 						UCommandlet* Default = (UCommandlet*)Class->GetDefaultObject();
-						new(Items)FString( FString(TEXT("   ucc ")) + RightPad(Default->HelpCmd,21) + TEXT(" ") + Default->HelpOneLiner );
+						if( Default->HelpCmd != TEXT("") )
+							new(Items)FString( FString(TEXT("   ucc ")) + RightPad(Default->HelpCmd,21) + TEXT(" ") + Default->HelpOneLiner );
 					}
 				}
 				new(Items)FString( TEXT("   ucc help <command>        Get help on a command") );
@@ -422,3 +487,4 @@ int main( int argc, char* argv[] )
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
+

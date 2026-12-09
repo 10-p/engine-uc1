@@ -1470,6 +1470,8 @@ void AActor::Destroy()
 
 #ifdef WITH_KARMA
     KTermActorKarma(this);
+#endif
+#ifdef WITH_KARMA
 	if(XLevel)
 		check(XLevel->KContactGenActors.FindItemIndex(this) == INDEX_NONE);
 #endif
@@ -2260,7 +2262,7 @@ void AActor::SetBase( AActor* NewBase, FVector NewFloor, int bNotifyActor )
 //	Same as IsBasedOn - except that this function also returns True if Other is connected
 //	to something that This is based on by a KConstraint.
 //
-inline UBOOL AActor::IsJoinedTo( const AActor *Other) const
+UBOOL AActor::IsJoinedTo( const AActor *Other) const
 {
 	guard(AActor::IsJoinedTo);
 

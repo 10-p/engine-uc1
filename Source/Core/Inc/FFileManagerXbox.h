@@ -7,7 +7,7 @@
 =============================================================================*/
 
 #include "FFileManagerGeneric.h"
-#include "../../zlib/zlib.h"
+#include "../../../Thirdparty/zlib/zlib.h"
 
 #include <sys/types.h>
 #include <sys/stat.h>

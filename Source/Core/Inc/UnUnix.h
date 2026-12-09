@@ -11,7 +11,7 @@
 char* appUnixPath( const char* Path );
 
 // Networking.
-unsigned long appGetLocalIP( void );
+DWORD appGetLocalIP( void );
 
 // String functions.
 int stricmp( const char* s, const char* t );

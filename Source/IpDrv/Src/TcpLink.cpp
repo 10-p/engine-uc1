@@ -53,6 +53,11 @@ void ATcpLink::execBindPort( FFrame& Stack, RESULT_DECL )
 
 	if( GIpDrvInitialized )
 	{
+#ifdef __EMSCRIPTEN__
+		debugf( NAME_DevNet, TEXT("ATcpLink::BindPort: skipped on the web (no BSD sockets)") );
+		*(INT*)Result = 0;
+		return;
+#endif
 		if( GetSocket() == INVALID_SOCKET )
 		{
 			Socket = socket( AF_INET, SOCK_STREAM, IPPROTO_TCP );
@@ -84,7 +89,9 @@ void ATcpLink::execBindPort( FFrame& Stack, RESULT_DECL )
 			}
 			else Stack.Logf( TEXT("BindPort: socket failed") );
 			closesocket(GetSocket());
-			GetSocket()=0;
+			// Reset to INVALID_SOCKET, not 0: fd 0 is stdin, and PostScriptDestroyed's close-guard
+			// tests `!= INVALID_SOCKET`, so a 0 sentinel would make it closesocket(0) later.
+			GetSocket()=INVALID_SOCKET;
 		}
 		else Stack.Logf( TEXT("BindPort: already bound") );
 	}
@@ -101,8 +108,6 @@ void ATcpLink::execIsConnected( FFrame& Stack, RESULT_DECL )
 	guard(ATcpLink::execIsConnected);
 	P_FINISH;
 
-	fd_set SocketSet;
-	TIMEVAL SelectTime = {0, 0};
 	INT Error;
 
 	if ( LinkState == STATE_Initialized )
@@ -113,9 +118,7 @@ void ATcpLink::execIsConnected( FFrame& Stack, RESULT_DECL )
 	
 	if ( (LinkState == STATE_Listening) && (GetSocket() != INVALID_SOCKET) )
 	{
-		FD_ZERO( &SocketSet );
-		FD_SET( RemoteSocket, &SocketSet );
-		Error = select( RemoteSocket + 1, 0, &SocketSet, 0, &SelectTime );
+		Error = SocketReady( RemoteSocket, SOCKET_Writable, 0 );
 		if (( Error != SOCKET_ERROR ) && ( Error != 0 )) {
 			*(DWORD*)Result = 1;
 			return;
@@ -124,9 +127,7 @@ void ATcpLink::execIsConnected( FFrame& Stack, RESULT_DECL )
 
 	if ( GetSocket() != INVALID_SOCKET )
 	{
-		FD_ZERO( &SocketSet );
-		FD_SET( Socket, &SocketSet );
-		Error = select( Socket + 1, 0, &SocketSet, 0, &SelectTime );
+		Error = SocketReady( Socket, SOCKET_Writable, 0 );
 		if (( Error != SOCKET_ERROR ) && ( Error != 0 )) {
 			*(DWORD*)Result = 1;
 			return;
@@ -236,13 +237,8 @@ UBOOL ATcpLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 	if (*CheckSocket != INVALID_SOCKET)
 	{
 		// See if the socket needs to be closed.
-		TIMEVAL SelectTime = {0, 0};
-		SOCKET s;
-		fd_set SocketSet;
-		FD_ZERO(&SocketSet);
-		FD_SET( *CheckSocket, &SocketSet );
-		s = select( *CheckSocket + 1, &SocketSet, 0, 0, &SelectTime );
-		if (( s != SOCKET_ERROR ) && ( s != 0 )) 
+		INT s = SocketReady( *CheckSocket, SOCKET_Readable, 0 );
+		if (( s != SOCKET_ERROR ) && ( s != 0 ))
 		{
 #if 1
 			u_long numbytes;
@@ -289,16 +285,12 @@ void ATcpLink::CheckConnectionQueue()
 {
 	guard(ATcpLink::CheckConnectionQueue);
 
-	fd_set SocketSet;
-	TIMEVAL SelectTime = {0, 0};
 	INT Error;
 	INT NewSocket;
 	SOCKADDR_IN ForeignHost;
 
-	FD_ZERO( &SocketSet );
-	FD_SET( GetSocket(), &SocketSet );
 	// If listening, check for a queued connection to accept.
-	Error = select( GetSocket() + 1, &SocketSet, 0, 0, &SelectTime);
+	Error = SocketReady( GetSocket(), SOCKET_Readable, 0 );
 	if ( Error == SOCKET_ERROR ) {
 		debugf( NAME_Log, TEXT("CheckConnectionQueue: Error while checking socket status. %i"), WSAGetLastError());
 		return;
@@ -307,7 +299,7 @@ void ATcpLink::CheckConnectionQueue()
 		// debugf( NAME_Log, "CheckConnectionQueue: No connections waiting." );
 		return;
 	}
-	__SIZE_T__ i = sizeof(SOCKADDR);
+	SOCKLEN i = sizeof(SOCKADDR);
 	NewSocket = accept( Socket, (SOCKADDR*) &ForeignHost, &i );
 	if ( NewSocket == INVALID_SOCKET ) {
 		debugf( NAME_Log, TEXT("CheckConnectionQueue: Failed to accept queued connection: %i"), WSAGetLastError() );
@@ -365,20 +357,14 @@ void ATcpLink::PollConnections()
 	if ( ReceiveMode == RMODE_Manual )
 	{
 		INT S;
-		fd_set SocketSet;
-		TIMEVAL SelectTime = {0, 0};
 		INT Error;
 
-		FD_ZERO( &SocketSet );
-		if ( RemoteSocket == INVALID_SOCKET ) {
+		if ( RemoteSocket == INVALID_SOCKET )
 			S = Socket;
-			FD_SET( Socket, &SocketSet );
-		} else {
+		else
 			S = RemoteSocket;
-			FD_SET( RemoteSocket, &SocketSet );
-		}
 
-		Error = select( S + 1, &SocketSet, 0, 0, &SelectTime);
+		Error = SocketReady( S, SOCKET_Readable, 0 );
 
 		if (( Error == 0 ) || ( Error == SOCKET_ERROR )) {
 			DataPending = 0;
@@ -483,18 +469,14 @@ void ATcpLink::CheckConnectionAttempt()
 {
 	guard(ATcpLink::CheckConnectionAttempt);
 
-	fd_set SocketSet;
-	TIMEVAL SelectTime = {0, 0};
 	INT Error;
 
 	if (GetSocket() == INVALID_SOCKET)
 		return;
 
-	FD_ZERO( &SocketSet );
-	FD_SET( GetSocket(), &SocketSet );
 	// Check for writability.  If the socket is writable, the
 	// connection attempt succeeded.
-	Error = select( GetSocket() + 1, 0, &SocketSet, 0, &SelectTime);
+	Error = SocketReady( GetSocket(), SOCKET_Writable, 0 );
 
 	if ( Error == SOCKET_ERROR ) {
 		debugf( NAME_Log, TEXT("CheckConnectionAttempt: Error while checking socket status.") );

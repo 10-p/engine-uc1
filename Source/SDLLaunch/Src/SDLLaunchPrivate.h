@@ -10,7 +10,13 @@ Revision history:
 #include <stdlib.h>
 #include <errno.h>
 #include <sys/stat.h>
+
+#if (!defined MACOSX)
+// !!! FIXME: Do we really need this header?
+// !!! FIXME:  (check Core/Inc/FMallocDebug.h, too.) --ryan.
 #include <malloc.h>
+#endif
+
 #include <fcntl.h>
 #include "Engine.h"
 #include "UnRender.h"

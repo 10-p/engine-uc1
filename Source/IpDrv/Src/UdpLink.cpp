@@ -49,6 +49,12 @@ void AUdpLink::execBindPort( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 	if( GIpDrvInitialized )
 	{
+#ifdef __EMSCRIPTEN__
+		// BSD sockets don't exist on the web. Return 0 (failure) so the calling script handles it.
+		debugf( NAME_DevNet, TEXT("AUdpLink::BindPort: skipped on the web (no BSD sockets)") );
+		*(INT*)Result = 0;
+		return;
+#endif
 		if( GetSocket()==INVALID_SOCKET )
 		{
 			Socket = socket( AF_INET, SOCK_DGRAM, IPPROTO_UDP );
@@ -87,7 +93,9 @@ void AUdpLink::execBindPort( FFrame& Stack, RESULT_DECL )
 			}
 			else Stack.Logf( TEXT("BindPort: socket failed") );
 			closesocket(GetSocket());
-			GetSocket()=0;
+			// Reset to INVALID_SOCKET, not 0: fd 0 is stdin, and PostScriptDestroyed's close-guard
+			// tests `!= INVALID_SOCKET`, so a 0 sentinel would make it closesocket(0) later.
+			GetSocket()=INVALID_SOCKET;
 		}
 		else Stack.Logf( TEXT("BindPort: already bound") );
 	}
@@ -168,7 +176,7 @@ UBOOL AUdpLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		{
 			BYTE Buffer[MAXRECVDATASIZE];
 			sockaddr_in FromAddr;
-			__SIZE_T__ FromSize = sizeof(FromAddr);
+			SOCKLEN FromSize = sizeof(FromAddr);
 			INT Count = recvfrom( GetSocket(), (char*)Buffer, ARRAY_COUNT(Buffer)-1, MSG_NOSIGNAL, (sockaddr*)&FromAddr, &FromSize );
 			if( Count!=SOCKET_ERROR )
 			{
@@ -193,13 +201,7 @@ UBOOL AUdpLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		}
 		else if( ReceiveMode == RMODE_Manual )
 		{
-			fd_set SocketSet;
-			TIMEVAL SelectTime = {0, 0};
-			INT Error;
-
-			FD_ZERO( &SocketSet );
-			FD_SET( Socket, &SocketSet );
-			Error = select( Socket + 1, &SocketSet, 0, 0, &SelectTime);
+			INT Error = SocketReady( Socket, SOCKET_Readable, 0 );
 			if( Error==0 || Error==SOCKET_ERROR )
 			{
 				DataPending = 0;
@@ -229,7 +231,7 @@ void AUdpLink::execReadText( FFrame& Stack, RESULT_DECL )
 	{
 		BYTE Buffer[MAXRECVDATASIZE];
 		sockaddr_in FromAddr;
-		__SIZE_T__ FromSize = sizeof(FromAddr);
+		SOCKLEN FromSize = sizeof(FromAddr);
 		INT BytesReceived = recvfrom( (SOCKET)Socket, (char*)Buffer, sizeof(Buffer), MSG_NOSIGNAL, (sockaddr*)&FromAddr, &FromSize );
 		if( BytesReceived != SOCKET_ERROR )
 		{
@@ -265,7 +267,7 @@ void AUdpLink::execReadBinary( FFrame& Stack, RESULT_DECL )
 	if( GetSocket() != INVALID_SOCKET )
 	{
 		sockaddr_in FromAddr;
-		__SIZE_T__ FromSize = sizeof(FromAddr);
+		SOCKLEN FromSize = sizeof(FromAddr);
 		INT BytesReceived = recvfrom( (SOCKET) Socket, (char*)B, Min(Count,255), MSG_NOSIGNAL, (sockaddr*)&FromAddr, &FromSize );
 		if( BytesReceived != SOCKET_ERROR )
 		{

@@ -9,6 +9,9 @@
 #ifndef _INCL_UNGNUG_H_
 #define _INCL_UNGNUG_H_
 
+#include <stdio.h>
+#include <stdarg.h>
+
 #if ((defined __LINUX_X86__) || (defined __FreeBSD__))
 	#define __UNIX__  1
 	#define __LINUX__ 1
@@ -27,6 +30,17 @@
 		#define ASMLINUX 1
 		#define COMPILER "Compiled with GNU g++ ("__VERSION__")"
 	#endif
+	// Emscripten: keep ASMLINUX=1 for preprocessor paths but override COMPILER
+	#ifdef __EMSCRIPTEN__
+		#undef COMPILER
+		#define COMPILER "Compiled with Emscripten"
+	#endif
+#elif (defined MACOSX)
+	#define __UNIX__  1
+	#undef ASM
+	#undef ASM3DNOW
+	#undef ASMKNI
+	#define COMPILER "Compiled with MacOS X GNU g++ ("__VERSION__")"
 #elif __PSX2_EE__
 	#define __UNIX__ 1
 	#define __LINUX__ 1
@@ -70,8 +84,27 @@
 	#undef ASMLINUX
 	#undef ASMPSX2
 	#define COMPILER "Compiled for GCN ("__VERSION__")"
+#elif defined(__MINGW32__)
+	// Windows built with GCC. ASMLINUX selects GCC's AT&T inline asm, which MinGW also uses (the name
+	// means "GCC asm", not "Linux"), and keeps UnMath.h off the MSVC `__asm { mov … }` path GCC cannot
+	// parse. The Unix identity does not come with it: __UNIX__/__LINUX__ select the POSIX file, socket,
+	// threading and dynamic-loader paths throughout the engine.
+	#define __INTEL__ 1
+	#define __INTEL_BYTE_ORDER__ 1
+	#undef ASM
+	#undef ASM3DNOW
+	#undef ASMKNI
+	#define ASMLINUX 1
+	#define COMPILER "Compiled with MinGW g++ ("__VERSION__")"
 #else
 	#error Unsupported platform.
+#endif
+
+// Non-x86 targets (Emscripten/wasm, arm64 __aarch64__, arm32 __arm__/armeabi-v7a, ...) have no x86
+// inline asm (rdtsc/rorl/roll/cpuid/int3) and no SSE; they share the portable-C fallbacks below. Only
+// x86/x86_64 (__i386__/__x86_64__) keep the x86 inline asm.
+#if !defined(__i386__) && !defined(__x86_64__)
+	#define UE_NO_X86_INTRIN 1
 #endif
 
 // alloca
@@ -88,6 +121,31 @@
 	Platform specifics types and defines.
 ----------------------------------------------------------------------------*/
 
+// Disable some inlines that confuse the linker on gcc but not Visual Studio.
+#ifndef BUGGYINLINE
+#define BUGGYINLINE
+#endif
+
+// This...is scary.  --ryan.
+#if ASMLINUX
+#  ifdef __x86_64__
+#    define UREG_ESI "%%rsi"
+#    define UREG_EDI "%%rdi"
+#  else
+#    define UREG_ESI "%%esi"
+#    define UREG_EDI "%%edi"
+#  endif
+#endif
+
+
+// The Win32 headers already declare DWORD and SIZE_T, and a second typedef is a "conflicting declaration"
+// even where the widths agree. Take the platform's (32-bit on Win32 either way), from the two small headers
+// that carry them rather than <windows.h>, which would also bring the IN/OUT and min/max macros.
+#ifdef _WIN32
+#include <minwindef.h>
+#include <basetsd.h>
+#endif
+
 // Undo any Windows defines.
 #undef BYTE
 #undef WORD
@@ -98,19 +156,28 @@
 #undef MAXWORD
 #undef MAXDWORD
 #undef MAXINT
+// VOID stays on Windows: this block stops Win32 macros shadowing the engine's types when windows.h came
+// first, but VOID is not an engine type, and the Win32 headers included later (via IpDrv, SDL, GL) declare
+// hundreds of prototypes with it.
+#ifndef _WIN32
 #undef VOID
+#endif
 #undef CDECL
 
 // Make sure HANDLE is defined.
+// Not on Windows: Win32 defines both (HANDLE is void*), and this macro would rewrite winnt.h's own
+// `typedef void *HANDLE;` into `typedef void* DWORD`.
+#ifndef _WIN32
 #define HANDLE DWORD
-#define HINSTANCE DWORD
+#define HINSTANCE void*
+#endif
 
 // Sizes.
 enum {DEFAULT_ALIGNMENT = 8 }; // Default boundary to align memory allocations on.
 enum {CACHE_LINE_SIZE   = 32}; // Cache line size.
 
 #if __GNUG__
-#define GCC_PACK(n)  __attribute__((packed,aligned(n)))
+#define GCC_PACK(n)  __attribute__((aligned(n)))
 #define GCC_ALIGN(n) __attribute__((aligned(n)))
 #define GCC_MOVE_ALIGN(n) 
 #else
@@ -135,13 +202,24 @@ enum {CACHE_LINE_SIZE   = 32}; // Cache line size.
 #define DLL_EXPORT_CLASS
 #define VARARGS
 #define CDECL
+// On Windows STDCALL is a real calling convention: the Win32 callback typedefs (LPTHREAD_START_ROUTINE,
+// used by IpDrv's resolver) carry __stdcall, and a plain cdecl function will not convert to them.
+#ifdef _WIN32
+#define STDCALL __stdcall
+#else
 #define STDCALL
+#endif
 #define FORCEINLINE inline
 #define ZEROARRAY 0 /* Zero-length arrays in structs */
 #define __cdecl
 
+#define __forceinline inline
+
 #if defined(NO_UNICODE_OS_SUPPORT) || !defined(UNICODE)
 #define VSNPRINTF vsnprintf
+#elif defined(__EMSCRIPTEN__)
+// Emscripten: use standard vswprintf (no custom wvsnprintf needed)
+#define VSNPRINTF vswprintf
 #else
 #define VSNPRINTF wvsnprintf
 #endif
@@ -163,11 +241,12 @@ enum {CACHE_LINE_SIZE   = 32}; // Cache line size.
 	va_end( ArgPtr );	\
 }
 
-
 // Unsigned base types.
 typedef unsigned char		BYTE;		// 8-bit  unsigned.
 typedef unsigned short		_WORD;		// 16-bit unsigned.
+#ifndef _WIN32
 typedef unsigned int		DWORD;		// 32-bit unsigned.
+#endif
 typedef unsigned long long	QWORD;		// 64-bit unsigned.
 #if __GNUC__
 //!!vogel: ???
@@ -176,8 +255,10 @@ typedef unsigned long long	QWORD;		// 64-bit unsigned.
 
 // Signed base types.
 typedef	signed char			SBYTE;		// 8-bit  signed.
+typedef signed short		SHORT;		// 16-bit signed.
 typedef signed short		SWORD;		// 16-bit signed.
 typedef signed int  		INT;		// 32-bit signed.
+typedef unsigned int  		UINT;		// 32-bit unsigned.
 typedef signed long long	SQWORD;		// 64-bit signed.
 
 // Character types.
@@ -200,12 +281,44 @@ typedef float				DOUBLE;		// 32-bit IEEE floating point.
 #else
 typedef double				DOUBLE;		// 64-bit IEEE double.
 #endif
+#ifndef _WIN32
 typedef unsigned int        SIZE_T;     // Corresponds to C SIZE_T.
+#endif
 
 // Bitfield type.
+#if FORCE_EXTREME_PACKING
+typedef BYTE                BITFIELD;	// For bitfields.
+#elif defined(_WIN32)
+// The same type as DWORD, not merely the same width: UE serialises BITFIELD members through
+// `Ar << Member`, which resolves to operator<<'s DWORD overload.
+typedef DWORD				BITFIELD;	// For bitfields.
+#else
 typedef unsigned int		BITFIELD;	// For bitfields.
+#endif
 
+// !!! FIXME: This is currently true on all supported 64 and 32 bit platforms,
+// !!! FIXME:  but it may not be universal. PTRINT should be an integer that
+// !!! FIXME:  is the same size as a pointer, so casting can be (ahem) safely
+// !!! FIXME:  done between them.  --ryan.
+//
+// PTRINT is unsigned long except where pointers outgrow long: Win64 (MinGW targets LLP64, where long is
+// four bytes and a pointer eight). There it is unsigned long long, which is also QWORD (UnArc.cpp's
+// operator<< guards already say `#ifndef _WIN64`). Everywhere else `__SIZEOF_POINTER__ <=
+// __SIZEOF_LONG__` (LP64 Linux 8 == 8, i386 4 == 4, wasm32 4 == 4, armv7 4 == 4, arm64 8 == 8), and
+// uintptr_t would not do: on 32-bit targets it is unsigned int, which is DWORD, so
+// operator<<(FArchive&, PTRINT&) would be a redefinition.
+#if defined(_WIN64) || \
+    (defined(__SIZEOF_POINTER__) && defined(__SIZEOF_LONG__) && \
+     __SIZEOF_POINTER__ > __SIZEOF_LONG__)
+typedef unsigned long long PTRINT;
+#else
+typedef unsigned long PTRINT;
+#endif
+
+// !!! FIXME: This should really just include a header.
+#if ((!defined MACOSX) && (!defined __x86_64__) && (!defined __SIZE_TYPE__))
 typedef unsigned int size_t;
+#endif
 
 // Make sure characters are signed.
 #ifdef __CHAR_UNSIGNED__
@@ -231,6 +344,9 @@ typedef unsigned int size_t;
 #define IMPLEMENT_PACKAGE_PLATFORM(pkgname) \
 	BYTE GLoaded##pkgname;
 
+// Set by appPlatformInit from the CPU; Fire's fractal textures pick their inner loops by it.
+extern CORE_API UBOOL GIsPentiumPro;
+
 // Platform support options.
 #define PLATFORM_NEEDS_ARRAY_NEW 1
 #define FORCE_ANSI_LOG           0
@@ -239,6 +355,12 @@ typedef unsigned int size_t;
 #define TCHAR_CALL_OS(funcW,funcA) (funcA)
 #define TCHAR_TO_ANSI(str) str
 #define ANSI_TO_TCHAR(str) str
+// In ANSI mode, TCHAR is char — these are identity operations
+inline char* unixToANSI( char* out, const char* in ) { if(out != in) { while((*out++ = *in++)); } return out; }
+inline int unixGetSizeANSI( const char* str ) { int len=0; while(str[len]) len++; return len+1; }
+inline char* unixToUNICODE( char* out, const char* in ) { if(out != in) { while((*out++ = *in++)); } return out; }
+inline int unixGetSizeUNICODE( const char* str ) { int len=0; while(str[len]) len++; return len+1; }
+inline char* unixANSIToUNICODE( char* str ) { return str; }
 
 #else
 
@@ -247,7 +369,7 @@ typedef unsigned int size_t;
     CORE_API UNICHAR* unixToUNICODE( UNICHAR* UCh, const ANSICHAR* InACh );
     CORE_API INT unixGetSizeUNICODE( const ANSICHAR* InACh );
     CORE_API UNICHAR* unixANSIToUNICODE(char* str);
-    CORE_API INT unixDetectUNICODE( void );
+    CORE_API void unixDetectUNICODE( void );
     #define UNICODE_BY_HAND 1
     #define _UNICODE 1
 
@@ -263,16 +385,38 @@ typedef unsigned int size_t;
 
 #endif
 
+// On Emscripten, include system <wchar.h> (wchar_t is standard 32-bit)
+// and skip custom wchar implementations.
+#ifdef __EMSCRIPTEN__
+#include <wchar.h>
+#include <wctype.h>
+#endif
 
 #if UNICODE_BY_HAND
 
+// Prevent system <wchar.h> from being included. The engine provides its own
+// 2-byte wchar_t implementations of wcs* functions in Core/Src/UnUnix.cpp
+// (needed because -fshort-wchar makes wchar_t 2 bytes while glibc's wcs
+// functions assume 4 bytes). SDL2 headers would otherwise pull in <wchar.h>
+// which conflicts with our declarations (different return types, linkage,
+// and exception specifiers).
+//
+// If <wchar.h> was already included (e.g. by SDL2 headers), skip our
+// conflicting declarations. The engine implementations in UnUnix.cpp are
+// still linked and override at runtime.
+// On Emscripten, do NOT block <wchar.h> -- the C++ standard library depends
+// on system wchar functions (wcspbrk, wcsrchr, wmemchr) being declared.
+// Include system wchar.h directly and only declare engine-specific functions.
+#if defined(__EMSCRIPTEN__)
+#include <wchar.h>
+CORE_API void unicode_str_to_stdout(const UNICHAR *str);
+#elif !defined(_WCHAR_H)
+#define _WCHAR_H 1
+#define _WCHAR_H_BLOCKED_BY_UE2 1
+
 CORE_API void unicode_str_to_stdout(const UNICHAR *str);
 
-// These are implemented as portable C in Core/Src/UnUnix.cpp. You should
-//  use these if your platform doesn't supply them, or your platform does
-//  something dumb like make you use four byte unicode (like GNU).
-//  Chances are that the versions supplied with your platform are going to
-//  be much, much more optimized. You have been warned.
+// These are implemented as portable C in Core/Src/UnUnix.cpp.
 CORE_API UNICHAR* wcscpy( UNICHAR* Dest, const UNICHAR* Src);
 CORE_API UNICHAR* wcsncpy( UNICHAR* Dest, const UNICHAR* Src, INT MaxLen );
 CORE_API UNICHAR* wcscat( UNICHAR* String, const UNICHAR *Add );
@@ -281,20 +425,32 @@ CORE_API INT wcscmp( const UNICHAR* Str1, const UNICHAR *Str2 );
 CORE_API INT wcsncmp( const UNICHAR* Str1, const UNICHAR *Str2, INT max );
 CORE_API UNICHAR* wcschr( const UNICHAR* String, const UNICHAR Find );
 CORE_API UNICHAR* wcsstr( const UNICHAR* String, const UNICHAR* Find );
-CORE_API INT _wcsicmp( const UNICHAR* String1, const UNICHAR* String2 );
-CORE_API UNICHAR* _wcsupr( UNICHAR* String );
 CORE_API INT wcstoul( const UNICHAR* Start, UNICHAR** End, INT Base );
-CORE_API INT _wtoi( const UNICHAR* Str );
-CORE_API INT _wcsnicmp( const UNICHAR* Str1, const UNICHAR *Str2, INT max );
 CORE_API INT wprintf( const UNICHAR* fmt, ... );
 CORE_API INT swscanf( const UNICHAR* fmt, ... );
+
+#else
+// <wchar.h> was already included (SDL2 headers). Only declare engine-specific
+// functions that don't conflict with system headers.
+CORE_API void unicode_str_to_stdout(const UNICHAR *str);
+#endif // _WCHAR_H
+
+// Engine-specific functions -- always declared (no system conflicts):
+#ifndef __EMSCRIPTEN__
+// wvsnprintf and iswspace are provided by system headers on Emscripten.
 CORE_API INT wvsnprintf( UNICHAR *buf, INT max, const UNICHAR *fmt, va_list args );
 CORE_API INT iswspace( UNICHAR ch  );
+#endif
+CORE_API INT _wcsicmp( const UNICHAR* String1, const UNICHAR* String2 );
+CORE_API UNICHAR* _wcsupr( UNICHAR* String );
+CORE_API INT _wtoi( const UNICHAR* Str );
+CORE_API INT _wcsnicmp( const UNICHAR* Str1, const UNICHAR *Str2, INT max );
 CORE_API UNICHAR *_itow( const INT Num, UNICHAR *Buffer, const INT BufSize );
 CORE_API QWORD _wcstoui64( const UNICHAR* Start, UNICHAR** End, INT Base );
 CORE_API UNICHAR* _ui64tow( QWORD Num, UNICHAR *Buffer, INT Base );
+CORE_API UNICHAR* _i64tow( SQWORD Num, UNICHAR *Buffer, INT Base );
 CORE_API FLOAT _wtof( const UNICHAR* Str );
-#endif
+#endif // UNICODE_BY_HAND
 
 // Memory
 #define appAlloca(size) ((size==0) ? 0 : alloca((size+7)&~7))
@@ -304,9 +460,20 @@ CORE_API FLOAT _wtof( const UNICHAR* Str );
 extern "C"
 {
 	extern HINSTANCE      hInstance;
+
+    #ifdef __x86_64__  // Hammer always has these instruction sets.
+	#define GIsMMX (1)
+	#define GIsSSE (1)
+	#define GIsAltivec (0)
+    #elif MACOSX  // Mac never has Intel opcodes.
+	#define GIsMMX (0)
+	#define GIsSSE (0)
+	extern CORE_API UBOOL GIsAltivec;
+    #else
 	extern CORE_API UBOOL GIsMMX;
-	extern CORE_API UBOOL GIsPentiumPro;
 	extern CORE_API UBOOL GIsSSE;
+	#define GIsAltivec (0)   // !!! FIXME: PowerPC Linux? Amiga?
+    #endif
 }
 
 // Module name
@@ -315,57 +482,197 @@ extern CORE_API DOUBLE GSecondsPerCycle;
 
 char *strlwr(char *str);
 
-
 CORE_API DOUBLE appSecondsSlow();
 
-//!!vogel: sync with UnVcWin32.h.
-//
-// JP: Commented out these functions as they don't work reliably for some numbers
-// eg appFloor(113) returns 112!
-// This is due to the rounding for multiples of 0.5 depending on other bits of the number!
-//
-#if 0
-/*
-#define DEFINED_appRound 1
-inline INT appRound( FLOAT F )
+
+// Math intrinsics.
+
+#include <math.h>
+
+// Sanjay Patel from Apple says:
+// "The math.h functions are all wrapped with app* functions in UnAnsi.cpp.
+//  This causes an extra level of indirection because gcc doesn't do
+//  cross-file inlining. I commented out the code in this file and put
+//  #define's in Core.h to work around this problem (for example #define
+//  appExp exp). This bought a little less than 1%." ... I cleaned this up
+//  slightly.  --ryan.
+
+#define DEFINED_appMathIntrinsics 1
+#define appExp(x) exp(x)
+#define appLoge(x) log(x)
+#define appFmod(x,y) fmod(x,y)
+#define appSin(x) sin(x)
+#define appAsin(x) asin(x)
+#define appCos(x) cos(x)
+#define appAcos(x) acos(x)
+#define appTan(x) tan(x)
+#define appAtan(x) atan(x)
+#define appAtan2(x,y) atan2(x,y)
+#define appPow(x,y) pow(x,y)
+#define appIsNan(x) isnan(x)
+#define appRand() rand()
+#define appRandInit(x) srand(x)
+#define appFrand() ((FLOAT) (rand() / (FLOAT) RAND_MAX))
+#define appCeil(x) ((INT)ceil(x))
+#define appRound(x) ((INT)floor(x + 0.5f))
+#define appFractional(x) (x - appFloor(x))
+
+#ifdef __PSX2_EE__
+#define appSqrt(x) Float_Sqrt_VU0(x)
+#define appRecipSqrt(x) (1.0f/Float_Sqrt_VU0(x))
+#elif MACOSX
+#define SQRT_DO_NEWTON_RAPHSON 1
+static inline FLOAT appSqrt(FLOAT num)
 {
-#if (defined __GNUC__) && (defined __i386__) && (defined ASMLINUX)
-	static INT temp;
-	__asm__ __volatile__( 
-		"flds %1    \n\t"
-		"fistpl %0  \n\t"
-		: "=m" (temp)
-		: "m" (F)
-	);
-	return temp;
-#else
-	return (INT)(F);
+    register FLOAT t;
+
+    if (num == 0.0f)
+        return(0.0f);
+
+    __asm__ __volatile__ (
+        "frsqrte %0, %1  \n\t"
+            : "=f" (t) : "f" (num)
+    );
+
+#if SQRT_DO_NEWTON_RAPHSON
+{
+    register FLOAT hx = num * 0.5f;
+    t = t * (1.5f - hx * t * t);
+    t = t * (1.5f - hx * t * t);
+}
 #endif
+
+    return(t * num);
 }
 
-//
-// Converts to integer equal to or less than.
-//
-#define DEFINED_appFloor 1
-inline INT appFloor( FLOAT F )
+static inline DOUBLE appSqrt(DOUBLE num)
 {
-#if (defined __GNUC__) && (defined __i386__) && (defined ASMLINUX)
-	static INT temp;
-	F -= 0.5f;
-	__asm__ __volatile__( 
-		"flds %1    \n\t"
-		"fistpl %0  \n\t"
-		: "=m" (temp)
-		: "m" (F)
-	);
-	return temp;
-#else
-	static FLOAT Half=0.5;
-	return (INT)(F - Half);
-#endif
+    register DOUBLE t;
+
+    if (num == 0.0)
+        return(0.0);
+
+    __asm__ __volatile__ (
+        "frsqrte %0, %1  \n\t"
+            : "=f" (t) : "f" (num)
+    );
+
+#if SQRT_DO_NEWTON_RAPHSON
+{
+    register DOUBLE hx = num * 0.5;
+    t = t * (1.5 - hx * t * t);
+    t = t * (1.5 - hx * t * t);
 }
-*/
 #endif
+
+    return(t * num);
+}
+
+
+static inline FLOAT appRecipSqrt(FLOAT num)
+{
+    register FLOAT t;
+
+    if (num == 0.0f)
+        return(0.0f);
+
+    __asm__ __volatile__ (
+        "frsqrte %0, %1  \n\t"
+            : "=f" (t) : "f" (num)
+    );
+
+#if SQRT_DO_NEWTON_RAPHSON
+{
+    register FLOAT hx = num * 0.5f;
+    t = t * (1.5f - hx * t * t);
+    t = t * (1.5f - hx * t * t);
+}
+#endif
+
+    return(t);
+}
+
+static inline DOUBLE appRecipSqrt(DOUBLE num)
+{
+    register DOUBLE t;
+
+    if (num == 0.0)
+        return(0.0);
+
+    __asm__ __volatile__ (
+        "frsqrte %0, %1  \n\t"
+            : "=f" (t) : "f" (num)
+    );
+
+#if SQRT_DO_NEWTON_RAPHSON
+{
+    register DOUBLE hx = num * 0.5;
+    t = t * (1.5 - hx * t * t);
+    t = t * (1.5 - hx * t * t);
+}
+#endif
+
+    return(t);
+}
+
+#else
+#define appSqrt(x) sqrt(x)
+#define appRecipSqrt(x) (1.0/sqrt(x))
+#endif
+
+
+#if 0  // !!! FIXME: Slower than just casting to INT on gcc-x86!
+#if ASMLINUX
+#define FAST_FTOL 1
+FORCEINLINE INT appTrunc( const FLOAT F )
+{
+	INT Result;
+	if( 1 )
+	{
+		__asm__ __volatile__ (
+			"cvttss2sil (%%esi), %%eax  \n\t"
+                : "=a" (Result)
+                : "S" (&F)
+                /* : no clobbers. */
+        );
+	}
+	else
+	{
+		__asm__ __volatile__ (
+			"flds (%%edi)  \n\t"
+			"fistpl (%%esi)  \n\t"
+                : /* no outputs...write to Result directly. */
+                : "S" (&Result), "D" (&F)
+                : "memory"
+        );
+	}
+	return Result;
+}
+#endif
+#endif
+
+// Sanjay Patel from Apple says this gives a tiny performance boost. --ryan.
+#if MACOSX
+inline CORE_API INT appFloor( FLOAT Value )
+{
+	float zero = Value - Value;
+	if(Value < zero)
+	{
+		// negative values need to handled properly
+		return (INT)floor(Value);
+	}
+	else
+	{
+		// positive values just get rounded down to the nearest integer
+		return (INT)(Value);
+	}
+}
+#else
+#define appFloor(x) ((INT)floor(x))
+#endif
+
+#define DEFINED_appArgv0 1
+CORE_API void appArgv0(const char *argv0);  // defined in UnUnix.cpp ...
 
 //
 // CPU cycles, related to GSecondsPerCycle.
@@ -375,15 +682,47 @@ inline INT appFloor( FLOAT F )
 inline DWORD appCycles()
 {
 	DWORD r;
-	asm("rdtsc" : "=a" (r) : "d" (r));
+#ifdef UE_NO_X86_INTRIN
+	// appCycles() is a microsecond counter here, so every clock()/unclock() pair, every `stat` timing and
+	// the `-benchmark` frame times measure real durations. This path covers Android arm64/armv7 too, so it
+	// is portable C: appSecondsSlow() (declared above, gettimeofday-based, self-initialising) is monotonic
+	// from ~0 on every platform that lands here. appInitTiming pins GSecondsPerCycle to 0.000001 on this
+	// same path. A DWORD of microseconds wraps every ~71 minutes; every caller takes an unsigned difference,
+	// which stays correct across a wrap.
+	r = (DWORD)(appSecondsSlow() * 1000000.0);
+#else
+	// rdtsc writes EDX as well: it is a clobber, or the compiler keeps a value (an argument of the next call) in it.
+	asm volatile("rdtsc" : "=a" (r) : : "edx");
+#endif
 	return r;
+}
+#elif MACOSX
+#define DEFINED_appCycles 1
+// This version of appCycles will NOT work on a PowerPC 601, since it
+//  doesn't have the Time Base Register. You could possibly fake it with the
+//  Real Time Clock Register on the 601, though. All other known PPC chips
+//  make available the 603's TBR.
+inline DWORD appCycles(void)
+{
+    DWORD r;
+
+    // We only use the lower time base register, since it's 32 bits.
+    //  There is a high-order 32-bits that can be retrieved with the
+    //  "mftbu" instruction. That register increments whenever the low
+    //  register overflows.
+    __asm__ __volatile__( "mftb %0" : "=r" (r) );
+    return(r);
 }
 #endif
 
 //
 // Seconds, arbitrarily based.
 //
-#if ASMLINUX
+
+#if 0 //ASMLINUX
+// Intel SpeedStep and AMD Cool & Quiet CPUs automatically adjust their frequency so RDTSC 
+// shouldn't be used for game relevant inter- frame timing. The code will default to using
+// gettimeofday() instead.
 #define DEFINED_appSeconds 1
 inline DOUBLE appSeconds()
 {
@@ -392,7 +731,27 @@ inline DOUBLE appSeconds()
 	//!!vogel: add big number to make bugs apparent.
 	return ((DOUBLE)L +  4294967296.0 * (DOUBLE)H) * GSecondsPerCycle + 16777216.0;
 }
+#elif MACOSX
+#define DEFINED_appSeconds 1
+// This version of appSeconds will NOT work on a PowerPC 601, since it
+//  doesn't have the Time Base Register. You could possibly fake it with the
+//  Real Time Clock Register on the 601, though. All other known PPC chips
+//  make available the 603's TBR.
+inline DOUBLE appSeconds()
+{
+	DWORD L,H,T;
+    do
+    {
+		__asm__ __volatile__( "mftbu %0" : "=r" (T) );
+		__asm__ __volatile__( "mftb %0" : "=r" (L) );
+		__asm__ __volatile__( "mftbu %0" : "=r" (H) );
+    } while (T != H);  // in case high register incremented during read.
+
+	//!!vogel: add big number to make bugs apparent.
+	return ((DOUBLE)L +  4294967296.0 * (DOUBLE)H) * GSecondsPerCycle + 16777216.0;
+}
 #endif
+
 
 //
 // Memory copy.
@@ -415,36 +774,115 @@ inline void appMemzero( void* Dest, INT Count )
 }
 
 #if ASMLINUX
+// Guard: x86intrin.h (included by SDL2 headers) defines _rotr as a macro
+// expanding to __rord. Skip our inline definition if already available.
+#ifndef _rotr
 inline DWORD _rotr(DWORD val, INT shift)
 {
+#ifdef UE_NO_X86_INTRIN
+	shift &= 31;
+	return (val >> shift) | (val << (32 - shift));
+#else
 	DWORD retval;
     asm("rorl %%cl, %%eax" : "=a" (retval) : "a" (val), "c" (shift));
 	return retval;
+#endif
 }
+#endif
+#elif MACOSX
+#include <stdio.h>
+inline DWORD _rotr(DWORD val, INT shift)
+{
+	DWORD retval;
+
+fprintf(stderr, "%s:%d ... This is probably wrong.\n", __FILE__, __LINE__);
+
+    shift %= 32;
+    while (shift > 0)
+    {
+        // I can't believe it...there's no ROTATE RIGHT opcode...just left! --ryan.
+        __asm__ __volatile__("rlwinm %0, %1, 31, 0, 0" : "=r" (retval) : "r" (val));
+        shift--;
+    }
+	return retval;
+}
+#else
+// !!! FIXME: A C fallback would be nice, too. --ryan.
+#   error Please define for your platform.
 #endif
 
 
 #if ASMLINUX
+#ifndef _rotl
 inline DWORD _rotl(DWORD val, INT shift)
 {
+#ifdef UE_NO_X86_INTRIN
+	shift &= 31;
+	return (val << shift) | (val >> (32 - shift));
+#else
 	DWORD retval;
     asm("roll %%cl, %%eax" : "=a" (retval) : "a" (val), "c" (shift));
 	return retval;
+#endif
 }
 #endif
+#elif MACOSX
+inline DWORD _rotl(DWORD val, INT shift)
+{
+	DWORD retval;
+
+fprintf(stderr, "%s:%d ... This is probably wrong.\n", __FILE__, __LINE__);
+
+    shift %= 32;
+    while (shift > 0)
+    {
+        // I can't believe it...there's no ROTATE RIGHT opcode...just left! --ryan.
+        __asm__ __volatile__("rlwinm %0, %1, 1, 0, 0" : "=r" (retval) : "r" (val));
+        shift--;
+    }
+
+	return retval;
+}
+#else
+// !!! FIXME: A C fallback would be nice, too. --ryan.
+#   error Please define for your platform.
+#endif
+
+extern CORE_API QWORD GBaseCycles;
 
 #if ASMLINUX
-extern CORE_API QWORD GBaseCyles;
 #define DEFINED_appResetTimer 1
 inline void appResetTimer(void)
 {
+#ifdef UE_NO_X86_INTRIN
+	GBaseCycles = 0;
+#else
 	__asm__ __volatile__
 	(
         "rdtsc  \n\t"
-            : "=a" ( ((DWORD *) &GBaseCyles)[0] ),
-              "=d" ( ((DWORD *) &GBaseCyles)[0] )
+            : "=a" ( ((DWORD *) &GBaseCycles)[0] ),
+              "=d" ( ((DWORD *) &GBaseCycles)[1] )
     );
+#endif
 }
+#elif MACOSX
+#define DEFINED_appResetTimer 1
+inline void appResetTimer(void)
+{
+	DWORD L,H,T;
+    do
+    {
+		__asm__ __volatile__( "mftbu %0" : "=r" (T) );
+		__asm__ __volatile__( "mftb %0" : "=r" (L) );
+		__asm__ __volatile__( "mftbu %0" : "=r" (H) );
+    } while (T != H);  // in case high register incremented during read.
+
+    ((DWORD *) &GBaseCycles)[0] = L;
+    ((DWORD *) &GBaseCycles)[1] = H;
+}
+
+#else
+#    error please fill this in for your platform.
 #endif
 
 #endif  // include-once blocker.

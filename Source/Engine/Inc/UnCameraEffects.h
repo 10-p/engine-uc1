@@ -35,7 +35,7 @@ class ENGINE_API UMotionBlur : public UCameraEffect
 
 public:
 
-    BYTE				BlurAlpha;
+    BYTE				BlurAlpha GCC_PACK(4);	// on a 4-byte boundary, as script places a class's first member
 	FAuxRenderTarget*	RenderTargets[2];
 	FLOAT				LastFrameTime;
 

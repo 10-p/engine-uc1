@@ -3251,7 +3251,9 @@ void ComputeSkinVerts( USkeletalMesh* Mesh, USkeletalMeshInstance* MInst, void* 
 	FCoords*	BoneBase		= &FinalTrafos(0);
 	FSkinPoint* SkinVertPtr		= &(LODModel->SmoothVerts(0));
 	DWORD*		InStream		= &(LODModel->SkinningStream(0)); 	
-	FVector*    DupDestination	= (FVector*)&Duplicates(0);
+	// `&Duplicates(0)` on an empty TArray binds a reference to a null pointer: undefined behaviour, which
+	// GCC's optimiser may reason from at -O2 (a dereferenced pointer cannot be null). Spell the empty case.
+	FVector*    DupDestination	= Duplicates.Num() ? (FVector*)&Duplicates(0) : NULL;
 	DWORD		InDW = *InStream;	
 
 	while( InDW < 0xFFFFFFFF ) // End marker...
@@ -3957,7 +3959,9 @@ void USkeletalMeshInstance::GetFrame
 		//  The TrafoHeap entries _are_ order-sensitive.
 		//
 		Twitch *TrafoStart, *Trafo;
-		TrafoStart = &TrafoHeap(0);
+		// The same null-reference idiom as ComputeSkinVerts: an empty TrafoHeap is legal here (no
+		// animation at all) and the loop below never runs then; do not bind a reference to Data[0].
+		TrafoStart = TrafoHeap.Num() ? &TrafoHeap(0) : NULL;
 		for( INT a=0; a< TrafoHeap.Num(); a++)
 		{	
 			Trafo = TrafoStart++;

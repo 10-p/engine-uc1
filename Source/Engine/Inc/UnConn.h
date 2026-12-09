@@ -109,6 +109,15 @@ class ENGINE_API UNetConnection : public UPlayer
 
 	// Stat accumulators.
 	FLOAT			LagAcc, BestLagAcc;		// Previous msec lag.
+
+	// Windowed traffic log (UnConn.cpp): one 10 s window of averages, peaks and the worst loss/lag seen,
+	// instead of a stat line per second per connection. Zero-initialised by UObject allocation; the
+	// window opens on first use.
+	DOUBLE			UfrontLogWinStart;
+	INT				UfrontLogSamples, UfrontLogNonzeroIn;
+	FLOAT			UfrontLogInRate, UfrontLogOutRate, UfrontLogInPkts, UfrontLogOutPkts;
+	FLOAT			UfrontLogPeakIn, UfrontLogPeakOut, UfrontLogWorstLoss;
+	FLOAT			UfrontLogLagSum, UfrontLogLagPeak;
 	INT				InLossAcc, OutLossAcc;	// Packet loss accumulator.
 	INT				InPktAcc,  OutPktAcc;	// Packet accumulator.
 	INT				InBunAcc,  OutBunAcc;	// Bunch accumulator.

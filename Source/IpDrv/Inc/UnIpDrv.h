@@ -14,7 +14,9 @@ Revision history:
 #endif
 
 // Socket API.
-#if _MSC_VER
+// Keyed on the platform, not the compiler: Windows is WinSock whichever compiler built the binary (MinGW
+// ships no <sys/socket.h>).
+#ifdef _WIN32
 	#define __WINSOCK__ 1
 	#define SOCKET_API TEXT("WinSock")
 #else
@@ -30,6 +32,7 @@ Revision history:
 	#include <windows.h>
 	#include <winsock.h>
 	#include <conio.h>
+	#include <ws2tcpip.h>	// socklen_t, rather than an #if at every call site
 #endif
 #endif
 
@@ -48,6 +51,7 @@ Revision history:
 	#include <errno.h>
 	#include <pthread.h>
 	#include <fcntl.h>
+	#include <poll.h>
 
 	// Handle glibc < 2.1.3
 	#ifndef MSG_NOSIGNAL
@@ -118,10 +122,18 @@ public:
 		*Error = 0;
 		ThreadId = 1;
 
-#if _MSC_VER
+// The Win32 arm on every Windows compiler, matching the declaration above and the pthread_t member (which
+// switch on __UNIX__): Windows gets the CreateThread resolver.
+#ifdef _WIN32
 		HANDLE hThread = CreateThread( NULL, 0, ResolveThreadEntry, this, 0, &ThreadId );
 		check(hThread);
 		CloseHandle( hThread );
+#elif defined(__EMSCRIPTEN__)
+		// The resolver thread is not started on the web: Emscripten's gethostbyname synthesizes a fake
+		// address, so a resolve would "succeed" and the caller would open a socket that cannot exist.
+		// Every socket syscall fails there; UHTTPDownload goes through GWebHttp and the net drivers
+		// through the host's glue.
+		(void)ResolveThread;
 #else
 		pthread_attr_t ThreadAttributes;
 		pthread_attr_init( &ThreadAttributes );
@@ -132,10 +144,9 @@ public:
 	}
 	UBOOL Resolved()
 	{
-#if __UNIX__
-		if( ThreadId==0 )
-			pthread_join(ResolveThread, NULL);
-#endif
+		// ThreadId==0 (set by the thread just before it exits) is the completion signal. The POSIX
+		// resolve thread is created PTHREAD_CREATE_DETACHED (the constructor above) and reaps itself:
+		// pthread_join on a detached thread is invalid (bionic aborts the process on it).
 		return ThreadId==0;
 	}
 	const TCHAR* GetError()

@@ -24,6 +24,26 @@ enum EFillMode
 	FM_Solid		= 2,
 };
 
+// The material classes the render devices test for (their CheckMaterial template argument). UT2003's
+// UMaterial carries no type tag, so a device's test is the class test.
+enum EMaterialType
+{
+	MT_Modifier				=	1,
+	MT_Combiner				=	2,
+	MT_Shader				=	4,
+	MT_ColorModifier		=	8,
+	MT_FinalBlend			=	16,
+	MT_OpacityModifier		=	32,
+	MT_BitmapMaterial		=	64,
+	MT_ProjectorMaterial	=	128,
+	MT_TerrainMaterial		=	256,
+	MT_ParticleMaterial		=	512,
+	MT_ConstantMaterial		=	1024,
+	MT_VertexColor			=	2048,
+	MT_TexModifier			=	4096,
+	MT_Texture				=	8192
+};
+
 /*-----------------------------------------------------------------------------
 	UMaterial.
 -----------------------------------------------------------------------------*/
@@ -86,7 +106,7 @@ class ENGINE_API UBitmapMaterial : public URenderedMaterial
 {
 	DECLARE_ABSTRACT_CLASS(UBitmapMaterial,URenderedMaterial,0,Engine)
 
-	BYTE		Format;				// ETextureFormat.
+	BYTE		Format GCC_PACK(4);	// ETextureFormat. Starts on a 4-byte boundary, as script places a class's first member.
 	BYTE		UClampMode;			// Texture U clamp mode
 	BYTE		VClampMode;			// Texture V clamp mode
 

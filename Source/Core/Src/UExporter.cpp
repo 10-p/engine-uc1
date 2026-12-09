@@ -44,6 +44,15 @@ UExporter* UExporter::FindExporter( UObject* Object, const TCHAR* FileType )
 	guard(UExporter::FindExporter);
 	check(Object);
 
+	// Do not walk the object table while a load is in progress. The TObjectIterator below visits every
+	// object, and UClass::Serialize generates DefaultPropText for each class as it loads (in the game too),
+	// whose ExportProperties calls ExportToOutputDevice for every CPF_ExportObject property: the walk would
+	// run inside ULinkerLoad::Preload, while the package's other objects exist in the table unserialized,
+	// and follow ->Class / SuperField through garbage (a fault on Windows, where the memory is not zero).
+	// Nothing is lost: an exporter is a T3D/editor concern, and this build compiles no UExporter subclass.
+	if( UObject::IsLoadInProgress() )
+		return NULL;
+
 	TMap<UClass*,UClass*> Exporters;
 
 	for( TObjectIterator<UClass> It; It; ++It )

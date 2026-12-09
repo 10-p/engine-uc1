@@ -10,7 +10,7 @@
 		* Obfuscated by Daniel Vogel
 		* Peed on by Ryan C. Gordon
 =============================================================================*/
-#if __GNUG__ || (__INTEL_COMPILER && linux)
+#if __GNUC__ || (__INTEL_COMPILER && linux)
 
 // Standard includes.
 #include <stdio.h>
@@ -22,31 +22,71 @@
 #include <errno.h>
 
 // System includes.
+// This file is the platform layer for every non-MSVC target, Windows (MinGW) included. MinGW has
+// unistd/dirent/utime/sys-time/sys-stat, but not the process, resource-limit or name-resolution headers;
+// Windows answers those through Win32 and WinSock.
+#ifdef _WIN32
+#include <winsock2.h>
+#include <windows.h>
+#include <exception>
+#include <signal.h>
+#include <process.h>	// _spawnv
+#include <unistd.h>
+#include <dirent.h>
+#include <utime.h>
+#include <sys/time.h>
+#include <sys/stat.h>
+#include <pthread.h>	// winpthreads (the toolchain's `posix` thread model)
+#include <sys/types.h>
+#else
 #include <sys/param.h>
 #include <unistd.h>
 #include <dirent.h>
 #include <utime.h>
 #include <sys/time.h>
 #include <sys/stat.h>
-#include <dlfcn.h>
+#include <sys/resource.h>
+
+#if MACOSX
+#  include <mach-o/dyld.h>
+#  include "dlfcn_macosx.h"
+#else
+#  include <dlfcn.h>
+#endif
+
 #include <netdb.h>
 //#include <fpu_control.h>
 
-#if __FILE_NOCASE
+#include <pthread.h>
 #include <sys/types.h>
+#include <sys/wait.h>
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>   // __system_property_get for debug.ut2004.nofault
+#endif
+#endif
+
+#if __FILE_NOCASE
 #include <dirent.h>
 #endif
 
-#define USE_FILESTREAM_THREAD
-
-#ifdef USE_FILESTREAM_THREAD
-#include <pthread.h>
+// Stack traces via C runtime...
+// MinGW has no <execinfo.h> either: backtrace()/backtrace_symbols() are a glibc extension.
+#if ((MACOSX) || (__FreeBSD__) || defined(__EMSCRIPTEN__) || defined(_WIN32))
+#  define HAVE_EXECINFO_H 0
+#else
+#  define HAVE_EXECINFO_H 1
+#  include <execinfo.h>
 #endif
 
-#include <sys/wait.h>
+#ifdef __EMSCRIPTEN__
+#  include <emscripten.h>
+#endif
 
-#if (!defined __FreeBSD__)
-#include <execinfo.h>
+#ifdef _WIN32
+// MAXPATHLEN is a BSD/glibc spelling; the Win32 equivalent is MAX_PATH.
+#  ifndef MAXPATHLEN
+#    define MAXPATHLEN MAX_PATH
+#  endif
 #endif
 
 // Core includes.
@@ -54,15 +94,158 @@
 
 // rcg04232002 Just to make sure this is sane...
 #if defined(NO_UNICODE_OS_SUPPORT)
-#if defined(UNICODE)
-#undef UNICODE
-#define UNICODE 0
-#endif
+#  if defined(UNICODE)
+#    undef UNICODE
+#    define UNICODE 0
+#  endif
 #endif
 
 #if UNICODE
-#include <locale.h>
-#include <langinfo.h>
+#  include <locale.h>
+#  if !MACOSX
+#    include <langinfo.h>
+#  endif
+#endif
+
+#if MACOSX  // Carbon includes.  --ryan.
+   // Carbon's headers define "check" and "verify", which we do, too,
+   //  so just predeclare functions and types we need here.
+extern "C"
+{
+    #define noErr 0
+    typedef unsigned char Str255[256];
+    typedef unsigned char Str63[64];
+    typedef unsigned char Str32[33];
+    typedef unsigned char Str31[32];
+    typedef unsigned char Str27[28];
+    typedef unsigned char Str15[16];
+    typedef Str63 StrFileName;
+    typedef const unsigned char *ConstStr255Param;
+    typedef unsigned long OSType;
+    typedef signed int OSStatus;
+    typedef signed short OSErr;
+    signed int GetCPUSpeed(void);
+
+    typedef signed int CFIndex;
+    typedef unsigned int CFStringEncoding;
+                
+    // (This isn't accurate, but will do for our purposes...)
+    typedef void *CFURLRef;
+    typedef void *CFStringRef;
+    typedef void *CFAllocatorRef;
+
+    typedef enum {
+        kCFStringEncodingMacRoman = 0,
+        kCFStringEncodingWindowsLatin1 = 0x0500, /* ANSI codepage 1252 */
+        kCFStringEncodingISOLatin1 = 0x0201, /* ISO 8859-1 */
+        kCFStringEncodingNextStepLatin = 0x0B01, /* NextStep encoding*/
+        kCFStringEncodingASCII = 0x0600, /* 0..127 (in creating CFString, values greater than 0x7F are treated as corresponding Unicode value) */
+        kCFStringEncodingUnicode = 0x0100, /* kTextEncodingUnicodeDefault  + kTextEncodingDefaultFormat (aka kUnicode16BitFormat) */
+        kCFStringEncodingUTF8 = 0x08000100, /* kTextEncodingUnicodeDefault + kUnicodeUTF8Format */
+        kCFStringEncodingNonLossyASCII = 0x0BFF /* 7bit Unicode variants used by Cocoa & Java */
+    } CFStringBuiltInEncodings;
+
+    CFURLRef CFURLCreateWithBytes(CFAllocatorRef allocator,
+                                  const unsigned char *URLBytes,
+                                  CFIndex length,
+                                  CFStringEncoding encoding,
+                                  CFURLRef baseURL);
+    void LSOpenCFURLRef(CFURLRef urlref, void *something);
+
+    CFStringRef CFStringCreateWithBytes (
+        CFAllocatorRef alloc,
+        const BYTE /*UInt8*/ *bytes,
+        CFIndex numBytes,
+        CFStringEncoding encoding,
+        unsigned char /*Boolean*/ isExternalRepresentation
+    );
+
+    void CFRelease(void *ref);
+
+    OSErr Gestalt(OSType selector, long *response);
+
+    enum
+    {
+        gestaltCPU601                 = 0x0101, /* IBM 601 */
+        gestaltCPU603                 = 0x0103,
+        gestaltCPU604                 = 0x0104,
+        gestaltCPU603e                = 0x0106,
+        gestaltCPU603ev               = 0x0107,
+        gestaltCPU750                 = 0x0108, /* Also 740 - "G3" */
+        gestaltCPU604e                = 0x0109,
+        gestaltCPU604ev               = 0x010A, /* Mach 5, 250Mhz and up */
+        gestaltCPUG4                  = 0x010C, /* Max */
+        gestaltCPUG47450              = 0x0110 /* Vger , Altivec */
+    };
+
+    enum
+    {
+        gestaltNativeCPUType          = 'cput', /* processor type */
+        gestalt68000                  = 1,
+        gestalt68010                  = 2,
+        gestalt68020                  = 3,
+        gestalt68030                  = 4,
+        gestalt68040                  = 5
+    };
+
+    enum
+    {
+        gestaltSystemVersion = 'sysv'
+    };
+
+    enum
+    {
+        gestaltPowerPCProcessorFeatures = 'ppcf',
+        gestaltPowerPCHasGraphicsInstructions = 0,
+        gestaltPowerPCHasSTFIWXInstruction = 1,
+        gestaltPowerPCHasSquareRootInstructions = 2,
+        gestaltPowerPCHasDCBAInstruction = 3,
+        gestaltPowerPCHasVectorInstructions = 4,
+        gestaltPowerPCHasDataStreams = 5
+    };
+
+    enum
+    {
+        gestaltPhysicalRAMSize = 'ram '
+    };
+
+    enum
+    {
+        kAlertStopAlert = 0,
+        kAlertNoteAlert = 1,
+        kAlertCautionAlert = 2,
+        kAlertPlainAlert = 3
+    };
+
+    OSErr StandardAlert (
+       signed short inAlertType,
+       ConstStr255Param inError,
+       ConstStr255Param inExplanation,
+       void *inAlertParam,
+       signed short *outItemHit
+    );
+
+    OSStatus CreateStandardAlert (
+        signed short /*AlertType*/ alertType,
+        CFStringRef error,
+        CFStringRef explanation,
+        void /*const AlertStdCFStringAlertParamRec*/ * param,
+        void * /*DialogRef*/ * outAlert
+    );
+
+    OSStatus RunStandardAlert (
+        void * /*DialogRef*/ inAlert,
+        void * /*ModalFilterUPP*/ filterProc,
+        SWORD /*DialogItemIndex*/ * outItemHit
+    );
+}
+
+#if UNICODE
+    #define TCHAR_MAC_ENCODING kCFStringEncodingUnicode
+#else
+    #define TCHAR_MAC_ENCODING kCFStringEncodingISOLatin1
+#endif
+
 #endif
 
 #include "vorbis/codec.h"
@@ -79,6 +262,14 @@ ANSICHAR GModule[32];
 extern char **environ;
 
 TCHAR *GUnixSpawnOnExit = NULL;
+
+#if MACOSX
+TCHAR *GMacOSAlertBoxOnExit = NULL;
+TCHAR *GMacOSLaunchURLOnExit = NULL;
+#endif
+
+// filler.  --ryan.
+HINSTANCE hInstance = 0;
 
 
 #if UNICODE
@@ -161,7 +352,7 @@ CORE_API INT unixGetSizeUNICODE( const ANSICHAR* InACh )
 		return (strlen(InACh) + 1) * sizeof(UNICHAR);
 	else
 		return sizeof(UNICHAR);
-    unguard;
+    unguardSlow;
 }
 
 
@@ -176,9 +367,11 @@ CORE_API UNICHAR* unixANSIToUNICODE(char* str)
 }
 
 
-CORE_API INT unixDetectUNICODE( void )
+CORE_API void unixDetectUNICODE( void )
 {
     guard(unixDetectUNICODE);
+
+#if 0
     errno = 0;
     if (!setlocale(LC_CTYPE, ""))
     {
@@ -187,31 +380,42 @@ CORE_API INT unixDetectUNICODE( void )
     }
     else
     {
-        char *encoding = nl_langinfo(_NL_CTYPE_CODESET_NAME);
+        char *encoding = "Unknown";
         if (getenv("UNREAL_UNICODE") != NULL)
             GUnicode = GUnicodeOS = 1;
         else
         {
-            char *unicode_encodings[] = { "UTF-8", "UTF8", NULL };
-            for (INT i = 0; unicode_encodings[i]; i++)
-            {
-                if (strcmp(encoding, unicode_encodings[i]) == 0)
+            #if MACOSX
+                debugf(TEXT("No locale detection on OS X at this moment."));
+            #else
+                encoding = nl_langinfo(_NL_CTYPE_CODESET_NAME);
+                char *unicode_encodings[] = { "UTF-8", "UTF8", NULL };
+                for (INT i = 0; unicode_encodings[i]; i++)
                 {
-                    GUnicode = GUnicodeOS = 1;
+                    if (strcmp(encoding, unicode_encodings[i]) == 0)
+                    {
+                        GUnicode = GUnicodeOS = 1;
+                    }
                 }
-            }
+            #endif
         }
 
         debugf(TEXT("Your locale: [%s].\n"), ANSI_TO_TCHAR(encoding));
         if (GUnicodeOS)
             debugf(TEXT("Enabled UNICODE support."));
     }
+#endif
+
     unguard;
 }
 #endif
 
 
 #if UNICODE_BY_HAND
+#ifndef __EMSCRIPTEN__
+// On Emscripten, system <wchar.h> provides standard wcs* functions.
+// Only compile the engine's custom implementations on native builds
+// where -fshort-wchar makes wchar_t 16-bit (incompatible with glibc).
 CORE_API UNICHAR* wcscpy( UNICHAR* _Dest, const UNICHAR* Src)
 {
     guardSlow(wcscpy)
@@ -327,6 +531,9 @@ CORE_API INT wcsncmp( const UNICHAR* Str1, const UNICHAR *Str2, INT max )
     unguardSlow;
 }
 
+// Engine-specific functions that don't conflict with system headers
+// (compiled on all platforms including Emscripten)
+#endif // !__EMSCRIPTEN__ (standard wcs* functions -- reopened below)
 
 CORE_API INT _wcsicmp( const UNICHAR* String1, const UNICHAR* String2 )
 {
@@ -400,6 +607,8 @@ CORE_API INT _wcsnicmp( const UNICHAR* Str1, const UNICHAR *Str2, INT max )
 }
 
 
+#ifndef __EMSCRIPTEN__
+// Standard wcs* functions (continued) -- provided by system <wchar.h> on Emscripten
 CORE_API UNICHAR* wcschr( const UNICHAR* String, const UNICHAR Find )
 {
     guardSlow(wcschr);
@@ -448,6 +657,7 @@ CORE_API UNICHAR* wcscat( UNICHAR* String, const UNICHAR *Add )
     unguardSlow;
 }
 
+#endif // !__EMSCRIPTEN__ (wcschr, wcsstr, wcscat)
 
 CORE_API UNICHAR* _wcsupr( UNICHAR* String )
 {
@@ -468,6 +678,8 @@ CORE_API INT _wtoi( const UNICHAR* Str )
 }
 
 
+#ifndef __EMSCRIPTEN__
+// wcstoul and swscanf conflict with system <wchar.h> on Emscripten
 CORE_API INT wcstoul( const TCHAR* Start, TCHAR** End, INT Base )
 {
     // !!! FIXME: This might be completely broken.
@@ -479,8 +691,10 @@ CORE_API INT swscanf( const UNICHAR* fmt, ... )
     debugf(TEXT("This is currently unimplemented on Unix."));
     appDebugBreak();
 }
+#endif // !__EMSCRIPTEN__
 
 // !!! FIXME: This can always be more robust.
+#ifndef __EMSCRIPTEN__
 CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
 {
     if (fmt == NULL)
@@ -522,7 +736,7 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
         }
 
             // check for field width requests...
-        if ((*src >= '0') && (*src <= '9'))
+        if ((*src == '-') || ((*src >= '0') && (*src <= '9')))
         {
             TCHAR *ptr = src + 1;
             while ((*ptr >= '0') && (*ptr <= '9'))
@@ -549,6 +763,9 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
             src = ptr;
         }
 
+        if (*src == 'l')  /* might be meaningless; let it slide. */
+            src++;
+
         switch (*src)
         {
             case '%':
@@ -561,7 +778,7 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
 
             case 'c':
             {
-                TCHAR val = va_arg(args, TCHAR);
+                TCHAR val = (TCHAR) va_arg(args, int);
                 src++;
                 *dst = val;
                 dst++;
@@ -590,6 +807,8 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
                 fmtbuf[cpyidx] = 0;
 
                 int rc = snprintf(ansinum, sizeof (ansinum), fmtbuf, val);
+                if (rc > (int) sizeof (ansinum) - 1)
+                    rc = sizeof (ansinum) - 1;
                 if ((dst + rc) > enddst)
                     rc = enddst - dst;
                 for (int i = 0; i < rc; i++)
@@ -629,6 +848,8 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
                 fmtbuf[cpyidx] = 0;
 
                 int rc = snprintf(ansinum, sizeof (ansinum), fmtbuf, val);
+                if (rc > (int) sizeof (ansinum) - 1)
+                    rc = sizeof (ansinum) - 1;
                 if ((dst + rc) > enddst)
                     rc = enddst - dst;
                 for (int i = 0; i < rc; i++)
@@ -640,10 +861,14 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
             break;
 
             case 'f':
+            case 'e':
+            case 'E':
+            case 'g':
+            case 'G':
             {
                 src++;
                 double val = va_arg(args, double);
-                ANSICHAR ansinum[30];
+                ANSICHAR ansinum[64];
                 ANSICHAR fmtbuf[30];
 
                 // Yes, this is lame.
@@ -657,6 +882,9 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
                 fmtbuf[cpyidx] = 0;
 
                 int rc = snprintf(ansinum, sizeof (ansinum), fmtbuf, val);
+                // snprintf returns the length it wanted: copy only what the buffer holds.
+                if (rc > (int) sizeof (ansinum) - 1)
+                    rc = sizeof (ansinum) - 1;
                 if ((dst + rc) > enddst)
                     rc = enddst - dst;
                 for (int i = 0; i < rc; i++)
@@ -698,8 +926,11 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
     *dst = 0;  // null terminate the new string.
     return(dst - buf);
 }
+#endif // !__EMSCRIPTEN__ (wvsnprintf)
 
 
+#ifndef __EMSCRIPTEN__
+// wprintf conflicts with system <wchar.h> on Emscripten
 CORE_API INT wprintf( const TCHAR* fmt, ... )
 {
     va_list args;
@@ -716,23 +947,19 @@ CORE_API INT wprintf( const TCHAR* fmt, ... )
 
     return(rc);
 }
+#endif // !__EMSCRIPTEN__ (wprintf)
 
+#ifndef __EMSCRIPTEN__
+// wvsnprintf and iswspace are provided by system headers on Emscripten.
 CORE_API INT iswspace( UNICHAR ch  )
 {
     return((INT) isspace((int) ch));
 }
+#endif // !__EMSCRIPTEN__
 
-CORE_API TCHAR *_itow( const INT Num, TCHAR *Buffer, const INT BufSize )
+CORE_API TCHAR *_itow( const INT Num, TCHAR *Buffer, const INT Radix )
 {
-    if ((Buffer == NULL) || (BufSize <= 0))
-        return(Buffer);
-
-    char *ansistr = (char *) appAlloca(BufSize);
-    if (ansistr == NULL)
-        return(NULL);  // !!! FIXME: Is this right?
-
-    snprintf(ansistr, BufSize, "%d", Num);
-    return(unixToUNICODE(Buffer, ansistr));
+    return(_i64tow((SQWORD) Num, Buffer, Radix));
 }
 
 CORE_API QWORD _wcstoui64( const TCHAR* Start, TCHAR** End, INT Base )
@@ -781,6 +1008,7 @@ CORE_API QWORD _wcstoui64( const TCHAR* Start, TCHAR** End, INT Base )
     return(retval);
 }
 
+
 CORE_API TCHAR* _ui64tow( QWORD Num, TCHAR *Buffer, INT Base )
 {
     check((Base >= 2) && (Base <= 36));
@@ -792,6 +1020,35 @@ CORE_API TCHAR* _ui64tow( QWORD Num, TCHAR *Buffer, INT Base )
     Buffer[bufidx] = 0;  /* null terminate where the end will be. */
 
     while (--bufidx >= 0)
+    {
+        int val = (int) (Num % Base);
+        Buffer[bufidx] = ((val > 9) ? ('a' + (val - 10)) : ('0' + val));
+        Num /= Base;
+    }
+
+    return(Buffer);
+}
+
+CORE_API TCHAR* _i64tow( SQWORD Num, TCHAR *Buffer, INT Base )
+{
+    check((Base >= 2) && (Base <= 36));
+
+    int bufidx = 1;
+    int negative = 0;
+    if (Num < 0)
+    {
+        negative = 1;
+        Num = -Num;
+        bufidx++;
+        Buffer[0] = '-';
+    }
+
+    for (QWORD x = Num; x >= Base; x /= Base)
+        bufidx++;
+
+    Buffer[bufidx] = 0;  /* null terminate where the end will be. */
+
+    while ((--bufidx - negative) >= 0)
     {
         int val = (int) (Num % Base);
         Buffer[bufidx] = ((val > 9) ? ('a' + (val - 10)) : ('0' + val));
@@ -823,9 +1080,22 @@ char *strlwr(char *str)
 CORE_API const UBOOL appMsgf( INT Type, const TCHAR* Fmt, ... )
 {
 	TCHAR TempStr[4096]=TEXT("");
+
 	GET_VARARGS( TempStr, ARRAY_COUNT(TempStr), Fmt, Fmt );
+
+#if MACOSX
+    guard(MacOSX_appMsgf);
+    debugf( TEXT("appMsgf: %s"), TempStr );
+    INT len = appStrlen(TempStr);
+    GMacOSAlertBoxOnExit = new TCHAR[len + 1];
+    appStrcpy(GMacOSAlertBoxOnExit, TempStr);
+    appRequestExit(0);
+    unguard;
+#else
     printf("appMsgf(): %s\n", TCHAR_TO_ANSI(TempStr));
     appDebugBreak();
+#endif
+
     return 1;
 }
 
@@ -878,6 +1148,25 @@ void USystem::StaticConstructor()
 
 static bool FindBinaryInPath(FString &cmd);
 
+// The running executable's full path; empty where a process cannot start itself again (Android, the web).
+static FString RunningExecutablePath()
+{
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+	return FString();
+#elif defined(_WIN32)
+	ANSICHAR Path[MAXPATHLEN];
+	const DWORD Len = GetModuleFileNameA( NULL, Path, ARRAY_COUNT(Path) );
+	return Len > 0 && Len < ARRAY_COUNT(Path) ? FString( appFromAnsi(Path) ) : FString();
+#else
+	ANSICHAR Path[MAXPATHLEN];
+	const ssize_t Len = readlink( "/proc/self/exe", Path, ARRAY_COUNT(Path) - 1 );
+	if( Len <= 0 )
+		return FString();
+	Path[Len] = 0;
+	return FString( appFromAnsi(Path) );
+#endif
+}
+
 UBOOL USystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	if( ParseCommand(&Cmd,TEXT("MEMSTAT")) )
@@ -903,6 +1192,25 @@ UBOOL USystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		debugf( TEXT("Relaunch: %s"), Cmd );
 		GConfig->Flush( 0 );
 
+		// The game again (a restart the menus ask for; a mod's activation, "-mod=<folder>"): the running executable,
+		// by its own path in quotes, with the command's arguments. A dedicated server ("-server") goes to the UCC below.
+		if( GIsClient && !ParseParam( Cmd, TEXT("server") ) )
+		{
+			const FString Self = RunningExecutablePath();
+			if( Self.Len() )
+			{
+				const FString Line = FString::Printf( TEXT("\"%s\" %s"), *Self, Cmd );
+				GUnixSpawnOnExit = new TCHAR[Line.Len() + 1];
+				appStrcpy( GUnixSpawnOnExit, *Line );
+			}
+			appRequestExit( 0 );
+			return 1;
+		}
+
+#ifdef __EMSCRIPTEN__
+		// A page cannot start a dedicated server: a fatal error that names the command's arguments.
+		appErrorf( TEXT("Failed to launch process. Relaunch: %s"), Cmd );
+#else
 		// Fork out a new process using Cmd as arguments.
 		TCHAR* EndArg0 = appStrstr( Cmd, TEXT(" ") );
 		INT CmdLen = appStrlen( Cmd );
@@ -916,22 +1224,50 @@ UBOOL USystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
         Arg0[RELAUNCH_ARRAY - 1] = 0;  // just in case.
 
 #if 1
-        INT arraylen = RELAUNCH_ARRAY + 32;
-        FString xterm(TEXT("xterm"));
-        if (FindBinaryInPath(xterm))
-        {
-            arraylen += xterm.Len();
-            xterm += TEXT(" -e ");
-        }
-        else
-        {
-            xterm = TEXT("");
-        }
+        INT arraylen = RELAUNCH_ARRAY + 128;
+        FString xterm(TEXT(""));
 
-        GUnixSpawnOnExit = new TCHAR[arraylen];
-        appStrcpy(GUnixSpawnOnExit, *xterm);
-        appStrcat(GUnixSpawnOnExit, TEXT("./ucc-bin server "));
-        appStrcat(GUnixSpawnOnExit, Arg0);
+        #if MACOSX
+            char cwdbuf[MAXPATHLEN];
+            getcwd(cwdbuf, sizeof (cwdbuf));
+            cwdbuf[sizeof (cwdbuf) - 1] = '\0';
+
+            xterm = TEXT("./osxterminal.sh --title '");
+            xterm += LocalizeGeneral("Product", appPackage());
+            xterm += TEXT(" Dedicated Server'");  // !!! FIXME: localize!
+            xterm += TEXT(" --showshell false --showsize false");
+            xterm += TEXT(" --showfile false --showdevice false");
+            xterm += TEXT(" --activate -e 'cd \"");
+            xterm += appFromAnsi(cwdbuf);
+            xterm += TEXT("\" ; ./ucc-bin server \"");
+            xterm += Arg0;
+            xterm += TEXT("\" ; exit'");
+
+            GUnixSpawnOnExit = new TCHAR[xterm.Len() + 128];
+            appStrcpy(GUnixSpawnOnExit, *xterm);
+        #elif defined(_WIN32)
+            // The console UCC beside the game; Windows gives it a console window of its own.
+            GUnixSpawnOnExit = new TCHAR[arraylen];
+            appStrcpy(GUnixSpawnOnExit, TEXT("ucc.exe server "));
+            appStrcat(GUnixSpawnOnExit, Arg0);
+        #else
+            xterm = TEXT("xterm");
+            if (FindBinaryInPath(xterm))
+            {
+                arraylen += xterm.Len();
+                xterm += TEXT(" -e ");
+            }
+            else
+            {
+                xterm = TEXT("");
+            }
+
+            GUnixSpawnOnExit = new TCHAR[arraylen];
+            appStrcpy(GUnixSpawnOnExit, *xterm);
+            appStrcat(GUnixSpawnOnExit, TEXT("./ucc-bin server "));
+            appStrcat(GUnixSpawnOnExit, Arg0);
+        #endif
+
         appRequestExit( 0 );
 #else
 
@@ -947,6 +1283,7 @@ UBOOL USystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		} else {
 			appRequestExit( 0 );
 		}
+#endif
 #endif
 		return 1;
 	}
@@ -1004,8 +1341,24 @@ CORE_API void appRequestExit( UBOOL Force )
 	else
 	{
 		// Tell the platform specific code we want to exit cleanly from the main loop.
-		//!UNIX No quit message in UNIX.
 		GIsRequestingExit = 1;
+#ifdef __EMSCRIPTEN__
+		// Ask the page to return to the launcher after cleanup. MAIN_THREAD_EM_ASM on the threaded build:
+		// this runs on the worker, where `window` does not exist, and only the browser main thread can
+		// navigate. A plain EM_ASM on a non-threaded build.
+#ifdef __EMSCRIPTEN_PTHREADS__
+		MAIN_THREAD_EM_ASM({
+#else
+		EM_ASM({
+#endif
+			if (typeof window !== 'undefined') {
+				console.log('[SHELL] Engine exit requested, returning to menu');
+				setTimeout(function() {
+					window.location.href = window.location.pathname;
+				}, 0);
+			}
+		});
+#endif
 	}
 	unguard;
 }
@@ -1039,33 +1392,77 @@ void* appGetDllHandle( const TCHAR* Filename )
 {
 	guard(appGetDllHandle);
 
-	#if __STATIC_LINK
-		INT* FalseHandle;
-		return (void*) FalseHandle;
+#ifdef __EMSCRIPTEN__
+	// All modules are statically linked on Emscripten -- no dlopen.
+	// Return sentinel meaning "symbol is in the main binary."
+	return (void*)-1;
+#endif
+
+#ifdef _WIN32
+	// The package path (UObject::BindPackage asking "is this native package available?"). BUILD_STATIC is
+	// on, so every package that exists is the main binary, and the sentinel says so. Answering NULL for
+	// packages this build lacks (as the POSIX path below does) crashes at startup, and a LoadLibrary
+	// fallback would load one of the retail 2004 DLLs an asset tree ships. A genuine external library has
+	// its own entry point: appGetSystemDllHandle.
+	return (void*)-1;
+#endif
+
+	void *Result = NULL;
+
+	#if 0 //__STATIC_LINK
+		return((void*) -1);
 	#endif
+
+#ifndef _WIN32	// unreachable on Windows (sentinel above), and dlfcn does not exist there.
 	check(Filename);
 	const TCHAR* PackageName = Filename;
 	TCHAR* Cur;
 	TCHAR* Test = appStaticString1024();
-	void* Result;
-	const char* Error;
+
+#if MACOSX
+    #define SYMPREPEND TEXT("_")
+#else
+    #define SYMPREPEND TEXT("")
+#endif
 
 	// Get GLoadedPackage symbol name from full path.
  	while( (Cur = appStrchr( PackageName, '/' )) != NULL )
 		PackageName = Cur + 1;
  	while( (Cur = appStrchr( PackageName, '\\' )) != NULL )
 		PackageName = Cur + 1;
-	appSprintf( Test, TEXT("GLoaded%s"), PackageName );
+	appSprintf( Test, TEXT("%sGLoaded%s"), SYMPREPEND, PackageName );
 	if( (Cur = appStrchr( Test, '.' )) != NULL )
 		*Cur = '\0';
 
+#if MACOSX
+    // written with guidance from OpenDarwin.org's "dlcompat".
+    //   http://opendarwin.org/cgi-bin/cvsweb.cgi/proj/dlcompat/
+
+    check(appStrlen(Filename) < 1000);
+
+    if (NSIsSymbolNameDefined(appToAnsi(Test)))
+        Result = (void *) -1;  // it's in the main binary.
+    else
+    {
+        char *path = appAnsiStaticString1024();
+        appToAnsi(Filename, path);
+
+        if (strstr(path, ".dylib") == NULL)
+            strcat(path, ".dylib");
+
+	Result = dlopen(path, RTLD_GLOBAL | RTLD_NOW);
+   }
+
+#else
+
+	const char* Error;
 	dlerror();	// Clear any error condition.
 
 	// Check if the library was linked to the executable.
 	Result = (void*)dlopen( NULL, RTLD_NOW | RTLD_GLOBAL );
 	Error = dlerror();
 	if( Error != NULL )
-		debugf( "dlerror(): %s", Error );
+		debugf( TEXT("dlerror(): %s"), Error );
 	else
 	{
 		(void*)dlsym( Result, appToAnsi(Test) );
@@ -1074,36 +1471,91 @@ void* appGetDllHandle( const TCHAR* Filename )
 			return Result;
 	}
 
+#if defined(__ANDROID__)
+	// The engine is the app's shared library, not the executable, so the lookup above misses the packages linked
+	// into it; bionic's RTLD_DEFAULT also searches the calling library.
+	if( dlsym( RTLD_DEFAULT, appToAnsi(Test) ) )
+		return (void*)-1;
+#endif
+
 	// Load the new library.
 	Result = (void*)dlopen( appToAnsi(Filename), RTLD_NOW | RTLD_GLOBAL );
 	if( Result == NULL )
+	{
+		FString Temp = FString(Filename) + DLLEXT;	// a path of any length
+		Result = (void*)dlopen( appToAnsi(*Temp), RTLD_NOW | RTLD_GLOBAL );
+        #ifdef LOOKING_FOR_UNDEFINED_SYMBOLS
+    		Error = dlerror();
+    		if( Error != NULL )
+    		debugf( "dlerror(): %s", Error );
+        #endif
+	}
+
+#endif // MACOSX vs. Linux
+
+	if (Result != NULL)
+	{
+		const char *envr = getenv("UNREAL_PAUSE_ON_DLOPEN");
+		if (envr)
+		{
+			const TCHAR *libname = ANSI_TO_TCHAR(envr);
+			if (appStrfind(Filename, libname))
+			{
+				printf("%s loaded. Sleeping ten seconds...\n", envr);
+				sleep(10);
+			}
+		}
+	}
+
+#if 0
+	if (Result == NULL)
+		debugf(TEXT("Failed to dynamically load [%s]."), Filename);
+#endif
+
+	return Result;
+#endif // !_WIN32
+	unguard;
+}
+
+//
+// Load a genuine external library, not an engine package (UnFile.h: on a static Windows build the two
+// cannot share an entry point).
+//
+void* appGetSystemDllHandle( const TCHAR* Filename )
+{
+	guard(appGetSystemDllHandle);
+	check(Filename);
+
+#ifdef __EMSCRIPTEN__
+	// Statically linked, and FindProcs binds straight to the in-binary symbols; the sentinel just has to
+	// be non-NULL so ALAudio's Init() proceeds.
+	return (void*)-1;
+#elif defined(_WIN32)
+	// ALAudio is DYNAMIC_BIND: it asks for "OpenAL32.dll" by name and resolves every AL entry point from
+	// the handle, so this is a real LoadLibrary (appGetDllHandle answers with the in-exe sentinel).
+	{
+		HMODULE Module = LoadLibraryA( appToAnsi(Filename) );
+		if( !Module )
+		{
+			TCHAR Temp[256];
+			appStrcpy( Temp, Filename );
+			appStrcat( Temp, DLLEXT );
+			Module = LoadLibraryA( appToAnsi(Temp) );
+		}
+		return (void*)Module;
+	}
+#else
+	void* Result = (void*)dlopen( appToAnsi(Filename), RTLD_NOW | RTLD_GLOBAL );
+	if( !Result )
 	{
 		TCHAR Temp[256];
 		appStrcpy( Temp, Filename );
 		appStrcat( Temp, DLLEXT );
 		Result = (void*)dlopen( appToAnsi(Temp), RTLD_NOW | RTLD_GLOBAL );
-#ifdef LOOKING_FOR_UNDEFINED_SYMBOLS
-		Error = dlerror();
-		if( Error != NULL )
-		debugf( "dlerror(): %s", Error );
-#endif
 	}
-    
-#if 1
-    //printf("FIXME: Disable UNREAL_PAUSE_ON_DLOPEN before shipping!\n");
-    const char *envr = getenv("UNREAL_PAUSE_ON_DLOPEN");
-    if (envr)
-    {
-        const TCHAR *libname = ANSI_TO_TCHAR(envr);
-        if (appStrfind(Filename, libname))
-        {
-            printf("%s loaded. Sleeping ten seconds...\n", envr);
-            sleep(10);
-        } /* if */
-    } /* if */
+	return Result;
 #endif
 
-	return Result;
 	unguard;
 }
 
@@ -1115,7 +1567,18 @@ void appFreeDllHandle( void* DllHandle )
 	guard(appFreeDllHandle);
 	check(DllHandle);
 
+	if (DllHandle == (void *) -1)
+		return;
+
+#ifdef _WIN32
+	// appGetDllHandle can hand back a real module (the sentinel is filtered out above): release it.
+	FreeLibrary( (HMODULE)DllHandle );
+	return;
+#else
+	// remember that you can unload bundles,
+	//  but not .dylib files on Darwin! --ryan.
 	dlclose( DllHandle );
+#endif
 
 	unguard;
 }
@@ -1129,7 +1592,34 @@ void* appGetDllExport( void* DllHandle, const TCHAR* ProcName )
 	check(DllHandle);
 	check(ProcName);
 
-	void* Result;
+#ifdef __EMSCRIPTEN__
+	// On Emscripten, all modules are statically linked. The sentinel (void*)-1
+	// from appGetDllHandle means "in main binary." Look up symbols in the
+	// global scope using RTLD_DEFAULT (works for -lopenal linked functions).
+	if( DllHandle == (void*)-1 )
+	{
+		void* Result = dlsym( RTLD_DEFAULT, appToAnsi(ProcName) );
+		return Result;
+	}
+#endif
+
+#ifdef _WIN32
+	// The sentinel means "it is in the exe". GetProcAddress on the module handle is the Win32 spelling of
+	// dlsym(RTLD_DEFAULT) and resolves only exported names, so the launcher links with
+	// --export-all-symbols, which makes the package registrants (GLoaded<Package>) visible here. A real
+	// module (OpenAL32.dll) is asked first; a library that does not export the name falls back to the exe.
+	{
+		HMODULE Module = (DllHandle == (void*)-1) ? GetModuleHandleA( NULL ) : (HMODULE)DllHandle;
+		void* Result = (void*)GetProcAddress( Module, appToAnsi(ProcName) );
+		if( !Result && Module != GetModuleHandleA( NULL ) )
+			Result = (void*)GetProcAddress( GetModuleHandleA( NULL ), appToAnsi(ProcName) );
+		return Result;
+	}
+#endif
+
+#ifndef _WIN32	// unreachable on Windows (GetProcAddress above).
+	void* Result = NULL;
+
 	const char *Error;
 
 	dlerror();	// Clear any error condition.
@@ -1137,8 +1627,10 @@ void* appGetDllExport( void* DllHandle, const TCHAR* ProcName )
 	Result = (void*)dlsym( DllHandle, appToAnsi(ProcName) );
 	Error = dlerror();
 	if( Error != NULL )
-		debugf( "dlerror: %s", ANSI_TO_TCHAR(Error) );
+		debugf( TEXT("dlerror: %s"), ANSI_TO_TCHAR(Error) );
+
 	return Result;
+#endif // !_WIN32
 
 	unguard;
 }
@@ -1149,8 +1641,10 @@ void* appGetDllExport( void* DllHandle, const TCHAR* ProcName )
 void appDebugBreak()
 {
 	guard(appDebugBreak);
-#ifdef ASMLINUX
+#if defined(ASMLINUX) && !defined(UE_NO_X86_INTRIN)
 	asm("int $03");
+#else
+	raise(SIGTRAP);
 #endif
 	unguard;
 }
@@ -1181,22 +1675,30 @@ void* appCreateProc( const TCHAR* URL, const TCHAR* Parms )
 	appStrcat(LocalParms, TEXT(" "));
 	appStrcat(LocalParms, Parms);
 
-	pid_t pid = fork(); 
+#ifdef _WIN32
+	// _spawnlp via the shell is the Windows equivalent of fork-then-system. The returned handle is a process
+	// handle rather than a pid; appGetProcReturnCode's map is keyed on it either way.
+	intptr_t pid = _spawnlp( _P_NOWAIT, "cmd.exe", "cmd.exe", "/c", appToAnsi(LocalParms), (char*)NULL );
+	if( pid == -1 )
+		debugf( TEXT("appCreateProc: failed to launch %s"), LocalParms );
+#else
+	pid_t pid = fork();
 	if (pid == 0)
 		_exit( system( appToAnsi(LocalParms) ) );
+#endif
 
-	return (void*)pid;
+	return (void*) ((PTRINT) pid);
 	unguard;
 }
 
 UBOOL appGetProcReturnCode( void* ProcHandle, INT* ReturnCode )
 {
 	guard(appGetProcReturnCode);
-	int* p = ExitCodeMap->Find( (pid_t)ProcHandle );
+	int* p = ExitCodeMap->Find( (pid_t) ((PTRINT) ProcHandle) );
 	if(p)
 	{
 		*ReturnCode = *p;
-		ExitCodeMap->Remove( (pid_t)ProcHandle );
+		ExitCodeMap->Remove( (pid_t) ((PTRINT) ProcHandle) );
 		return 1;
 	}
 	return 0;
@@ -1209,45 +1711,60 @@ UBOOL appGetProcReturnCode( void* ProcHandle, INT* ReturnCode )
 
 static void HandleChild(int Signal)
 {
+#ifndef _WIN32
+	// SIGCHLD reaping is POSIX-only. Windows has no zombie processes to reap (a spawned child's exit code is
+	// read from its handle), and this is only installed by the POSIX-only sigaction block in appPlatformInit.
 	int Status;
 	pid_t pid;
 	while( (pid=waitpid(-1, &Status, WNOHANG)) > 0 )
 		ExitCodeMap->Set( pid, WEXITSTATUS(Status) );
+#endif
 }
 
+static pid_t mainPID;
 static INT AlreadyAborting	= 0;
 static INT SignalExit		= 0;
 static INT SignalCritical	= 0;
 
 static void HandleSignal( int Signal )
 {
-	char* sig_text;	
+	char* sig_text;
 	switch (Signal)
 	{
+#ifndef _WIN32	// not defined by MinGW's <signal.h>: no such signal on Windows.
 		case SIGHUP:
 			sig_text = "Signal: SIGHUP [hangup]";
 			SignalExit++;
 			break;
+#endif
+#ifndef _WIN32	// not defined by MinGW's <signal.h>: no such signal on Windows.
 		case SIGQUIT:
 			sig_text = "Signal: SIGQUIT [quit]";
 			SignalExit++;
 			break;
+#endif
 		case SIGILL:
 			sig_text = "Signal: SIGILL [illegal instruction]";
 			SignalCritical++;
 			break;
+#ifndef _WIN32	// not defined by MinGW's <signal.h>: no such signal on Windows.
 		case SIGTRAP:
 			sig_text = "Signal: SIGTRAP [trap]";
 			SignalCritical++;
 			break;
+#endif
+#ifndef _WIN32	// not defined by MinGW's <signal.h>: no such signal on Windows.
 		case SIGIOT:
 			sig_text = "Signal: SIGIOT [iot trap]";
 			SignalCritical++;
 			break;
+#endif
+#ifndef _WIN32	// not defined by MinGW's <signal.h>: no such signal on Windows.
 		case SIGBUS:
 			sig_text = "Signal: SIGBUS [bus error]";
 			SignalCritical++;
 			break;
+#endif
 		case SIGFPE:
 			sig_text = "Signal: SIGFPE [floating point exception]";
 			SignalCritical++;
@@ -1260,44 +1777,119 @@ static void HandleSignal( int Signal )
 			sig_text = "Signal: SIGTERM [terminate]";
 			SignalExit++;
 			break;
+		case SIGINT:  // must have gone through HandleInterrupt previously.
+			sig_text = "Signal: SIGINT [interrupt]";
+			SignalCritical++;
+			break;
 		default:
 			sig_text = "Signal: UNKNOWN SIGNAL [%i]";
 			SignalCritical++;
 			break;
 	}
 
+	// A second exit signal is reported and ignored: the engine is already leaving its main loop for the first,
+	// and the abort below would run appExit() inside this handler on top of the interrupted thread's own exit
+	// (the same objects twice, or a lock the interrupted code holds). `timeout` signals the process and then its
+	// process group. SIGKILL still ends the process at once; Ctrl-C twice still aborts (HandleInterrupt).
+	if ( SignalCritical == 0 && SignalExit > 1 )
+	{
+		static const char Ignored[] = "Signal: exit already requested; this one is ignored (SIGKILL ends the process now).\n";
+		write( 1, sig_text, strlen(sig_text) );
+		write( 1, "\n", 1 );
+		write( 1, Ignored, sizeof(Ignored)-1 );
+		return;
+	}
+
 	if ( (SignalCritical > 0) || (SignalExit > 1) )
 	{
 		if (!AlreadyAborting)
 		{
-			void *aTrace[64];
-			char **tString;
-			int size, i;   
-
-			#ifdef __FreeBSD__
-			printf("!!! FIXME: No backtrace_symbols() on FreeBSD.\n");  
-			#else
-			size = backtrace(aTrace, 64);
-			tString = backtrace_symbols(aTrace, size);
-			printf("\nBacktrace:\n");
-			for (i = 0; i < size; i++)
-				printf("[%2.i]  %s\n", i+1, tString[i]);
-  			#endif
-
 			// Avoid calling appExit again.
 			AlreadyAborting = true;
+
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+			// The report and appExit() below are not async-signal-safe (malloc, the log, the inis) and can
+			// block for ever on a lock the crashed thread held; SIGALRM's default action ends the process if
+			// they have not finished in 10 seconds.
+			alarm( 10 );
+#endif
+
 			printf( "%s\n", sig_text );
-			printf( "Aborting.\n" );
+			printf( "Aborting.\n\n" );
+			printf( "\nCrash information will be saved to your logfile.\n" );
+
+			#if HAVE_EXECINFO_H && !defined(__ANDROID__)
+				void *aTrace[64];
+				char **tString;
+				int size = backtrace(aTrace, ARRAY_COUNT(aTrace));
+				tString = backtrace_symbols(aTrace, size);
+				debugf(TEXT("\nDeveloper Backtrace:"));
+				for (int i = 0; i < size; i++)
+					debugf(TEXT("[%2.i]  %s"), i+1, appFromAnsi(tString[i]));
+  			#endif
+
+			#if DO_PORTABLE_GUARD_BLOCKS
+				FString GuardBackTrace;
+				UnGuardBlock::GetBackTrace(GuardBackTrace);
+				debugf(TEXT("Unreal Call Stack: %s"), *GuardBackTrace);
+			#endif
+
 			appExit();
 		}
 		exit(1);
 	}
 	if ( SignalExit == 1 )
 	{
-		printf("%s\n", sig_text);
-		printf("Requesting Exit.\n");
-		appRequestExit( 0 );
+		// Only async-signal-safe calls here (write, and the flag the main loop polls): printf and
+		// appRequestExit could deadlock or corrupt the log when the signal interrupted a thread inside malloc
+		// or the log, and the signal may land on any thread.
+		static const char Requesting[] = "Requesting Exit.\n";
+		write( 1, sig_text, strlen(sig_text) );
+		write( 1, "\n", 1 );
+		write( 1, Requesting, sizeof(Requesting)-1 );
+		GIsRequestingExit = 1;
 	}
+}
+
+
+// special case for CTRL-C.  --ryan.
+static void HandleInterrupt( int Signal )
+{
+    check(Signal==SIGINT);
+
+    if (getpid() == mainPID)
+    {
+        static bool alreadyTriggered = false;
+
+        if (alreadyTriggered)
+        {
+            // User is mashing CTRL-C, or appRequestExit() work is deadlocked.
+            // Pass SIGINT to our standard interrupt handler for panic crash.
+            HandleSignal(Signal);
+        }
+
+        alreadyTriggered = true;
+
+        if (GIsRunning)   // already in main loop.
+        {
+            // let the engine try to shut down cleanly.
+            // Async-signal-safe, as in HandleSignal.
+            static const char Pressed[] = "CTRL-C has been pressed.\n";
+            write( 1, Pressed, sizeof(Pressed)-1 );
+            GIsRequestingExit = 1;
+        }
+
+        else
+        {
+            // Need to force an immediate termination with _exit(),
+            //  since things with static destructors may not be initialized
+            //  yet! Otherwise, this could cause a confusing segfault in
+            //  the normal exit() processing. Please note that calling
+            //  appRequestExit(1) will result in a normal exit() call.
+            printf("CTRL-C before main loop ... forcing exit.\n");
+            _exit(42);  // all threads should die.
+        }
+    }
 }
 
 
@@ -1347,7 +1939,6 @@ CORE_API DWORD appGetTime( const TCHAR* Filename )
 //
 CORE_API DOUBLE appSecondsSlow()
 {
-#if 0
 	static DOUBLE InitialTime = 0.0;
 	static DOUBLE TimeCounter = 0.0;
 	DOUBLE NewTime;
@@ -1365,10 +1956,8 @@ CORE_API DOUBLE appSecondsSlow()
 	InitialTime = NewTime;
 
 	return TimeCounter;
-#else
-	return appSeconds();
-#endif
 }
+
 
 #if !DEFINED_appCycles
 CORE_API DWORD appCycles()
@@ -1388,6 +1977,60 @@ CORE_API DOUBLE appSeconds()
 }
 #endif
 
+
+CORE_API void appArgv0(const char *argv0)
+{
+#if MACOSX
+    // MacOS X has this concept of "Application Bundles" which makes the whole
+    //  install tree look like a single icon in the Finder, which, when
+    //  launched, loads the game binary. They, however, totally fuck up your
+    //  game's filesystem...best thing to do is see if the binary is running
+    //  in a dir that appears to be embedded in an Application Bundle and
+    //  chdir to the game's System dir...  --ryan.
+    //
+    //  (FIXME: There _are_ Carbon APIs to determine this via process info...)
+
+    char buf[MAXPATHLEN];
+    if ((argv0 != NULL) && (strchr(argv0, '/') != NULL)) // no path specifed?
+        strncpy(buf, argv0, sizeof (buf));
+    else
+    {
+        // From the Finder, current working directory is "/", which sucks.
+        if ((getcwd(buf, sizeof (buf)) == NULL) || (strcmp(buf, "/") == 0))
+            return;  // hail mary...probably fail elsewhere.
+    }
+
+    buf[sizeof (buf) - 1] = '\0';  // null terminate, just in case.
+
+    char realbuf[MAXPATHLEN];
+#ifdef _WIN32	// _fullpath is the Win32 realpath (note the reversed argument order).
+    if (_fullpath(realbuf, buf, sizeof(realbuf)) == NULL)
+#else
+    if (realpath(buf, realbuf) == NULL)
+#endif
+        return;
+
+    char *ptr = strstr(realbuf, "/Contents/MacOS/");
+    if (ptr != NULL)
+    {
+        *ptr = '\0';  // chop off bundle bin dirs...
+        strcat(realbuf, "/System");   // add system dir to path...
+    }
+    else
+    {
+        // not an application bundle, but might be a symlink to elsewhere,
+        //  so chdir to there, just in case.
+        ptr = strrchr(realbuf, '/');  // chop off binary name.
+        if (ptr != NULL)
+            *ptr = '\0';
+    }
+
+    if (chdir(realbuf) == -1)  // go there.
+        return;
+#endif
+}
+
+
 //
 // Return the system time.
 //
@@ -1402,7 +2045,7 @@ CORE_API void appSystemTime( INT& Year, INT& Month, INT& DayOfWeek, INT& Day, IN
 	gettimeofday( &Tv, NULL );
 	CurTime = time( NULL );
 	St = localtime( &CurTime );
-	
+
 	Year		= St->tm_year + 1900;
 	Month		= St->tm_mon + 1;
 	DayOfWeek	= St->tm_wday;
@@ -1419,8 +2062,15 @@ CORE_API void appSleep( FLOAT Seconds )
 {
 	guard(appSleep);
 
+#ifdef __EMSCRIPTEN__
+	// Yield to the worker's event loop (Asyncify) instead of busy-waiting. EnforceTickRate calls this as the
+	// frame-rate cap, so it is also the per-frame yield a networked client needs: WebRTC data-channel
+	// messages and signaling run between engine frames.
+	emscripten_sleep( (unsigned int)(Seconds * 1000.0f) );
+#else
 	INT SleepTime = (INT) (Seconds * 1000000);
 	usleep( SleepTime );
+#endif
 
 	unguard;
 }
@@ -1459,7 +2109,11 @@ static bool FindBinaryInPath(FString &cmd)
         binpath += bin;
 
         char realized[MAXPATHLEN];
+#ifdef _WIN32	// _fullpath, as above.
+        if (_fullpath(realized, appToAnsi(*binpath), sizeof(realized)) != NULL)
+#else
         if (realpath(appToAnsi(*binpath), realized) != NULL)
+#endif
         {
             struct stat statbuf;
             if (stat(realized, &statbuf) != -1)
@@ -1493,6 +2147,19 @@ static bool FindBinaryInPath(FString &cmd)
 void appLaunchURL( const TCHAR* URL, const TCHAR* Parms, FString* Error )
 {
 	guard(appLaunchURL);
+
+#if MACOSX
+
+    // DO NOT MERGE INTO WARFARE    
+    // change hardcoded URL from Infogrames to MacSoft for Mac version...
+    if (appStrcmp(URL, TEXT("http://www.unrealtournament.com/")) == 0)
+        URL = TEXT("http://store.yahoo.com/boldgames/");
+    // DO NOT MERGE INTO WARFARE
+
+    GMacOSLaunchURLOnExit = new TCHAR[appStrlen(URL) + 1];
+    appStrcpy(GMacOSLaunchURLOnExit, URL);
+
+#else
 
     const char *_envr = getenv("BROWSER");
     if (!_envr)
@@ -1561,14 +2228,17 @@ void appLaunchURL( const TCHAR* URL, const TCHAR* Parms, FString* Error )
 
     if (!foundBrowser)
     {
-        debugf("Couldn't find any browser to launch!");
-        debugf("Please set the environment variable BROWSER next time.");
+        debugf(TEXT("Couldn't find any browser to launch!"));
+        debugf(TEXT("Please set the environment variable BROWSER next time."));
 
         fprintf(stderr, "Couldn't find any browser to launch!\n");
         fprintf(stderr, "Please set the environment variable BROWSER next time.\n");
     }
 
-    appRequestExit(0);
+#endif
+
+	appRequestExit(0);
+
 	unguard;
 }
 
@@ -1683,6 +2353,14 @@ CORE_API const TCHAR* appBaseDir()
 
 	if( !BaseDir[0] )
 	{
+#if defined(__ANDROID__)
+		// The app's JNI bridge sets UT2004_ANDROID_BASEDIR to the on-storage System dir (and chdir's
+		// there) so the engine reads the game tree in place through its POSIX file layer. Re-chdir in
+		// case the cwd moved during SDL/thread startup, then getcwd below seeds BaseDir. Unset: falls through.
+		const ANSICHAR* AndroidBaseDir = getenv("UT2004_ANDROID_BASEDIR");
+		if( AndroidBaseDir && AndroidBaseDir[0] )
+			chdir( AndroidBaseDir );
+#endif
 		// If the executable isn't launched from its own directory, then the
 		// dynamic linker won't be able to find the shared libraries.
 		getcwd( AnsiBaseDir, sizeof(AnsiBaseDir) );
@@ -1698,12 +2376,12 @@ CORE_API const TCHAR* appComputerName()
 {
 	guard(appComputerName);
 	static TCHAR Result[256]=TEXT("");
-    static ANSICHAR AnsiResult[256];
+	static ANSICHAR AnsiResult[256];
 	if( !Result[0] )
-    {
+	{
 		gethostname( AnsiResult, sizeof(AnsiResult) );
-        appStrcpy( Result, ANSI_TO_TCHAR(AnsiResult));
-    }
+		appStrcpy( Result, ANSI_TO_TCHAR(AnsiResult));
+	}
 	return Result;
 	unguard;
 }
@@ -1714,10 +2392,18 @@ CORE_API const TCHAR* appUserName()
 	guard(appUserName);
 	static TCHAR Result[256]=TEXT("");
 	if( !Result[0] )
-    {
-        ANSICHAR *str = getlogin();
+	{
+#ifdef _WIN32	// no getlogin() on Windows.
+		ANSICHAR NameBuf[256] = "";
+		DWORD NameLen = ARRAY_COUNT(NameBuf);
+		if( !GetUserNameA( NameBuf, &NameLen ) )
+			strcpy( NameBuf, "Player" );
+		ANSICHAR *str = NameBuf;
+#else
+		ANSICHAR *str = getlogin();
+#endif
 		appStrncpy( Result, ANSI_TO_TCHAR(str), sizeof(Result) );
-    }
+	}
 	return Result;
 	unguard;
 }
@@ -1726,9 +2412,11 @@ CORE_API const TCHAR* appUserName()
 CORE_API const TCHAR* appPackage()
 {
 	guard(appPackage);
-    return(appStrcpy(appStaticString1024(), ANSI_TO_TCHAR(GModule)));
+	return(appStrcpy(appStaticString1024(), ANSI_TO_TCHAR(GModule)));
 	unguard;
 }
+
+
 
 /*-----------------------------------------------------------------------------
 	App init/exit.
@@ -1744,73 +2432,175 @@ void appPlatformPreInit()
 #endif
 
 #if __LINUX_X86__
-    GRunningOS = OS_LINUX_X86;
+    #ifdef __x86_64__
+        GRunningOS = OS_LINUX_X86_64;
+        appSprintf(GMachineOS, TEXT("x86-64 Linux"));
+    #else
+        GRunningOS = OS_LINUX_X86;
+        appSprintf(GMachineOS, TEXT("x86 Linux"));
+    #endif
+
 #elif (defined __FreeBSD__)
     #error determine if x86 or Alpha or whatnot...
     GRunningOS = OS_FREEBSD_X86;
+    appSprintf(GMachineOS, TEXT("x86 FreeBSD"));
+
+#elif (defined MACOSX)
+    GRunningOS = OS_MAC_OSX_PPC;
+
+    long osver = 0x0000;
+	OSErr err = Gestalt(gestaltSystemVersion, &osver);
+    TCHAR verstr[16];
+    appSprintf(verstr, TEXT("%X"), osver);
+
+    appSprintf(GMachineOS, TEXT("MacOS %c%c.%c.%c"),
+                verstr[0], verstr[1], verstr[2], verstr[3]);
+
+    GMacOSVer = (INT) osver;
+    check((long) GMacOSVer == osver);
+
+#elif defined(_WIN32)
+    // The engine only wants a human-readable OS string here.
+    {
+        OSVERSIONINFOA osvi;
+        appMemzero( &osvi, sizeof(osvi) );
+        osvi.dwOSVersionInfoSize = sizeof(osvi);
+        if( GetVersionExA( &osvi ) )
+            appSprintf( GMachineOS, TEXT("Windows %u.%u (build %u)"),
+                (unsigned) osvi.dwMajorVersion, (unsigned) osvi.dwMinorVersion, (unsigned) osvi.dwBuildNumber );
+        else
+            appStrcpy( GMachineOS, TEXT("Windows") );
+    }
 #else
     // (more to come. --ryan.)
     #error fill in your platform.
 #endif
+
+    mainPID = getpid();
 }
 
 
-#ifdef USE_FILESTREAM_THREAD
-
-static pthread_t FileStreamingThreadId = 0;
-
-static void *FileStreamingThread( void* Arg )
+// bleh, no recursive mutexes on MacOSX.  :(  --ryan.
+typedef struct
 {
-	while (GFileStream->Destroyed == 0)
-	{
-		for (INT i=0; i<GFileStream->MaxStreams; i++)
-		{	
-			GFileStream->Enter(i);
-			if (GFileStream->Streams[i].Used && GFileStream->Streams[i].ChunksRequested )
-			{
-				GFileStream->Read( i, GFileStream->Streams[i].ChunkSize );
-				GFileStream->Streams[i].ChunksRequested--;
-				GFileStream->Streams[i].Data = ((BYTE*) GFileStream->Streams[i].Data) + GFileStream->Streams[i].ChunkSize;
-			}
-			GFileStream->Leave(i);
-		}
-		usleep(1000);
-	}
-	for (INT i=0; i<GFileStream->MaxStreams; i++)
-	{
-		GFileStream->Enter(i);
-		if (GFileStream->Streams[i].Handle)
-			GFileStream->Destroy(i);
-		GFileStream->Leave(i);
-	}
-	GFileStream->Destroyed = 2;
-	return NULL;
+    pthread_mutex_t mutex;
+    pthread_t tid;
+    INT refcount;
+} pthread_mutex_block;
+
+FCriticalSection::FCriticalSection()
+{
+	guard(FCriticalSection::FCriticalSection);
+	pthread_mutex_block *block = new pthread_mutex_block;
+	int rc = pthread_mutex_init(&block->mutex, NULL);
+	check(rc == 0);
+    block->refcount = 0;
+    block->tid = 0;
+    Handle = block;
+	unguard;
 }
-#endif
+
+FCriticalSection::~FCriticalSection()
+{
+	guard(FCriticalSection::~FCriticalSection);
+	pthread_mutex_block *block = (pthread_mutex_block *) Handle;
+	int rc = pthread_mutex_destroy(&block->mutex);
+	check(rc == 0);
+    delete block;
+	unguard;
+}
+
+void FCriticalSection::Lock()
+{
+    //printf("MUTEX LOCK START %p\n", Handle);
+	pthread_mutex_block *block = (pthread_mutex_block *) Handle;
+    pthread_t self = pthread_self();
+    if (self == block->tid)
+    {
+        //printf("MUTEX REQUIRED RECURSION! (%p:%d)\n",
+        //        Handle, (int) block->refcount);
+        block->refcount++;
+    }
+    else
+    {
+	    int rc = pthread_mutex_lock(&block->mutex);
+	    check(rc == 0);
+        check(block->refcount == 0);
+        block->tid = self;
+        block->refcount = 1;
+    }
+    //printf("MUTEX LOCK END   %p\n", Handle);
+}
+
+void FCriticalSection::Unlock()
+{
+    //printf("MUTEX UNLOCK START %p\n", Handle);
+	pthread_mutex_block *block = (pthread_mutex_block *) Handle;
+    pthread_t self = pthread_self();
+    check(self == block->tid);
+    block->refcount--;
+    check(block->refcount >= 0);
+    if (block->refcount == 0)
+	{
+        block->tid = 0;
+        int rc = pthread_mutex_unlock(&block->mutex);
+	    check(rc == 0);
+    }
+    //printf("MUTEX UNLOCK END   %p\n", Handle);
+}
+
+FScopeCriticalSection::FScopeCriticalSection( FCriticalSection* InCriticalSection )
+{
+	CriticalSection = InCriticalSection;
+	CriticalSection->Lock();
+}
+
+FScopeCriticalSection::~FScopeCriticalSection()
+{
+	CriticalSection->Unlock();
+}
 
 
 static void DoCPUID( int i, DWORD *A, DWORD *B, DWORD *C, DWORD *D )
 {
-// the very definition of gay: EBX is used by the caller,
-//  who won't save it, and won't acknoledge we're clobbering it.
-//  Do a pushall/popall, just in case.
-#if __LINUX_X86__
+// !!! FIXME: Crashes on Hammer after ASM block!  --ryan.
+#if ((__LINUX_X86__) && (!defined __x86_64__) && !defined(UE_NO_X86_INTRIN))
     DWORD buf[4];
 
  	__asm__ __volatile__ (
-        "pushl %%eax           \n\n"
-        "pushl %%ebx           \n\n"
-        "pushl %%ecx           \n\n"
-        "pushl %%edx           \n\n"
-        "cpuid                  \n\t"
-        "movl  %%eax,  0(%%edi) \n\t"
-        "movl  %%ebx,  4(%%edi) \n\t"
-        "movl  %%ecx,  8(%%edi) \n\t"
-        "movl  %%edx, 12(%%edi) \n\t"
-        "popl  %%edx           \n\n"
-        "popl  %%ecx           \n\n"
-        "popl  %%ebx           \n\n"
-        "popl  %%eax           \n\n"
+        // the very definition of gay: EBX is used by the caller,
+        //  who won't save it, and won't acknoledge we're clobbering it.
+        //  Do a pushall/popall, just in case.
+        #ifdef __x86_64__
+        "pushq %%rax           \n\t"
+        "pushq %%rbx           \n\t"
+        "pushq %%rcx           \n\t"
+        "pushq %%rdx           \n\t"
+        #else
+        "pushl %%eax           \n\t"
+        "pushl %%ebx           \n\t"
+        "pushl %%ecx           \n\t"
+        "pushl %%edx           \n\t"
+        #endif
+
+        "cpuid                      \n\t"
+        "movl  %%eax,  0("UREG_EDI") \n\t"
+        "movl  %%ebx,  4("UREG_EDI") \n\t"
+        "movl  %%ecx,  8("UREG_EDI") \n\t"
+        "movl  %%edx, 12("UREG_EDI") \n\t"
+
+        #ifdef __x86_64__
+        "popq  %%rdx           \n\t"
+        "popq  %%rcx           \n\t"
+        "popq  %%rbx           \n\t"
+        "popq  %%rax           \n\t"
+        #else
+        "popl  %%edx           \n\t"
+        "popl  %%ecx           \n\t"
+        "popl  %%ebx           \n\t"
+        "popl  %%eax           \n\t"
+        #endif
+
             : /* output to memory directly. */
             : "a" (i), "D" (buf)
             : "memory"
@@ -1826,17 +2616,331 @@ static void DoCPUID( int i, DWORD *A, DWORD *B, DWORD *C, DWORD *D )
 }
 
 
+#ifndef _WIN32
+// <winnt.h> already defines LARGE_INTEGER (as a union, with the members the other way round). Nothing here
+// uses it on Windows, so take the platform's rather than redefine it.
 typedef struct
 {
     DWORD HighPart;
     DWORD LowPart;
 } LARGE_INTEGER;
+#endif
+
+#define DESIRED_FILE_HANDLES 1024
+
+#ifdef _WIN32
+//
+// Last-resort crash reporter for the Windows build: the POSIX sigaction block below does not apply there,
+// and the guard/unguard chain reports only thrown errors, so a hardware fault would end the process with
+// no output.
+//
+// It does not symbolise: the exe carries DWARF, which dbghelp cannot read, and a DWARF reader is the least
+// safe code to run in a crash path. It prints the image base and raw addresses, which
+// `addr2line -e ut2004.exe` turns into file:line on the machine that built it (the image is ASLR'd, so
+// the base is needed).
+//
+static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
+{
+	static UBOOL Reentered = 0;
+	if( Reentered )
+		return EXCEPTION_EXECUTE_HANDLER;	// a fault inside the reporter must not loop
+	Reentered = 1;
+
+	GIsCriticalError = 1;
+
+	const DWORD Code = Info && Info->ExceptionRecord ? Info->ExceptionRecord->ExceptionCode : 0;
+	const TCHAR* Name;
+	switch( Code )
+	{
+		case EXCEPTION_ACCESS_VIOLATION:      Name = TEXT("EXCEPTION_ACCESS_VIOLATION [segmentation fault]"); break;
+		case EXCEPTION_ILLEGAL_INSTRUCTION:   Name = TEXT("EXCEPTION_ILLEGAL_INSTRUCTION"); break;
+		case EXCEPTION_INT_DIVIDE_BY_ZERO:    Name = TEXT("EXCEPTION_INT_DIVIDE_BY_ZERO"); break;
+		case EXCEPTION_FLT_DIVIDE_BY_ZERO:    Name = TEXT("EXCEPTION_FLT_DIVIDE_BY_ZERO"); break;
+		case EXCEPTION_STACK_OVERFLOW:        Name = TEXT("EXCEPTION_STACK_OVERFLOW"); break;
+		case EXCEPTION_PRIV_INSTRUCTION:      Name = TEXT("EXCEPTION_PRIV_INSTRUCTION"); break;
+		case EXCEPTION_IN_PAGE_ERROR:         Name = TEXT("EXCEPTION_IN_PAGE_ERROR"); break;
+		default:                              Name = TEXT("EXCEPTION (see code)"); break;
+	}
+
+	const BYTE* Base = (const BYTE*)GetModuleHandleA( NULL );
+
+	debugf( NAME_Critical, TEXT("=== CRASH (unhandled exception) ===") );
+	debugf( NAME_Critical, TEXT("%s  code=0x%08x"), Name, (DWORD)Code );
+	// %016llx: on Win64 the PE's preferred base is 0x140000000, which %08x would truncate.
+	debugf( NAME_Critical, TEXT("Image base: 0x%016llx   (subtract this from the addresses below)"),
+	        (QWORD)(size_t)Base );
+
+	if( Info && Info->ExceptionRecord )
+	{
+		const BYTE* At = (const BYTE*)Info->ExceptionRecord->ExceptionAddress;
+		debugf( NAME_Critical, TEXT("Faulting address: 0x%016llx   rva=0x%08x"),
+		        (QWORD)(size_t)At, (DWORD)(At - Base) );
+		// An access violation records what it was doing and to which address -- usually the whole story
+		// (a read of 0x00000000 is a null deref, and the offset says which field).
+		if( Code == EXCEPTION_ACCESS_VIOLATION && Info->ExceptionRecord->NumberParameters >= 2 )
+		{
+			const ULONG_PTR Op = Info->ExceptionRecord->ExceptionInformation[0];
+			debugf( NAME_Critical, TEXT("Tried to %s address 0x%08x"),
+				Op == 0 ? TEXT("READ") : Op == 1 ? TEXT("WRITE") : TEXT("EXECUTE"),
+				(DWORD)Info->ExceptionRecord->ExceptionInformation[1] );
+		}
+	}
+
+	// Flush the header before any call-path reconstruction: if the trace itself faults, the header has
+	// still been written. The output is ordered by how reliably it can be produced.
+	if( GLog )
+		GLog->Flush();
+
+	// A raw scan of the stack for values that land inside this image. With -O2 there are no frame
+	// pointers on i686, so these ARE the return addresses, mixed with data -- noisy, but a noisy call
+	// path beats no call path, and addr2line discards the ones that do not resolve to a function.
+	// Cheapest and safest of the two techniques, so it goes first.
+	if( Info && Info->ContextRecord )
+	{
+		#ifdef _WIN64
+			const BYTE** Sp = (const BYTE**)Info->ContextRecord->Rsp;
+		#else
+			const BYTE** Sp = (const BYTE**)Info->ContextRecord->Esp;
+		#endif
+		// Image span straight out of the PE headers -- GetModuleInformation would drag in psapi for one
+		// field, and the headers are already mapped at Base.
+		SIZE_T Span = 0;
+		{
+			const IMAGE_DOS_HEADER* Dos = (const IMAGE_DOS_HEADER*)Base;
+			if( Dos->e_magic == IMAGE_DOS_SIGNATURE )
+			{
+				const IMAGE_NT_HEADERS* Nt = (const IMAGE_NT_HEADERS*)(Base + Dos->e_lfanew);
+				if( Nt->Signature == IMAGE_NT_SIGNATURE )
+					Span = Nt->OptionalHeader.SizeOfImage;
+			}
+		}
+		if( Span && Sp )
+		{
+			debugf( NAME_Critical, TEXT("Stack scan (candidate return addresses):") );
+			INT Printed = 0;
+			for( INT i = 0; i < 2048 && Printed < 48; i++ )
+			{
+				// IsBadReadPtr is deprecated but this is a crash path; a fault here would be worse.
+				if( IsBadReadPtr( Sp + i, sizeof(void*) ) )
+					break;
+				const BYTE* V = Sp[i];
+				if( V > Base && (SIZE_T)(V - Base) < Span )
+				{
+					debugf( NAME_Critical, TEXT("  0x%08x  rva=0x%08x"), (DWORD)(size_t)V, (DWORD)(V - Base) );
+					Printed++;
+				}
+			}
+		}
+	}
+
+	if( GLog )
+		GLog->Flush();
+
+	// The frame-pointer walk comes first and RtlCaptureStackBackTrace last: on Windows
+	// RtlCaptureStackBackTrace unwinds from inside the handler and returns only the handler's own frames,
+	// and under wine it faults, which costs everything printed after it. The walk needs no API and, with
+	// -fno-omit-frame-pointer, is the accurate one.
+	if( Info && Info->ContextRecord )
+	{
+		#ifndef _WIN64
+		const DWORD** Fp = (const DWORD**)Info->ContextRecord->Ebp;
+		for( INT i = 0; i < 48 && Fp && !IsBadReadPtr( Fp, 2*sizeof(void*) ); i++ )
+		{
+			const BYTE* Ret = (const BYTE*)Fp[1];
+			if( !Ret )
+				break;
+			debugf( NAME_Critical, TEXT("  ebp[%02d] 0x%08x  rva=0x%08x"), i,
+				(DWORD)(size_t)Ret, (DWORD)(Ret - Base) );
+			const DWORD** Next = (const DWORD**)Fp[0];
+			if( Next <= Fp )		// the chain must climb, or it is not a chain
+				break;
+			Fp = Next;
+		}
+		#endif
+	}
+
+	if( GLog )
+		GLog->Flush();
+
+	{
+		void* Frames[62];
+		USHORT Count = RtlCaptureStackBackTrace( 0, 62, Frames, NULL );
+		for( USHORT i = 0; i < Count; i++ )
+			debugf( NAME_Critical, TEXT("  frame[%02d] 0x%08x  rva=0x%08x"), (INT)i,
+				(DWORD)(size_t)Frames[i], (DWORD)((const BYTE*)Frames[i] - Base) );
+	}
+
+	// appInit seeds GErrorHist with "General protection fault!" and the guard chain appends to it, so a
+	// non-empty buffer does not mean an error just happened: it is whatever the last unwind left there.
+	if( GErrorHist[0] )
+		debugf( NAME_Critical, TEXT("Guard history (may be stale, not necessarily this crash): %s"), GErrorHist );
+
+	// The image base, not a literal: 0x400000 is the 32-bit PE default and is wrong on x86-64.
+	debugf( NAME_Critical,
+	        TEXT("Symbolise with: addr2line -f -C -e ut2004.exe <rva + 0x%016llx>"),
+	        (QWORD)(size_t)GetModuleHandleA( NULL ) );
+	debugf( NAME_Critical, TEXT("=== END CRASH ===") );
+
+	if( GLog )
+		GLog->Flush();
+
+	return EXCEPTION_EXECUTE_HANDLER;
+}
+
+// An uncaught C++ exception. The engine's own errors travel this way (appThrowf), so when one escapes
+// every catch the log must say so rather than just stopping.
+static void appWinTerminate()
+{
+	GIsCriticalError = 1;
+	debugf( NAME_Critical, TEXT("=== CRASH (std::terminate -- an exception escaped every handler) ===") );
+	if( GErrorHist[0] )
+		debugf( NAME_Critical, TEXT("Last engine error: %s"), GErrorHist );
+	if( GLog )
+		GLog->Flush();
+	abort();	// -> appWinAbort, which prints the call path
+}
+
+static void appWinAbort( int )
+{
+	static UBOOL Reentered = 0;
+	if( !Reentered )
+	{
+		Reentered = 1;
+		GIsCriticalError = 1;
+		debugf( NAME_Critical, TEXT("=== CRASH (abort) ===") );
+		debugf( NAME_Critical, TEXT("Image base: 0x%016llx"), (QWORD)(size_t)GetModuleHandleA( NULL ) );
+		if( GErrorHist[0] )
+			debugf( NAME_Critical, TEXT("Last engine error: %s"), GErrorHist );
+		{
+			const BYTE* Base = (const BYTE*)GetModuleHandleA( NULL );
+			void* Frames[62];
+			USHORT Count = RtlCaptureStackBackTrace( 0, 62, Frames, NULL );
+			for( USHORT i = 0; i < Count; i++ )
+				debugf( NAME_Critical, TEXT("  frame[%02d] 0x%08x  rva=0x%08x"), (INT)i,
+					(DWORD)(size_t)Frames[i], (DWORD)((const BYTE*)Frames[i] - Base) );
+		}
+		if( GLog )
+			GLog->Flush();
+	}
+	_exit( 3 );
+}
+
+// The console's Ctrl-C, Ctrl-Break and close request a clean exit, as SIGTERM does on the other targets. The
+// handler runs on a thread of its own; a further event is reported and ignored.
+static BOOL WINAPI appWinConsoleCtrl( DWORD CtrlType )
+{
+	static volatile LONG Events = 0;
+	const char* Name;
+	if( CtrlType == CTRL_C_EVENT )
+		Name = "Signal: Ctrl-C";
+	else if( CtrlType == CTRL_BREAK_EVENT )
+		Name = "Signal: Ctrl-Break";
+	else if( CtrlType == CTRL_CLOSE_EVENT )
+		Name = "Signal: console closed";
+	else
+		return FALSE;
+	if( InterlockedIncrement( &Events ) == 1 )
+	{
+		printf( "%s\nRequesting Exit.\n", Name );
+		GIsRequestingExit = 1;
+	}
+	else printf( "%s\nSignal: exit already requested; this one is ignored.\n", Name );
+	fflush( stdout );
+	return TRUE;
+}
+#endif // _WIN32
+
+/*-----------------------------------------------------------------------------
+	File streaming thread. UT2003 streams its music (Ogg) and other files through Core's FFileStream:
+	natively a thread reads the requested chunks; on the web, whose file layer serves the engine thread
+	only, ALAudio's update reads them there (appServiceFileStreams).
+-----------------------------------------------------------------------------*/
+
+#if !defined(__EMSCRIPTEN__)
+static pthread_t FileStreamingThreadId;
+#endif
+
+// One pass over the streams: each requested chunk read into its stream's data.
+static void ServiceFileStreams()
+{
+	for (INT i=0; i<GFileStream->MaxStreams; i++)
+	{
+		GFileStream->Enter(i);
+		if (GFileStream->Streams[i].Used && GFileStream->Streams[i].ChunksRequested )
+		{
+			GFileStream->Read( i, GFileStream->Streams[i].ChunkSize );
+			GFileStream->Streams[i].ChunksRequested--;
+			GFileStream->Streams[i].Data = ((BYTE*) GFileStream->Streams[i].Data) + GFileStream->Streams[i].ChunkSize;
+		}
+		GFileStream->Leave(i);
+	}
+}
+
+// The streams closed at shutdown, then the stream manager marked destroyed.
+static void CloseFileStreams()
+{
+	for (INT i=0; i<GFileStream->MaxStreams; i++)
+	{
+		GFileStream->Enter(i);
+		if (GFileStream->Streams[i].Handle)
+			GFileStream->Destroy(i);
+		GFileStream->Leave(i);
+	}
+	GFileStream->Destroyed = 2;
+}
+
+#if !defined(__EMSCRIPTEN__)
+static void* FileStreamingThread( void* Arg )
+{
+	while (GFileStream->Destroyed == 0)
+	{
+		ServiceFileStreams();
+		usleep(1000);
+	}
+	CloseFileStreams();
+	return NULL;
+}
+#else
+CORE_API void appServiceFileStreams()
+{
+	if( GFileStream && GFileStream->Destroyed == 0 )
+		ServiceFileStreams();
+}
+CORE_API void appFinishFileStreams()
+{
+	if( GFileStream )
+		CloseFileStreams();
+}
+#endif
+
+// Started from appPlatformInit, after appInit made GFileStream. FFileStream::Destroy waits for the thread to set
+// Destroyed=2, so a thread that cannot start leaves the streams marked destroyed now.
+static void StartFileStreamingThread()
+{
+	guard(StartFileStreamingThread);
+	if( GFileStream == NULL )
+		return;
+#if defined(__EMSCRIPTEN__)
+	debugf( NAME_Init, TEXT("File streams are read on the engine thread") );
+#else
+	if( pthread_create( &FileStreamingThreadId, NULL, FileStreamingThread, NULL ) == 0 )
+		pthread_detach( FileStreamingThreadId );
+	else
+	{
+		debugf( NAME_Warning, TEXT("Could not start the file streaming thread; streaming disabled.") );
+		FFileStream::Destroyed = 2;
+	}
+#endif
+	unguard;
+}
 
 void appPlatformInit()
 {
 	guard(appPlatformInit);
 
-    //printf("GRunningOS is (%d). ENGINE_VERSION is (%d).\n", (int) GRunningOS, (int) ENGINE_VERSION);
+	FLOAT CpuSpeed = 0.0f;
+
+	//printf("GRunningOS is (%d). ENGINE_VERSION is (%d).\n", (int) GRunningOS, (int) ENGINE_VERSION);
 
 	// System initialization.
 	GSys = new USystem;
@@ -1850,6 +2954,11 @@ void appPlatformInit()
 	// Exit code handling
 	ExitCodeMap = new TMap<pid_t,int>;
 
+	debugf( NAME_Init, TEXT("OS Type=%s"), GMachineOS );
+
+	guard(UnixDetectCPU);
+
+#if ASMLINUX
 	// Check processor version with CPUID.
 	try
 	{
@@ -1882,80 +2991,200 @@ void appPlatformInit()
 		if( (D & 0x00000001) ) {appStrcat( FeatStr, TEXT(" FPU") );}
 		if( (D & 0x00000010) ) {appStrcat( FeatStr, TEXT(" RDTSC") );}
 		if( (D & 0x00000040) ) {appStrcat( FeatStr, TEXT(" PAE") );}
+
+        #ifdef __x86_64__  // Hammer always has these instruction sets.
+		appStrcat( FeatStr, TEXT(" MMX") );
+		appStrcat( FeatStr, TEXT(" SSE") );
+        #else
 		if( (D & 0x00800000) && !ParseParam(appCmdLine(),TEXT("NOMMX")) ) {appStrcat( FeatStr, TEXT(" MMX") ); GIsMMX=1;}
 		if( (D & 0x02000000) && !ParseParam(appCmdLine(),TEXT("NOSSE")) ) {appStrcat( FeatStr, TEXT(" SSE") ); GIsSSE=1;}
+        #endif
 
 		// Print features.
 		debugf( NAME_Init, TEXT("CPU Detected: %s (%s)"), Model, Brand );
 		debugf( NAME_Init, TEXT("CPU Features:%s"), FeatStr );
-		
-        appSprintf( GMachineCPU, TEXT("%s %s"), Brand, Model ); // gam
+
+		appSprintf( GMachineCPU, TEXT("%s %s"), Brand, Model ); // gam
 	}
 	catch( ... )
 	{
 		debugf( NAME_Init, TEXT("Couldn't detect CPU: Probably 486 or non-Intel processor") );
-        appSprintf( GMachineCPU, TEXT("Unknown CPU") ); // gam
+		appSprintf( GMachineCPU, TEXT("Unknown CPU") ); // gam
 	}
-	
+
+#elif MACOSX
+	long cputype = 0;
+	const TCHAR *cpuname = TEXT("Unknown CPU");
+
+	OSErr err = Gestalt(gestaltNativeCPUType, &cputype);
+	if (err)
+	{
+		debugf(NAME_Init, TEXT("gestaltNativeCPUType failure: err=%d"), (int) err);
+	}
+	else
+	{
+		typedef struct
+		{
+			int gestaltID;
+			const TCHAR *namestr;
+		} PowerPC_CPU_Info;
+
+		static PowerPC_CPU_Info ppcCPUs[] =
+		{
+			// shouldn't ever be a 680x0 chip, but it's here for completeness.
+			{ gestalt68000,     TEXT("68000")                   },
+			{ gestalt68010,     TEXT("68010")                   },
+			{ gestalt68020,     TEXT("68020")                   },
+			{ gestalt68030,     TEXT("68030")                   },
+			{ gestalt68040,     TEXT("68040")                   },
+			{ gestaltCPU601,    TEXT("PowerPC 601")             },
+			{ gestaltCPU603,    TEXT("PowerPC 603")             },
+			{ gestaltCPU604,    TEXT("PowerPC 604")             },
+			{ gestaltCPU603e,   TEXT("PowerPC 603e")            },
+			{ gestaltCPU603ev,  TEXT("PowerPC 603ev")           },
+			{ gestaltCPU750,    TEXT("PowerPC 740/750/G3")      },
+			{ gestaltCPU604e,   TEXT("PowerPC 604e")            },
+			{ gestaltCPU604ev,  TEXT("PowerPC 604ev")           },
+			{ gestaltCPUG4,     TEXT("PowerPC G4")              },
+			{ gestaltCPUG47450, TEXT("PowerPC G4/Vger/Altivec") },
+			{ 0, NULL }
+		};
+
+		for (int i = 0; ppcCPUs[i].namestr != NULL; i++)
+		{
+			if (ppcCPUs[i].gestaltID == cputype)
+			{
+				cpuname = ppcCPUs[i].namestr;
+				break;
+			}
+		}
+	}
+
+	appStrcpy( GMachineCPU, cpuname );
+	debugf( NAME_Init, TEXT("CPU Type=%s"), GMachineCPU );
+
+	GIsAltivec = 0;
+
+    long cpufeature = 0;
+    err = Gestalt(gestaltPowerPCProcessorFeatures, &cpufeature);
+    if (err != noErr)
+    {
+		debugf(NAME_Init, TEXT("gestaltPowerPCProcessorFeatures failure: err=%d"), (int) err);
+    }
+    else if ((1 << gestaltPowerPCHasVectorInstructions) & cpufeature)
+    {
+	    GIsAltivec = 1;
+    }
+
+    debugf( NAME_Init, TEXT("This CPU %s Altivec support."),
+            GIsAltivec ? TEXT("has") : TEXT("does not have") );
+
+    GPhysicalMemory = 0;
+
+    unsigned long ramsize = 0;
+    err = Gestalt(gestaltPhysicalRAMSize, (long *) &ramsize);
+    if (err != noErr)
+    {
+		debugf(NAME_Init, TEXT("gestaltPhysicalRAMSize failure: err=%d"), (int) err);
+    }
+    else
+    {
+        GPhysicalMemory = (DWORD) ramsize;
+		debugf( NAME_Init, TEXT("Physical RAM: %u bytes (%d megabytes)"),
+		        (unsigned int) ramsize, (int) ((ramsize / 1024.0f) / 1024.0f) );
+    }
+
+	GRunningCPU = CPU_PPC;
+
+#else
+	#warning Need CPU detection for this platform.
+	appStrcpy( GMachineCPU, TEXT("Unknown CPU (no detection code!)") );
+	debugf( NAME_Init, TEXT("No CPU type detection on this platform.") );
+
+#endif
+
+	unguard;
+
+
 	// CPU speed.
 	guard(CheckCpuSpeed);
-	FLOAT CpuSpeed;
-#if ASMLINUX
+
+#if ((ASMLINUX) || (MACOSX)) && !defined(UE_NO_X86_INTRIN)
 	try
 	{
 		GSecondsPerCycle = 1.f;
 
 		for( INT i=0; i<3; i++ )
 		{
-			LARGE_INTEGER	StartCycles,
-							EndCycles;
+			LARGE_INTEGER	StartCycles, EndCycles;
 			volatile DOUBLE	DoubleDummy = 0.0;
 			volatile INT	IntDummy	= 0;
-			__asm__ __volatile__ (
-                "rdtsc"
-                    : "=a" (StartCycles.LowPart), "=d" (StartCycles.HighPart)
-            );
+
+			#if  MACOSX
+			__asm__ __volatile__( "mftb %0" : "=r" (StartCycles.LowPart) );
+			__asm__ __volatile__( "mftbu %0" : "=r" (StartCycles.HighPart) );
+			#else
+			__asm__ __volatile__
+			(
+				"rdtsc"
+				: "=a" (StartCycles.LowPart), "=d" (StartCycles.HighPart)
+			);
+			#endif
 
 			struct timeval	StartMsec;
-            gettimeofday(&StartMsec, NULL);
+			gettimeofday(&StartMsec, NULL);
 			struct timeval EndMsec		= StartMsec;
 
-            int diff = (((EndMsec.tv_sec - StartMsec.tv_sec) * 1000) +
-                        ((EndMsec.tv_usec - StartMsec.tv_usec) / 1000));
+			int diff = (((EndMsec.tv_sec - StartMsec.tv_sec) * 1000) +
+			           ((EndMsec.tv_usec - StartMsec.tv_usec) / 1000));
 			while( diff < 200 )
 			{
 				DoubleDummy += appSqrt(DoubleDummy) + 3.14;
 				IntDummy	*= ((INT) (DoubleDummy) + 555) / 13;
 				gettimeofday(&EndMsec, NULL);
-                diff = (((EndMsec.tv_sec - StartMsec.tv_sec) * 1000) +
-                        ((EndMsec.tv_usec - StartMsec.tv_usec) / 1000));
+				diff = (((EndMsec.tv_sec - StartMsec.tv_sec) * 1000) +
+				       ((EndMsec.tv_usec - StartMsec.tv_usec) / 1000));
 			}
-			
-			__asm__ __volatile__ (
-                "rdtsc"
-                    : "=a" (EndCycles.LowPart), "=d" (EndCycles.HighPart)
-            );
 
-			DOUBLE	C1	= (DOUBLE)(SQWORD)(((QWORD)StartCycles.LowPart) + ((QWORD)StartCycles.HighPart<<32)),
-					C2	= (DOUBLE)(SQWORD)(((QWORD)EndCycles.LowPart) + ((QWORD)EndCycles.HighPart<<32));
+			#if  MACOSX
+			__asm__ __volatile__( "mftb %0" : "=r" (EndCycles.LowPart) );
+			__asm__ __volatile__( "mftbu %0" : "=r" (EndCycles.HighPart) );
+			#else
+			__asm__ __volatile__
+			(
+				"rdtsc"
+				: "=a" (EndCycles.LowPart), "=d" (EndCycles.HighPart)
+			);
+			#endif
+
+			DOUBLE	C1	= (DOUBLE)(SQWORD)(((QWORD)StartCycles.LowPart) + ((QWORD)StartCycles.HighPart<<32));
+			DOUBLE  C2	= (DOUBLE)(SQWORD)(((QWORD)EndCycles.LowPart) + ((QWORD)EndCycles.HighPart<<32));
 
 			GSecondsPerCycle = Min( GSecondsPerCycle, 1.0 / (1000.f * ( C2 - C1 ) / (diff)) );
 		}
 
-		debugf( NAME_Init, TEXT("CPU Speed=%f MHz"), 0.000001 / GSecondsPerCycle );
-        appStrcat( GMachineCPU, *FString::Printf(TEXT(" @ %d MHz"), appRound(0.000001 / GSecondsPerCycle) ) ); // gam
+		DOUBLE mhz = 0.0;
+		#if MACOSX
+			mhz = (DOUBLE) GetCPUSpeed();  // (Carbon function.)
+		#else
+			mhz = ((DOUBLE) 0.000001) / ((DOUBLE) GSecondsPerCycle);
+		#endif
+
+		debugf( NAME_Init, TEXT("CPU Speed=%f MHz"), (float) mhz );
+		appStrcat( GMachineCPU, *FString::Printf(TEXT(" @ %d MHz"), appRound(mhz) ) ); // gam
 	}
 	catch( ... )
 	{
 		debugf( NAME_Init, TEXT("Timestamp not supported (Possibly 486 or Cyrix processor)") );
-        appStrcat( GMachineCPU, TEXT(" Unknown clock") ); // gam
+		appStrcat( GMachineCPU, TEXT(" Unknown clock") ); // gam
 		GSecondsPerCycle = 1;
 	}
+
 #else
 	if( !Parse(appCmdLine(),TEXT("CPUSPEED="),CpuSpeed) )
 	{
 		#warning need CPU speed detection code.
-		appErrorf( TEXT("Please specify CPUSPEED=x on cmdline.") );			
+		appErrorf( TEXT("Please specify CPUSPEED=x on cmdline.") );
 	}
 #endif
 
@@ -1963,15 +3192,73 @@ void appPlatformInit()
 	{
 		GSecondsPerCycle = 0.000001/CpuSpeed;
 		debugf( NAME_Init, TEXT("CPU Speed Overridden=%f MHz"), 0.000001 / GSecondsPerCycle );
-        appStrcat( GMachineCPU, *FString::Printf(TEXT(" @ %d MHz"), appRound(0.000001 / GSecondsPerCycle) ) ); // gam
+		appStrcat( GMachineCPU, *FString::Printf(TEXT(" @ %d MHz"), appRound(0.000001 / GSecondsPerCycle) ) ); // gam
 	}
+
+#ifdef UE_NO_X86_INTRIN
+	// appCycles() counts microseconds on this path, so the conversion factor is fixed and the CPUSPEED=
+	// override above must not scale it. CPUSPEED= is still needed: it keeps the `#else` branch above from
+	// appErrorf'ing (there is no CPU-speed detection for wasm or arm) and it is what GMachineCPU reports.
+	// Nothing times gameplay with GSecondsPerCycle: the game loop runs on appSecondsSlow() (the rdtsc
+	// appSeconds() in UnGnuG.h is `#if 0`'d); its readers here are stats, debugf lines and the -benchmark
+	// frame log.
+	GSecondsPerCycle = 0.000001;
+	debugf( NAME_Init, TEXT("appCycles() is a microsecond counter; GSecondsPerCycle pinned to %e"), GSecondsPerCycle );
+#endif
+
 	unguard;
 
+#ifdef _WIN32
+	// The POSIX process plumbing is skipped here:
+	//   * setrlimit(RLIMIT_NOFILE): Windows has no per-process descriptor limit to raise; the CRT's
+	//     _setmaxstdio ceiling applies only to stdio streams, which the engine does not use for packages.
+	//   * sigaction() crash handlers: the Win32 equivalent is installed instead, so a hardware fault is
+	//     reported (the guard/unguard chain reports only thrown errors).
+	SetUnhandledExceptionFilter( appWinUnhandledException );
+	// SetUnhandledExceptionFilter covers hardware faults only. An uncaught C++ throw (std::terminate) and
+	// abort() bypass it, and the engine throws for a living (appThrowf is how a failed load unwinds).
+	std::set_terminate( appWinTerminate );
+	signal( SIGABRT, appWinAbort );
+	SetConsoleCtrlHandler( appWinConsoleCtrl, TRUE );
+#endif
+#ifndef _WIN32
 	struct sigaction SigAction;
-	
-	// Only try once.
-	INT DefaultFlag			= SA_RESETHAND;
 
+	// UT_NO_FAULT_HANDLER leaves the hardware faults to the OS. On Android this handler catches SIGSEGV,
+	// logs a line and exits, so `debuggerd` never runs and there is no tombstone and no backtrace. With the
+	// variable set, the six hardware-fault signals keep their default disposition and the platform's crash
+	// reporter produces a real backtrace (`logcat -s DEBUG`, then llvm-addr2line against the unstripped
+	// .so). The job-control signals below are installed either way: they are how the engine shuts down
+	// cleanly. A diagnostic, off by default. An Android app cannot be given an environment variable, so
+	// there the system property does the same: `adb shell setprop debug.ut2004.nofault 1` (settable on a
+	// stock user build without root).
+#if defined(__ANDROID__)
+	char NoFaultProp[128] = { 0 };   /* bionic's PROP_VALUE_MAX is 92 */
+	__system_property_get( "debug.ut2004.nofault", NoFaultProp );
+	const UBOOL bNoFaultHandler = (NoFaultProp[0] != 0 && NoFaultProp[0] != '0');
+#else
+	const UBOOL bNoFaultHandler = (getenv("UT_NO_FAULT_HANDLER") != NULL);
+#endif
+	if( bNoFaultHandler )
+		debugf( NAME_Init, TEXT("UT_NO_FAULT_HANDLER set: leaving SIGSEGV/SIGILL/SIGTRAP/SIGIOT/SIGBUS/SIGFPE to the OS.") );
+
+#if !defined(__EMSCRIPTEN__)
+	// A signal taken on the main thread runs its handler on a stack of its own (SA_ONSTACK below): Pixomatic's
+	// span code uses ESP as a general register, and on that ESP the kernel cannot build the signal frame.
+	static BYTE SignalStack[1024 * 1024];
+	stack_t SigStack;
+	SigStack.ss_sp		= SignalStack;
+	SigStack.ss_size	= sizeof(SignalStack);
+	SigStack.ss_flags	= 0;
+	if( sigaltstack( &SigStack, NULL ) != 0 )
+		debugf( NAME_Init, TEXT("sigaltstack failed (errno %i): signal handlers run on the interrupted stack"), errno );
+#endif
+
+	// Only try once.
+	INT DefaultFlag			= SA_RESETHAND | SA_ONSTACK;
+
+	if( !bNoFaultHandler )
+	{
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
@@ -1981,15 +3268,16 @@ void appPlatformInit()
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGILL, &SigAction, 0 );
+	}
 
 	// Try multiple times.
-	DefaultFlag				= 0;
+	DefaultFlag				= SA_ONSTACK;
 
 	SigAction.sa_handler	= HandleChild;
-	SigAction.sa_flags		= 0;
+	SigAction.sa_flags		= SA_ONSTACK;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction(SIGCHLD, &SigAction, 0);
-	
+
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
@@ -2000,40 +3288,89 @@ void appPlatformInit()
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGQUIT, &SigAction, 0 );
 
+	if( !bNoFaultHandler )
+	{
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGTRAP, &SigAction, 0 );
+	}
 
+	if( !bNoFaultHandler )
+	{
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGIOT, &SigAction, 0 );
+	}
 
+	if( !bNoFaultHandler )
+	{
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGBUS, &SigAction, 0 );
+	}
 
+	if( !bNoFaultHandler )
+	{
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGFPE, &SigAction, 0 );
+	}
 
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGTERM, &SigAction, 0 );
 
+	SigAction.sa_handler	= HandleInterrupt;
+	SigAction.sa_flags		= DefaultFlag;
+	sigemptyset( &SigAction.sa_mask );
+	sigaction( SIGINT, &SigAction, 0 );
+
 	signal( SIGPIPE, SIG_IGN );
 
-#ifdef USE_FILESTREAM_THREAD
-	int rc = pthread_create(&FileStreamingThreadId, NULL,
-                            FileStreamingThread, NULL);
-	check(rc == 0);
-    if (rc == 0)
-        pthread_detach(FileStreamingThreadId);
-#endif
+    // attempt to change max file handles for this process...
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NOFILE, &rl) != -1)
+        debugf(NAME_Init, TEXT("File handle limit is soft=(%d), hard=(%d)."), (int) rl.rlim_cur, (int) rl.rlim_max);
+    else
+    {
+        rl.rlim_cur = DESIRED_FILE_HANDLES; // wing it.
+        rl.rlim_max = RLIM_INFINITY;
+    }
+
+    if ( ((rl.rlim_cur != RLIM_INFINITY) && (rl.rlim_cur < DESIRED_FILE_HANDLES)) ||
+         ((rl.rlim_max != RLIM_INFINITY) && (rl.rlim_max < DESIRED_FILE_HANDLES)) )
+    {
+        bool changed = false;
+
+        if ((rl.rlim_cur != RLIM_INFINITY) && (rl.rlim_cur < DESIRED_FILE_HANDLES))
+            rl.rlim_cur = DESIRED_FILE_HANDLES;
+        if ((rl.rlim_max != RLIM_INFINITY) && (rl.rlim_max < DESIRED_FILE_HANDLES))
+            rl.rlim_max = RLIM_INFINITY;
+
+        changed = (setrlimit(RLIMIT_NOFILE, &rl) != -1);
+        if (!changed)
+        {
+            debugf(NAME_Init, TEXT("failed to set open file limit to %d, %d."), (int) rl.rlim_cur, (int) rl.rlim_max);
+            rl.rlim_max = DESIRED_FILE_HANDLES;
+            changed = (setrlimit(RLIMIT_NOFILE, &rl) != -1);
+            if (!changed)
+                debugf(NAME_Init, TEXT("failed to set open file limit to %d, %d."), (int) rl.rlim_cur, (int) rl.rlim_max);
+        }
+
+        if (changed)
+        {
+            getrlimit(RLIMIT_NOFILE, &rl);
+            debugf(NAME_Init, TEXT("Changed file handle limit to soft=(%d), hard=(%d)."), (int) rl.rlim_cur, (int) rl.rlim_max);
+        }
+    }
+#endif // !_WIN32
+
+	StartFileStreamingThread();
 
 	unguard;
 }
@@ -2042,50 +3379,204 @@ void appPlatformPreExit()
 {
 }
 
+
+static void ShowAlertDialogOnExit(void)
+{
+    guard(ShowAlertDialogOnExit);
+
+#if MACOSX
+    if (GMacOSAlertBoxOnExit == NULL)
+        return;
+
+    bool failed = true;
+
+    CFStringRef msg = CFStringCreateWithBytes(NULL,
+                              (const BYTE *) GMacOSAlertBoxOnExit,
+                              appStrlen(GMacOSAlertBoxOnExit) * sizeof (TCHAR),
+                              TCHAR_MAC_ENCODING, 0);
+
+    FString str = LocalizeGeneral("Product", appPackage());
+    CFStringRef title = CFStringCreateWithBytes(NULL, (const BYTE *) *str,
+                                                str.Len() * sizeof (TCHAR),
+                                                TCHAR_MAC_ENCODING, 0);
+    if ((msg != NULL) && (title != NULL))
+    {
+        SWORD val = 0;  // Should be "DialogItemIndex".
+        void *dlg = NULL;  // Should be "DialogRef".
+
+        if (CreateStandardAlert(kAlertStopAlert, title, msg, NULL, &dlg) == noErr)
+        {
+            if (RunStandardAlert(dlg, NULL, &val) == noErr)
+                failed = false;
+        }
+    }
+
+    if (failed)  // oh well.
+        printf("\n\nMacOS Alert Box: %s\n\n\n", appToAnsi(GMacOSAlertBoxOnExit));
+
+    if (msg != NULL)
+        CFRelease(msg);
+
+    if (title != NULL)
+        CFRelease(title);
+
+    delete[] GMacOSAlertBoxOnExit;
+    GMacOSAlertBoxOnExit = NULL;
+#endif
+
+    unguard;
+}
+
+
+static void LaunchURLOnExit(void)
+{
+    guard(LaunchURLOnExit);
+
+#if MACOSX
+    if (GMacOSLaunchURLOnExit == NULL)
+        return;
+
+    CFURLRef cfurl = CFURLCreateWithBytes(NULL,
+                            (const unsigned char *) GMacOSLaunchURLOnExit,
+                            appStrlen(GMacOSLaunchURLOnExit) * sizeof (TCHAR),
+                            TCHAR_MAC_ENCODING, NULL);
+
+    LSOpenCFURLRef(cfurl, NULL);
+    CFRelease(cfurl);
+    delete[] GMacOSLaunchURLOnExit;
+    GMacOSLaunchURLOnExit = NULL;
+#endif
+
+    unguard;
+}
+
+
+#define DEBUG_HACKY_CMDLINE_PARSER 0
 void appPlatformExit()
 {
+    ShowAlertDialogOnExit();
+    LaunchURLOnExit();
+
     if (GUnixSpawnOnExit != NULL)
     {
         FString fstrcmd(GUnixSpawnOnExit);
         TArray<FString> args;
-        fstrcmd.ParseIntoArray(TEXT(" "), &args);
+
+        int startstr = 0;
+        int max = fstrcmd.Len();
+
+        #if DEBUG_HACKY_CMDLINE_PARSER
+            fprintf(stderr, "\nOriginal cmdline:\n[%s].\n\n", appToAnsi(*fstrcmd));
+        #endif
+
+        for (int i = 0; i < max; i++)
+        {
+            char ch = (char) fstrcmd[i];
+            if (ch == ' ')
+            {
+                if ( (i == 0) ||
+                     (fstrcmd[i-1] == ' ') ||
+                     (fstrcmd[i-1] == '\"') ||
+                     (fstrcmd[i-1] == '\'') )
+                {
+                    startstr = i + 1;
+                    continue;
+                }
+
+    		    new(args)FString( fstrcmd.Mid(startstr, i - startstr) );
+                startstr = i + 1;
+            }
+
+            else if ((ch == '\"') || (ch == '\''))
+            {
+                if (startstr != i)
+    		        new(args)FString( fstrcmd.Mid(startstr, i - startstr) );
+
+                int j = i + 1;
+                while ((j < max) && ((char) fstrcmd[j] != ch))
+                    j++;
+
+                startstr = j + 1;
+
+                if (j == max)  // uh...oh well.
+                {
+                    if (j > i + 1)
+			            new(args)FString( fstrcmd.Mid(i+1) );
+                    break;
+                }
+
+                if (j > i + 1)
+                {
+			        new(args)FString( fstrcmd.Mid(i+1, (j - i) - 1) );
+                    i = j;  // will increment past delimiter in next loop.
+                }
+            }
+        }
+
+        if (startstr < max)
+    	    new(args)FString( fstrcmd.Mid(startstr) );
+
+
+        // appToAnsi returns the converted string (its own text in the ANSI builds, which leave a buffer argument
+        // untouched), so each is copied out.
         char *cmd = new char[args(0).Len() + 1];
-        appToAnsi(*(args(0)), cmd);
+        strcpy(cmd, appToAnsi(*(args(0))));
         char **ansiargs = new char *[args.Num() + 1];
         for (int i = 0; i < args.Num(); i++)
         {
             ansiargs[i] = new char[args(i).Len() + 1];
-            appToAnsi(*args(i), ansiargs[i]);
-
-            // This is a total hack, but then again, so is GUnixSpawnOnExit.
-            char *str = ansiargs[i];
-            if (*str == '\"')
-                memmove(str, str + 1, strlen(str));
-            if (str[strlen(str) - 1] == '\"')
-                str[strlen(str) - 1] = '\0';
+            strcpy(ansiargs[i], appToAnsi(*args(i)));
         }
         ansiargs[args.Num()] = NULL;
+
+#ifdef _WIN32
+        // The "respawn the game after exit" path (GUnixSpawnOnExit): fork-then-execv is one _spawnv, and the
+        // parent then exits.
+        // _spawnv joins the arguments with spaces as they are, so one holding a space (a path) goes in quotes.
+        for (int i = 0; i < args.Num(); i++)
+            if (strchr(ansiargs[i], ' '))
+            {
+                char *quoted = new char[strlen(ansiargs[i]) + 3];
+                sprintf(quoted, "\"%s\"", ansiargs[i]);
+                ansiargs[i] = quoted;
+            }
+        _spawnv( _P_NOWAIT, cmd, ansiargs );
+        _exit(0);
+#else
+        int rc = fork();
+        if (rc == -1)
+        {
+            fprintf(stderr, "fork() failed!\n errno (%d) [%s].\n",
+	            errno, strerror(errno));
+            _exit(42);
+        }
+        else if (rc > 0)  // parent: die.
+        {
+            _exit(0);
+        }
+#endif
+
+        #if DEBUG_HACKY_CMDLINE_PARSER
+            for (int x = 0; ansiargs[x]; x++)
+                fprintf(stderr, "[%s]\n", ansiargs[x]);
+            fprintf(stderr, "\n\n");
+            fflush(stderr);
+        #endif
+
+        appSleep(1);
         execv(cmd, ansiargs);  // hail mary.
 
         // if you hit this...there were problems.
-        fprintf(stderr, "execv() failed. Command line:\n   ");
+        fprintf(stderr, "execv() failed.\nerrno (%d) [%s].\n Command line:\n  ",
+                errno, strerror(errno));
+
         for (int x = 0; ansiargs[x]; x++)
             fprintf(stderr, "%s ", ansiargs[x]);
         fprintf(stderr, "\n\n");
-    }
-}
 
-void appEnableFastMath( UBOOL Enable )
-{
-	guard(appEnableFastMath);
-#if 0
-	fpu_control_t cw;
-	_FPU_GETCW(cw);
-	cw &= ~_FPU_EXTENDED;
-	cw |= Enable ? _FPU_SINGLE : _FPU_DOUBLE;
-	_FPU_SETCW(cw);
-#endif
-	unguard;
+        fflush(stderr);
+        _exit(42);
+    }
 }
 
 /*-----------------------------------------------------------------------------
@@ -2192,21 +3683,30 @@ char* appUnixPath( const char* Path )
 	Networking.
 -----------------------------------------------------------------------------*/
 
-unsigned long appGetLocalIP( void )
+DWORD appGetLocalIP( void )
 {
-	static unsigned long LocalIP = 0;
-	struct hostent *Hostinfo;
-	char Hostname[256];
+	static bool lookedUp = false;
+	static DWORD LocalIP = 0;
 
-	if( LocalIP==0 )
+	if( !lookedUp )
 	{
-		gethostname( Hostname, sizeof(Hostname) );
-		Hostinfo = gethostbyname( Hostname );
-		LocalIP = *(unsigned long*)Hostinfo->h_addr_list[0];
+		lookedUp = true;
+		char Hostname[256];
+		Hostname[0] = '\0';
+		if (gethostname( Hostname, sizeof(Hostname) ) == 0)
+		{
+			check(gethostbyname_mutex != NULL);
+			gethostbyname_mutex->Lock();
+			struct hostent *Hostinfo = gethostbyname( Hostname );
+			if (Hostinfo != NULL)
+				LocalIP = *(DWORD*)Hostinfo->h_addr_list[0];
+			gethostbyname_mutex->Unlock();
+		}
 	}
-	
+
 	return LocalIP;
 }
+
 
 /*-----------------------------------------------------------------------------
 	String functions.
@@ -2240,6 +3740,11 @@ char* strupr( char* s )
 	return s;
 }
 
+
+void appEnableFastMath( UBOOL Enable )
+{
+}
+
 /*-----------------------------------------------------------------------------
 	File Streaming.
 -----------------------------------------------------------------------------*/
@@ -2250,15 +3755,15 @@ UBOOL FFileStream::Read( INT StreamId, INT Bytes )
 	{
 		switch ( Streams[StreamId].Type )
 		{
-			case ST_Regular:	
+			case ST_Regular:
 			{
-                FILE *fp = (FILE *) Streams[StreamId].Handle;
-				UBOOL RetVal = fread( Streams[StreamId].Data, 1, Bytes, fp );
-				if (RetVal > 0)
-					Streams[StreamId].Data = (BYTE*)(Streams[StreamId].Data) + RetVal;
+				FILE *fp = (FILE *) Streams[StreamId].Handle;
+				size_t Count = fread( Streams[StreamId].Data, 1, Bytes, fp );
+				if (Count > 0)
+					Streams[StreamId].Data = (BYTE*)(Streams[StreamId].Data) + Count;
 				if (feof(fp))
 					Streams[StreamId].EndOfFile = 1;
-				return RetVal;
+				return Count > 0;
 			}
 			case ST_Ogg:
 			case ST_OggLooping:
@@ -2266,13 +3771,13 @@ UBOOL FFileStream::Read( INT StreamId, INT Bytes )
 				long Count = 0;
 				while ( Count < Bytes )
 				{
-					long Read = ov_read( 
-						(OggVorbis_File*) Streams[StreamId].TDD, 
-						((char*) Streams[StreamId].Data) + Count, 
-						Bytes - Count, 
+					long Read = ov_read(
+						(OggVorbis_File*) Streams[StreamId].TDD,
+						((char*) Streams[StreamId].Data) + Count,
+						Bytes - Count,
 						0,	//!! vogel: TODO: should be 1 for big endian machines
 						2,
-						1, 
+						1,
 						&Streams[StreamId].FileSeek
 					);
 
@@ -2287,7 +3792,6 @@ UBOOL FFileStream::Read( INT StreamId, INT Bytes )
 						{
 							// Filling the rest of the buffer with silence. Note that memset is used for reentrance reasons.
 							memset( ((char*) Streams[StreamId].Data) + Count, 0 , Bytes - Count );
-                            // !!! FIXME: This might be incorrect on a non-blocking file handle. --ryan.
 							Streams[StreamId].EndOfFile = 1;
 							return false;
 						}
@@ -2304,60 +3808,50 @@ UBOOL FFileStream::Read( INT StreamId, INT Bytes )
 				return true;
 			}
 			default:
-					return false;
+				return false;
 		}
 	}
 
-  	return false;
+	return false;
 }
-	
+
 UBOOL FFileStream::Create( INT StreamId, const TCHAR* Filename )
 {
-    char *unixpath = appUnixPath(appToAnsi(Filename));
+	char *unixpath = appUnixPath(appToAnsi(Filename));
 	switch ( Streams[StreamId].Type )
 	{
 		case ST_Regular:
 		{
-            FILE *Handle = fopen(unixpath, "rb");
-			if( Handle == NULL )
-			{
-				Streams[StreamId].Handle = NULL;
-				return false;
-			}
-			else
-			{
-				Streams[StreamId].Handle = Handle;
-				return true;
-			}
+			FILE *Handle = fopen(unixpath, "rb");
+			Streams[StreamId].Handle = Handle;
+			return Handle != NULL;
 		}
 		case ST_Ogg:
 		case ST_OggLooping:
 		{
-			void* Handle = fopen(unixpath, "rb");
-			if ( Handle == NULL ) 
+			FILE* Handle = fopen(unixpath, "rb");
+			if ( Handle == NULL )
 				return false;
-			INT Error = ov_open( (FILE*) Handle, (OggVorbis_File*) Streams[StreamId].TDD, NULL, 0 );
+			INT Error = ov_open( Handle, (OggVorbis_File*) Streams[StreamId].TDD, NULL, 0 );
 			if (Error < 0)
-				return false;
-			else
 			{
-				Streams[StreamId].Handle = Handle;
-				return true;
+				fclose( Handle );
+				return false;
 			}
+			Streams[StreamId].Handle = Handle;
+			return true;
 		}
 		default:
 			return false;
 	}
-
-    return false;
 }
-	
+
 UBOOL FFileStream::Destroy( INT StreamId )
 {
 	switch ( Streams[StreamId].Type )
 	{
 		case ST_Regular:
-		{	
+		{
 			if ( Streams[StreamId].Handle )
 				fclose( (FILE *) Streams[StreamId].Handle );
 			Streams[StreamId].TDD		= NULL;
@@ -2368,6 +3862,7 @@ UBOOL FFileStream::Destroy( INT StreamId )
 		case ST_Ogg:
 		case ST_OggLooping:
 		{
+			// ov_clear closes the file ov_open took.
 			if ( Streams[StreamId].TDD )
 				ov_clear( (OggVorbis_File*) Streams[StreamId].TDD );
 			Streams[StreamId].TDD		= NULL;
@@ -2378,10 +3873,7 @@ UBOOL FFileStream::Destroy( INT StreamId )
 		default:
 			return false;
 	}
-
-    return false;
 }
-
 
 /*-----------------------------------------------------------------------------
 	Stuff.

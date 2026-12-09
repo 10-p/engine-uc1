@@ -8,17 +8,14 @@
 
 #include "EnginePrivate.h"
 
-#if !__PSX2_EE__ && !__GCN__ && !__LINUX__ && !_XBOX
+// NVTriStrip.h is not in this tree (it came with Epic's MSVC project). The guard is an exclusion list
+// ("every platform except the consoles and the Unixes"); `&& _MSC_VER` states what it is reaching for.
+#if !__PSX2_EE__ && !__GCN__ && !__LINUX__ && !_XBOX && _MSC_VER
 #include "NVTriStrip.h"
 #endif
 
-#if ((__INTEL__) && (!defined __GNUC__))
-#define __HAS_SSE__ 1
-#endif
-
-//WD: added fvec.h and CONST_INT32_PS for F32vec4 classes and masking convenience respectively.
+//WD: added CONST_INT32_PS for F32vec4 classes and masking convenience respectively.
 #if __HAS_SSE__
-#include <fvec.h>
 
 #define CONST_INT32_PS(N, V3, V2, V1, V0) \
 	static const _MM_ALIGN16 int _##N[] = { V0, V1, V2, V3 }; /*little endian!*/ \
@@ -230,7 +227,7 @@ BYTE FConvexVolume::BoxCheck(FVector Origin,FVector Extent)
 			dist = _mm_sub_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(bp_x, o_x), _mm_mul_ps(bp_y, o_y)), _mm_mul_ps(bp_z, o_z)), bp_w);
 
 			// Push out distance (fabs(Extent.X*Plane.X) + fabs(Extent.Y*Plane.Y) + fabs(Extent.Z*Plane.Z))
-			pushout = _mm_add_ps(_mm_add_ps(smask & _mm_mul_ps(bp_x, e_x), smask & _mm_mul_ps(bp_y, e_y)), smask & _mm_mul_ps(bp_z, e_z));
+			pushout = _mm_add_ps(_mm_add_ps(_mm_and_ps(smask, _mm_mul_ps(bp_x, e_x)), _mm_and_ps(smask, _mm_mul_ps(bp_y, e_y))), _mm_and_ps(smask, _mm_mul_ps(bp_z, e_z)));
 
 			mask = cmpgt(dist, _mm_sub_ps(_mm_setzero_ps(), pushout));
 			if (move_mask(mask)) // if at least one is true...

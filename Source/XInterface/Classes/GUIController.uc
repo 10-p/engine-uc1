@@ -29,6 +29,8 @@ cpptext
 		UGUIComponent* UnderCursor(FLOAT MouseX, FLOAT MouseY);
 		
 		UBOOL virtual MousePressed(UBOOL IsRepeat);								
+		// A page waits for a raw key press (the key bindings' OnNeedRawKeyPress).
+		virtual UBOOL RequiresRawJoystick() { return DELEGATE_IS_SET(OnNeedRawKeyPress); }
 		UBOOL virtual MouseReleased();
 		
 		UBOOL HasMouseMoved();								

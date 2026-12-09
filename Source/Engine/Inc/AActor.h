@@ -37,7 +37,7 @@
 	inline UBOOL IsBlockedBy( const AActor* Other ) const;
 	UBOOL IsInZone( const AZoneInfo* Other ) const;
 	UBOOL IsBasedOn( const AActor *Other ) const;
-	inline UBOOL IsJoinedTo( const AActor *Other) const;
+	UBOOL IsJoinedTo( const AActor *Other) const;
 	
 	// Editor specific
 	UBOOL IsHiddenEd() { return (bHiddenEd || bHiddenEdGroup); }

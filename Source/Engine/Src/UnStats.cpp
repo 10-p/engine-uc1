@@ -186,15 +186,15 @@ void FStats::CalcMovingAverage( INT StatIndex, DWORD CycleSize )
 #define MAYBE_WRAP				if( (Canvas->CurY + 32) >= Viewport->SizeY ) {CurX += 200; Canvas->CurY = 8;}
 #define DRAW_STRING(Arg)		MAYBE_WRAP Canvas->CurX = CurX; Canvas->WrappedPrintf(Canvas->TinyFont,0,*Arg);
 #define TIME_PRINTF				FString::Printf(TEXT("%2.2f %s ms")	
-#define TIME_ARGUMENTS(Arg)		(FLOAT) (DWORDOldStats(GEngineStats.##Arg) * GSecondsPerCycle * 1000.0f), *DWORDStatsDescriptions(GEngineStats.##Arg) )
+#define TIME_ARGUMENTS(Arg)		(FLOAT) (DWORDOldStats(GEngineStats.Arg) * GSecondsPerCycle * 1000.0f), *DWORDStatsDescriptions(GEngineStats.Arg) )
 #define DWORD_PRINTF			FString::Printf(TEXT("%u %s")	
-#define DWORD_ARGUMENTS(Arg)	DWORDOldStats(GEngineStats.##Arg), *DWORDStatsDescriptions(GEngineStats.##Arg) )
-#define DRAW_HEADLINE(Arg)		Canvas->Color = FColor(0,255,255); Canvas->CurY += 4; Dummy = ##Arg; DRAW_STRING( Dummy ); Canvas->Color = FColor(0,255,0);
+#define DWORD_ARGUMENTS(Arg)	DWORDOldStats(GEngineStats.Arg), *DWORDStatsDescriptions(GEngineStats.Arg) )
+#define DRAW_HEADLINE(Arg)		Canvas->Color = FColor(0,255,255); Canvas->CurY += 4; Dummy = Arg; DRAW_STRING( Dummy ); Canvas->Color = FColor(0,255,0);
 
 #define DRAW_ALL(Arg)			\
-for( INT i=0; i<GStats.Stats[##Arg].Num(); i++ )	\
+for( INT i=0; i<GStats.Stats[Arg].Num(); i++ )	\
 {	\
-	FSingleStatsInfo* StatsInfo = &GStats.Stats[##Arg](i);	\
+	FSingleStatsInfo* StatsInfo = &GStats.Stats[Arg](i);	\
 	switch( StatsInfo->StatsUnit )	\
 	{	\
 		case STATSUNIT_Default:	\
@@ -246,9 +246,11 @@ void FStats::Render(class UViewport* Viewport, class UEngine* Engine)
 	if(Engine->bShowFrameRate)
 	{
 		FLOAT FrameTime		= DWORDOldStats(GEngineStats.STATS_Frame_TotalCycles) * GSecondsPerCycle;
+		// Divide only when there is something to divide by: `1.f / 0.f` is +inf and `(INT)+inf` is
+		// undefined behaviour. A zero-length frame degrades to "0 FPS".
 		FPSAvg				= FPSAvg ? FPSAvg * 0.98f + FrameTime * 0.02f : FrameTime;
-		INT	AvgFrameRate	= FPSAvg ? 1.f / FPSAvg : 0,
-			FrameRate		= 1.f / FrameTime,
+		INT	AvgFrameRate	= FPSAvg > 0.f ? appRound(1.f / FPSAvg) : 0,
+			FrameRate		= FrameTime > 0.f ? appRound(1.f / FrameTime) : 0,
 			Width			= 0,
 			Height			= 0;
 

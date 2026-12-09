@@ -95,6 +95,32 @@ void UClient::StaticConstructor()
 	new(GetClass(),TEXT("ReportDynamicUploads"),RF_Public)UBoolProperty (CPP_PROPERTY(ReportDynamicUploads	), TEXT("Display"), CPF_Config );
 	new(GetClass(),TEXT("ScaleHUDX"),			RF_Public)UFloatProperty(CPP_PROPERTY(ScaleHUDX				), TEXT("Display"), CPF_Config );
 
+	// Compiled defaults for a config that does not mention this class: registering a CPF_Config
+	// property does not give it a value, so without these every one reads False / 0.0 when the ini has
+	// no [SDL2Drv.SDL2Client] section (a retail UT2003.ini names [WinDrv.WindowsClient] instead), and
+	// the engine writes those zeros back: decoration layers, projectors, coronas and decals off and a
+	// 0x0 viewport. The ini wins whenever it says anything. The values mirror Engine/Config/Default.ini's
+	// [SDL2Drv.SDL2Client].
+	WindowedViewportX		= 1024;
+	WindowedViewportY		= 768;
+	FullscreenViewportX		= 1280;
+	FullscreenViewportY		= 720;
+	MenuViewportX			= 640;
+	MenuViewportY			= 480;
+	Brightness				= 0.8f;
+	Contrast				= 0.7f;
+	Gamma					= 0.8f;
+	CaptureMouse			= 1;
+	ScreenFlashes			= 1;
+	MinDesiredFrameRate		= 35.f;
+	Decals					= 1;
+	Coronas					= 1;
+	DecoLayers				= 1;
+	Projectors				= 1;
+	// Left at their zero-initialised value, because zero is the wanted default:
+	// NoLighting, NoDynamicLights, NoFractalAnim, ReportDynamicUploads (all "off" switches), ScaleHUDX
+	// and TextureLODSet[*] (0 == UltraHigh, the first PTextureDetail name).
+
 	unguard;
 }
 void UClient::Destroy()

@@ -34,13 +34,14 @@ public:
 	FOpenGLResource*				ResourceHash[4096];
 
 	FOpenGLVertexShader*			VertexShaders;
+	FOpenGLPixelShader*				PixelShaders;
 
 	FOpenGLVertexStream*			DynamicVertexStream;
 	FOpenGLIndexBuffer*				DynamicIndexBuffer;
 
 	// DE's additions.
 	FQuadIndexBuffer				DE_QuadIndexBuffer;
-	FDynVertStream					DE_DynamicVertexStream;
+	FOpenGLDynVertStream			DE_DynamicVertexStream;
 
 	// Variables.
 	UViewport*						LockedViewport;
@@ -50,22 +51,44 @@ public:
 	TArray<BYTE>					ScratchBuffer;
 	GLuint							NullTextureID;
 
+	// The GLSL programs of the passes that carry a lightmap (UseBicubicLightmaps).
+	FFFProgramCache					LightmapPrograms;
+	FFFProgramOptions				LightmapProgramOptions;
+	UBOOL							BicubicLightmapsSupported;
+
 	// Configuration.
-	FLOAT                           DetailTexMipBias;
-	UBOOL							UseTrilinear;
-	INT								MaxTextureUnits;
+	FLOAT                           DetailTexMipBias,
+									LevelOfAnisotropy;
+	UBOOL							UseTrilinear,
+									ReduceMouseLag,
+									ForceCompression,
+									UseVBO,
+									UseVSync,
+									UseRenderTargets,
+									UsePixelShaders,
+									UseHardwareGamma,
+									UseBicubicLightmaps;
+	INT								MaxTextureUnits,
+									AppleVA,
+									NumAASamples,		// MSAA sample count; 0 = off
+									MultisampleHint;
+	DWORD							DesiredRefreshRate;
+
 
 	// Status/ system information.
 	FRenderCaps						RenderCaps;
 	TArray<FPlane>					Modes;
 	INT								NumTextureUnits,
 									ConfigVARSize;
+	UBOOL							IsR100;
 
-#ifdef WIN32
+#ifdef UE_OPENGLDRV_WGL
 	HGLRC							hRC;
 	HWND							hWnd;
 	HDC								hDC;
 #endif
+	UBOOL							ValidContext,
+									WasFullscreen;
 
 	// Static variables.
 	static INT						NumDevices;
@@ -74,7 +97,7 @@ public:
 	static INT						VARIndex;
 	static INT						VARSize;
 
-#ifdef WIN32
+#ifdef UE_OPENGLDRV_WGL
 	static HMODULE					hModuleGLMain;
 	static HGLRC					hCurrentRC;
 	static HMODULE					hModuleGLGDI;
@@ -107,7 +130,7 @@ public:
 	virtual void Exit(UViewport* Viewport);
 
 	virtual UBOOL SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Fullscreen,INT ColorBytes=0,UBOOL bSaveSize=true);
-	virtual void UnSetRes();
+	virtual void UnSetRes(UBOOL RestoreDisplaySettings);
 
 	// GetCachedResource - Finds the cached copy of the given resource.  Returns NULL if failure.
 	FOpenGLResource* GetCachedResource(QWORD CacheId);
@@ -121,6 +144,11 @@ public:
 	// GetVertexShader - Finds a vertex shader with the given type/declaration.  Creates a vertex shader if none is found.
 	FOpenGLVertexShader* GetVertexShader(EVertexShader Type,FShaderDeclaration& Declaration);
 
+	// GetPixelShader - Finds a Pixel shader with the given type.
+	FOpenGLPixelShader* GetPixelShader(EPixelShader Type);
+
+	void SetPixelShader( GLuint PixelShader );
+
 	virtual void Flush(UViewport* Viewport);
 
 	virtual void UpdateGamma(UViewport* Viewport);
@@ -132,10 +160,13 @@ public:
 	virtual void Unlock(FRenderInterface* RI);
 	virtual void Present(UViewport* Viewport);
 
-	virtual void ReadPixels(UViewport* Viewport,FColor* Pixels);
+	virtual void ReadPixels(UViewport* Viewport,FColor* Pixels,UBOOL Flipped=0);
 
 	virtual void SetEmulationMode(EHardwareEmulationMode Mode){};
 	virtual FRenderCaps* GetRenderCaps();
+
+	// The lightmap filter in use, as the mode set logs it.
+	const TCHAR* LightmapFilterName();
 };
 
 #endif

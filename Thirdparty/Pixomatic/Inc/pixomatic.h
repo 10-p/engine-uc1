@@ -29,7 +29,13 @@
 
 #endif
 
-#if (BUILDING_PIXO || BUILDING_PIXO_STATIC)
+// MinGW: the shipped Windows `pixomatic.lib` (the import library of pixomatic.dll) carries stdcall-decorated
+// C symbols (`_PixoFoo@40`). MinGW links through its thunks without __declspec(dllimport), and the
+// BUILDING_PIXO_STATIC branch would drop the __stdcall the symbols carry.
+#if defined(__MINGW32__) && !defined(BUILDING_PIXO)
+  #define PIXO_DYNLINK(ret) __attribute__((stdcall)) ret
+  #define PIXO_DYNLINKDATA(type) type
+#elif (BUILDING_PIXO || BUILDING_PIXO_STATIC)
   #if BUILDING_PIXO_STATIC
     #define PIXO_DYNLINK(ret) ret
     #define PIXO_DYNLINKDATA(type) type

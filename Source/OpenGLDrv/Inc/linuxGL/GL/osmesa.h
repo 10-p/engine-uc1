@@ -245,3 +245,4 @@ GLAPI GLboolean GLAPIENTRY OSMesaGetColorBuffer( OSMesaContext c,
 
 
 #endif
+

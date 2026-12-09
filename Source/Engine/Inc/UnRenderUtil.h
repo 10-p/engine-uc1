@@ -744,7 +744,7 @@ public:
 	}
 	virtual void SetDistanceFog(UBOOL Enable,FLOAT FogStart,FLOAT FogEnd,FColor Color) {}
 	virtual void SetGlobalColor(FColor Color) {}
-	virtual void SetTransform(ETransformType Type,FMatrix Matrix)
+	virtual void SetTransform(ETransformType Type,const FMatrix& Matrix)
 	{
 		if(Type == TT_LocalToWorld)
 			CurrentState->LocalToWorld = Matrix;

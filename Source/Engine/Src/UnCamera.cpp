@@ -9,6 +9,10 @@
 #include "EnginePrivate.h"
 #include "UnNet.h"
 
+// The viewport a SHOT command asked a shot of, and the command's text; its next Unlock takes the shot.
+static UViewport* GPendingShotViewport = NULL;
+static FString GPendingShotCmd;
+
 /*-----------------------------------------------------------------------------
 	URenderDevice.
 -----------------------------------------------------------------------------*/
@@ -31,8 +35,31 @@ void URenderDevice::StaticConstructor()
 	new(GetClass(),TEXT("UseStencil"),        RF_Public)UBoolProperty(CPP_PROPERTY(UseStencil        ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("Use16bit"),          RF_Public)UBoolProperty(CPP_PROPERTY(Use16bit          ), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("Use16bitTextures"),  RF_Public)UBoolProperty(CPP_PROPERTY(Use16bitTextures  ), TEXT("Client"), CPF_Config );
+	new(GetClass(),TEXT("SkyboxHack"),        RF_Public)UBoolProperty(CPP_PROPERTY(SkyboxHack        ), TEXT("Client"), CPF_Config );
 
 	DecompFormat = TEXF_P8;
+
+	// Compiled defaults, as UClient::StaticConstructor (UnCamMgr.cpp) does one class up: a render device
+	// with no ini section of its own (a retail UT2003.ini has no [GL4ESDrv.GL4ESRenderDevice]) would come
+	// up with every quality switch off and write those zeros back. Without SuperHighDetailActors and
+	// HighDetailActors the sky's cloud sheets (which carry those detail levels) do not draw at all.
+	// Values mirror Engine/Config/Default.ini and Engine/Config/web/Default.ini; the ini wins wherever it
+	// sets one. Set on the base class so every render device inherits them.
+	HighDetailActors		= 1;
+	SuperHighDetailActors	= 1;
+	DetailTextures			= 1;
+	UseCompressedLightmaps	= 1;
+	// Left at zero:
+	//   UseStencil        - the stencil buffer is only used for mirrors, no shipping map uses
+	//                       one, and requesting it costs a heavier framebuffer for nothing.
+	//   Use16bit          - 32-bit colour is the higher-quality choice.
+	//   Use16bitTextures  - ditto for texture upload.
+	// UseCompressedLightmaps is the one place this does not pick maximum quality: uncompressed
+	// lightmaps would look marginally better but cost several times the memory, and the web target
+	// runs to a fixed heap/cache budget. It matches every shipped config.
+	UseStencil				= 0;
+	Use16bit				= 0;
+	Use16bitTextures		= 0;
 
 	unguard;
 }
@@ -127,6 +154,8 @@ UViewport::UViewport() : RenderTarget(this)
 	CinematicsRatio			= 1.66f;
 
 	DirtyViewport			= 0;
+	bPadCursor				= 0;
+	bCursorOverControl		= 0;
 
 	// Setup pointer to the IM and then the default Console
 	InteractionMaster		= GetOuterUClient()->InteractionMaster;
@@ -150,6 +179,9 @@ UViewport::UViewport() : RenderTarget(this)
 void UViewport::Destroy()
 {
 	guard(UViewport::Destroy);
+
+	if( GPendingShotViewport == this )
+		GPendingShotViewport = NULL;
 
 	// Temporary for editor!!
 	if( GetOuterUClient()->Engine->Audio && GetOuterUClient()->Engine->Audio->GetViewport()==this )
@@ -261,6 +293,22 @@ UBOOL UViewport::Lock( BYTE* HitData, INT* HitSize )
 }
 
 //
+// SHOT: the frame read back into ShotNNNN.bmp beside the game. A SHOT command asks for it; Unlock takes it.
+//
+extern INT QueueScreenShot;
+static void TakeScreenshot( UViewport* Viewport, const TCHAR* Cmd )
+{
+	guard(TakeScreenshot);
+	FMemMark Mark(GMem);
+	FColor* Buf = new(GMem,Viewport->SizeX*Viewport->SizeY)FColor;
+	Viewport->RenDev->ReadPixels( Viewport, Buf );
+	appCreateBitmap( TEXT("Shot"), Viewport->SizeX, Viewport->SizeY, (DWORD*) Buf, GFileManager );
+	Mark.Pop();
+	QueueScreenShot = 0;
+	unguard;
+}
+
+//
 // Unlock the viewport.
 //
 void UViewport::Unlock()
@@ -274,6 +322,14 @@ void UViewport::Unlock()
 	RenDev->Unlock( RI );
 
 	PendingFrame = 1;
+
+	// The finished frame (not a precache pass), before it is presented: UGameEngine::Draw presents a frame at the
+	// start of the next one, and by then a browser has shown the WebGL drawing buffer and cleared it.
+	if( GPendingShotViewport == this && !Precaching )
+	{
+		GPendingShotViewport = NULL;
+		TakeScreenshot( this, *GPendingShotCmd );
+	}
 
 	unguard;
 }
@@ -403,16 +459,12 @@ UBOOL UViewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	}
 	else if( ParseCommand(&Cmd,TEXT("SHOT")) )
 	{
-#if 0 // label tricks
-		FMemMark Mark(GMem);
-		FColor* Buf = new(GMem,SizeX*SizeY)FColor;
-		RenDev->ReadPixels( this, Buf );
-		appCreateBitmap( TEXT("Shot"), SizeX, SizeY, (DWORD*) Buf, GFileManager );
-		Mark.Pop();
-#else
-        QueueScreenShot = 1;
-#endif
-        return 1;
+		// Taken when the viewport's next frame is finished (Unlock), before it goes to the screen; the build
+		// label stays off that frame.
+		GPendingShotViewport = this;
+		GPendingShotCmd = Cmd;
+		QueueScreenShot = 1;
+		return 1;
 	}
 	else if( ParseCommand(&Cmd,TEXT("SHOWACTORS")) )
 	{

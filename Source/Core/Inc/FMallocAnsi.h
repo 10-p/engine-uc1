@@ -6,6 +6,17 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
+// !!! FIXME: Some uscript classes have four bytes extra at the end of them
+// !!! FIXME:  on the Hammer, so we need to pad out the memory allocations
+// !!! FIXME:  (32 bytes to be safe)...fixing UnProp.cpp, UnClass.cpp or GCC
+// !!! FIXME:  itself would be smarter, though.  --ryan.
+#include "Core.h"
+#if PLATFORM_64BITS
+#define MALLOC_PADDING 32
+#else
+#define MALLOC_PADDING 0
+#endif
+
 //
 // ANSI C memory allocator.
 //
@@ -16,8 +27,8 @@ public:
 	void* Malloc( DWORD Size, const TCHAR* Tag )
 	{
 		guard(FMallocAnsi::Malloc);
-		check(Size>0);
-		void* Ptr = malloc( Size );
+		check(Size>=0);
+		void* Ptr = malloc( Size + MALLOC_PADDING );
 		check(Ptr);
 		return Ptr;
 		unguard;
@@ -27,13 +38,15 @@ public:
 		guard(FMallocAnsi::Realloc);
 		check(NewSize>=0);
 		void* Result;
+if ((PTRINT) Ptr < 0x1000) Ptr = NULL;
 		if( Ptr && NewSize )
 		{
-			Result = realloc( Ptr, NewSize );
+			Result = realloc( Ptr, NewSize + MALLOC_PADDING );
+			if(!Result) { fprintf(stderr, "REALLOC FAILED: Ptr=%p NewSize=%u\n", Ptr, (unsigned)NewSize); }
 		}
 		else if( NewSize )
 		{
-			Result = malloc( NewSize );
+			Result = malloc( NewSize + MALLOC_PADDING );
 		}
 		else
 		{
@@ -42,7 +55,7 @@ public:
 			Result = NULL;
 		}
 		return Result;
-		unguardf(( TEXT("%08X %i %s"), (INT)Ptr, NewSize, Tag ));
+		unguardf(( TEXT("%08X %i %s"), (INT) ((PTRINT)Ptr), NewSize, Tag ));
 	}
 	void Free( void* Ptr )
 	{

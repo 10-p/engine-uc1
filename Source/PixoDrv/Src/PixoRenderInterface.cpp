@@ -1486,7 +1486,10 @@ void FPixoRenderInterface::CommitStreams( INT FirstIndex )
 			HasDiffuse      = 0;
 
 	UINT    IndexStreamDefinition = 0;
-	UINT    PixoStreamDefinition[32];
+	// The definition handed to PixoSetStreamDefinition below gets one entry per component plus one per
+	// stream: 16 streams x (MAX_VERTEX_COMPONENTS + 1) at most. Sized to that maximum and check()ed.
+	UINT    PixoStreamDefinition[16 * (MAX_VERTEX_COMPONENTS + 1) + 1];
+	static UINT PixoStreamDefinitionPeak = 0;
 
 	if( NoIndexBuffer )
 		IndexBufferBase += FirstIndex;
@@ -1582,6 +1585,13 @@ void FPixoRenderInterface::CommitStreams( INT FirstIndex )
 		}
 	}
 
+	check(IndexStreamDefinition < ARRAY_COUNT(PixoStreamDefinition));
+	if( IndexStreamDefinition > PixoStreamDefinitionPeak )
+	{
+		PixoStreamDefinitionPeak = IndexStreamDefinition;
+		if( PixoStreamDefinitionPeak >= 32 )
+			debugf( NAME_Log, TEXT("PixoDrv: stream definition needs %d entries (the original array held 32)"), PixoStreamDefinitionPeak + 1 );
+	}
 	PixoStreamDefinition[IndexStreamDefinition] = PIXO_STREAM_END;
 	PixoSetStreamDefinition(PixoStreamDefinition);
 

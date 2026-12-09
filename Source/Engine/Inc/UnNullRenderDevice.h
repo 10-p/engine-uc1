@@ -41,7 +41,7 @@ public:
 	virtual void SetDistanceFog(UBOOL Enable,FLOAT FogStart,FLOAT FogEnd,FColor Color) {}
 	virtual void SetGlobalColor(FColor Color) {}
 	
-	virtual void SetTransform(ETransformType Type,FMatrix Matrix) {}
+	virtual void SetTransform(ETransformType Type,const FMatrix& Matrix) {}
 
 	virtual void SetMaterial(UMaterial* Material, FString* ErrorString, UMaterial** ErrorMaterial, INT* NumPasses) {}
 	virtual void SetZBias(INT ZBias) {}
@@ -104,7 +104,7 @@ public:
 	virtual void Unlock(FRenderInterface* RI) {}
 	virtual void Present(UViewport* Viewport) {}
 
-	virtual void ReadPixels(UViewport* Viewport,FColor* Pixels) {}
+	virtual void ReadPixels(UViewport* Viewport,FColor* Pixels,UBOOL Flipped=0) {}
 
 	virtual UBOOL SupportsTextureFormat( ETextureFormat ) { return 1; }
 

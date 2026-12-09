@@ -71,15 +71,27 @@ inline FString CDKeyMapToHex( const TCHAR* ch )
 	return Map;
 }
 
-inline UBOOL ValidateCDKey( const TCHAR* CDKey )
+//
+// The 6-symbol check that belongs to a key's 14 random symbols: the validator's maths, lifted out
+// unchanged so the per-install key generator (UnCDKey.cpp) computes a check with the same code that will
+// later verify it.
+//
+inline FString CDKeyCheckFor( const FString& Random )
 {
-	FString CDKeyStr = CDKey;
-	FString FullKey = CDKeyStr.Mid(12,5)+CDKeyStr.Mid(6,5)+CDKeyStr.Mid(0,5)+CDKeyStr.Mid(18,5);
-	FString Random = FullKey.Left(14);
-
 	QWORD Seed = appStrtoq( *CDKeyMapToHex(*Random), NULL, CDKEYBASE );
 	
-	FString Check = FString::Printf(TEXT("%I64d%s"), Seed, CDKEYAPPENDSTRING);
+	// The seed as a signed decimal, as the original's "%I64d" printed it (an MSVC format).
+	TCHAR buf[128];
+	{
+		SQWORD val = *((SQWORD *) &Seed);
+		char tmp[64];
+		snprintf(tmp, sizeof(tmp), "%lld", (long long)val);
+		TCHAR* p = buf;
+		for(const char* s = tmp; *s; s++) *p++ = (TCHAR)*s;
+		*p = 0;
+	}
+	FString Check = buf;
+	Check += CDKEYAPPENDSTRING;
 
 	const ANSICHAR* AnsiCheck = appToAnsi(*Check);
 	FCdKeyMD5Qword md5;
@@ -94,7 +106,14 @@ inline UBOOL ValidateCDKey( const TCHAR* CDKey )
 	while( CheckOutput.Len() < 6 )
 		CheckOutput = FString::Printf( TEXT("%c%s"), CDKEYBASEMAP[0], *CheckOutput );
 
-	return CheckOutput == FullKey.Mid(14);
+	return CheckOutput;
+}
+
+inline UBOOL ValidateCDKey( const TCHAR* CDKey )
+{
+	FString CDKeyStr = CDKey;
+	FString FullKey = CDKeyStr.Mid(12,5)+CDKeyStr.Mid(6,5)+CDKeyStr.Mid(0,5)+CDKeyStr.Mid(18,5);
+	return CDKeyCheckFor( FullKey.Left(14) ) == FullKey.Mid(14);
 }
 
 /*-----------------------------------------------------------------------------

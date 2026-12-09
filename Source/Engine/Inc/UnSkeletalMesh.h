@@ -901,18 +901,20 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 	
 
 #ifdef WITH_KARMA
-    /* 
-    This means the 'Reference' relative transform (with BBONE_RefPose flag) 
+    /*
+    This means the 'Reference' relative transform (with BBONE_RefPose flag)
     for this bone is nothing, and that ALL relative transforms come from a Director.
     */
     TArray <UBOOL>              NoRefPose;
-    
+
     /* Physics for rag-doll. */
     TArray <McdModelID>         KSkelModels;
     TArray <MdtConstraintID>    KSkelJoints;
-    
+#endif
+
+#ifdef WITH_KARMA
     UBOOL                       KSkelIsInitialised;
-    
+
     //  BIG FAT HACK! - theres no easy way to tell from a Trace which Bone got hit,
     //  so we just remember which bone hit last time a linetrace was run...
     INT                         KLastTraceHit;
@@ -922,17 +924,25 @@ class ENGINE_API USkeletalMeshInstance : public ULodMeshInstance
 
 	// Used for 'freeze-ing' ragdoll
 	UBOOL						KFrozen;
+#endif
 
+#ifdef WITH_KARMA
 	// Used for contacts that lift the skeleton up.
 	TArray <FKBoneLifter>		KBoneLifters;
+#endif
 
+#ifdef WITH_KARMA
 	// First and last bones in the array which have physics.
 	INT							KPhysRootIndex;
 	INT							KPhysLastIndex;
+#endif
 
+#ifdef WITH_KARMA
 	// Contains pairs of models that have no collision between them.
-	TMap<QWORD, UBOOL>			KSkelDisableTable; 
+	TMap<QWORD, UBOOL>			KSkelDisableTable;
+#endif
 
+#ifdef WITH_KARMA
 	// How long this ragdoll has been physical for.
 	FLOAT						KRagdollAge;
 
@@ -1194,7 +1204,7 @@ class ENGINE_API USkeletalMesh : public ULodMesh
 	
 #ifdef WITH_KARMA  
 	virtual UBOOL LineCheck(FCheckResult &Result,AActor* Owner,FVector End,FVector Start,FVector Extent,DWORD ExtraNodeFlags, DWORD TraceFlags);
-	virtual FBox USkeletalMesh::GetCollisionBoundingBox( const AActor* Owner ) const;
+	virtual FBox GetCollisionBoundingBox( const AActor* Owner ) const;
 	virtual UBOOL UseCylinderCollision( const AActor* Owner );	
 #endif
 

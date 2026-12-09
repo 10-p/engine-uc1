@@ -610,3 +610,70 @@ extern ENGINE_API DWORD CalcBlendFlags( BYTE Style, AActor* pActor ); // In AxEm
 	The End.
 ------------------------------------------------------------------------------------*/
 
+#ifndef UFRONT_AUTOFOV_H
+#define UFRONT_AUTOFOV_H
+
+/*-----------------------------------------------------------------------------
+	ufront AutoFOV: aspect-correct field of view.
+-----------------------------------------------------------------------------*/
+
+//
+// UE2 defines FovAngle as the horizontal field of view: FCameraSceneNode::UpdateMatrices feeds it to
+// FPerspectiveMatrix(FOV,FOV,1,Aspect,..), whose Y term divides by the aspect, so widening the window
+// buys width out of height. 90 deg at 4:3 shows 73.7 deg vertically; at 24:9 only 41.1 (the world
+// zoomed ~1.8x, the viewmodel huge, the HUD oversized). AutoFOV re-derives the horizontal FOV from the
+// live aspect so the vertical one stays put.
+//
+//   Off      (0) — stock: FovAngle used verbatim.
+//   HorPlus  (1) — 2*atan( tan(Fov/2) * Aspect/Ref ). Vertical FOV pinned to its value at Ref.
+//   Adaptive (2) — max(Fov, HorPlus), the default. Identical to HorPlus at/above Ref, and stock below
+//                  it: at 8:9 pure Hor+ would cut vertical 96.7->73.7 and horizontal 90->67.4, worse
+//                  than doing nothing.
+//
+// Applied as a scoped override around the frame draw (UGameEngine::Draw), never written back, so the
+// scene node, the culling bias and every render device agree on one value while script keeps seeing the
+// player's real FOV: PlayerInput.uc computes FOVScale = DesiredFOV * 0.01111 and scales aTurn/aLookUp by
+// it, so writing the actor's FOV would rescale the player's aim. Config: [ufront.AutoFOV] only (per
+// launch through the generic -ini: override).
+//
+enum EAutoFovMode
+{
+	AUTOFOV_Off      = 0,
+	AUTOFOV_HorPlus  = 1,
+	AUTOFOV_Adaptive = 2,
+};
+
+// Effective horizontal FOV for a viewport of SizeX x SizeY. Returns BaseFov unchanged when disabled or
+// when the size is degenerate. Cheap: config is parsed once, then it is pure arithmetic.
+// bLog: emit the one-line report. Only the primary view passes 1 (the scoped override in
+// UGameEngine::Draw): a frame draws several scene nodes with different FOVs (world, viewmodel,
+// portals), and logging from every call would repeat a burst every frame.
+ENGINE_API FLOAT ufrontEffectiveFov( FLOAT BaseFov, INT SizeX, INT SizeY, UBOOL bLog = 0 );
+
+// FOV for a canvas-drawn actor overlay. AutoFOVWeapon blends in TAN space between the stock FOV (0.0)
+// and the corrected one (1.0, the default). UE2 draws the viewmodel through Canvas.DrawActor with its
+// own DisplayFOV (Weapon.uc, default 90), not through the world scene node, so without this the weapon
+// would stay at a stock 90 while the world widened, and look bigger and vertically cropped.
+ENGINE_API FLOAT ufrontWeaponFov( FLOAT BaseFov, FLOAT EffectiveFov );
+
+// The uncorrected FovAngle for the frame being drawn, published by the scoped override in
+// UGameEngine::Draw. Not DesiredFOV: during a zoom transition FovAngle is still interpolating toward it.
+ENGINE_API extern FLOAT GAutoFovFrameBase;
+
+// AutoFOVUI: HUD auto-scale.
+//
+// The HUD sizes its widgets off the canvas width (HudBase.uc, `Scaling = 24*C.ClipX*HudScale/1600`), so a
+// wide window inflates every element while the space between them grows too (overlap on 21:9+). This
+// scales the game's own global `HudScale` by Ref/Aspect, so ClipX cancels out of that formula and size
+// follows height. Positions are untouched, so corner-anchored widgets stay in the corners, for any HUD
+// (HudScale is declared on the base Engine.HUD class and every subclass inherits it).
+//
+// Clamped at 1: at or below the reference aspect the factor is exactly 1.0, so narrow or tall windows
+// render as stock (the stock sizing already shrinks the HUD as the aspect gets taller).
+//
+// Applied as a scoped multiply around the HUD's PostRender and restored immediately: the HUD script
+// itself mutates HudScale mid-render (HudBDeathMatch.uc saves/forces 1/restores, and multiplies by 0.67),
+// and nothing may persist the factor into the player's config.
+ENGINE_API FLOAT ufrontHudScaleFactor( INT SizeX, INT SizeY );
+
+#endif // UFRONT_AUTOFOV_H

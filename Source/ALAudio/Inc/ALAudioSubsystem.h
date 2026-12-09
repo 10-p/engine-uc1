@@ -14,17 +14,36 @@ Revision history:
 	Dependencies.
 ------------------------------------------------------------------------------------*/
 
+#ifdef __EMSCRIPTEN__
+// The web links openal-soft statically; include its headers for the function declarations FindProcs binds
+// to directly.
+#include <AL/al.h>
+#include <AL/alc.h>
+#else
 #include "altypes.h"
 #include "alctypes.h"
 typedef struct ALCdevice_struct ALCdevice;
 typedef struct ALCcontext_struct ALCcontext;
-#if __WIN32__
+#endif
+
+// EAX on every platform: the OpenAL shipped everywhere (openal-soft) implements EAX 2.0-5.0 itself. Whether
+// it is there is decided at run time by the library: the EAX3.0 extension string and EAXSet/EAXGet in
+// alGetProcAddress (UALAudioSubsystem::Init). A build of it without EAX reports neither.
+//
+// Windows gets GUID from <windows.h>; everywhere else it is eax.h's layout with 32-bit fields, declared here
+// first because the EAXSet/EAXGet typedefs below need it (eax.h's own copy is behind the same guard).
+#if !defined(_WIN32) && !defined(GUID_DEFINED)
+#define GUID_DEFINED
+typedef struct _GUID
+{
+	unsigned int	Data1;
+	unsigned short	Data2;
+	unsigned short	Data3;
+	unsigned char	Data4[8];
+} GUID;
+#endif
 typedef ALenum (*EAXSet)(const GUID*, ALuint, ALuint, ALvoid*, ALuint);
 typedef ALenum (*EAXGet)(const GUID*, ALuint, ALuint, ALvoid*, ALuint);
-#else
-//#include <AL/altypes.h>
-//#include <AL/alctypes.h>
-#endif
 
 /*------------------------------------------------------------------------------------
 	Helpers
@@ -41,12 +60,14 @@ typedef ALenum (*EAXGet)(const GUID*, ALuint, ALuint, ALvoid*, ALuint);
 #define DISTANCE_FACTOR ( 0.01875f )
 //#define DISTANCE_FACTOR (( 2.f / 254.f ) / ( 0.0254f / 2.f ))
 
+// AL_DLL is the OpenAL Soft built with the engine (beside the binary); the fallback is the system's.
 #if __WIN32__
+// OpenAL32.dll on both widths: the name cmake/OpenALMingw.cmake stages OpenAL Soft under, beside the exe.
 #define AL_DLL TEXT("OpenAL32.dll")
 #define AL_DEFAULT_DLL TEXT("DefOpenAL32.dll")
 #else
 #define AL_DLL TEXT("libopenal.so")
-#define AL_DEFAULT_DLL TEXT("openal.so")
+#define AL_DEFAULT_DLL TEXT("libopenal.so.1")
 #endif
 /*------------------------------------------------------------------------------------
 	UGenericAudioSubsystem.
@@ -148,7 +169,8 @@ class ALAUDIO_API UALAudioSubsystem : public UAudioSubsystem
 				UseMMSYSTEM,
 				UseDefaultDriver,
 				DisablePitch,
-				UseLowQualitySound;
+				UseLowQualitySound,
+				UseHRTF;			// headphone virtualisation; the player's choice, off by default
     DWORD       RenderFlags; // sjs
 
 
@@ -214,7 +236,13 @@ class ALAUDIO_API UALAudioSubsystem : public UAudioSubsystem
 	void SetI3DL2Listener( UI3DL2Listener* Listener );
 	UBOOL alError( TCHAR* Text, UBOOL Log = true );
 
-	// Dynamic binding.
+	// Dynamic binding: the entry points are class members, so on the web (openal-soft linked statically) FindProcs
+	// can bind each to the global function of the same name.
+	#define AL_EXT(name) static UBOOL SUPPORTS##name;
+	#define AL_PROC(ext,ret,func,parms) static ret (CDECL *func)parms;
+	#include "ALFuncs.h"
+	#undef AL_EXT
+	#undef AL_PROC
 	void FindProc( void*& ProcAddress, char* Name, char* SupportName, UBOOL& Supports, UBOOL AllowExt );
 	void FindProcs( UBOOL AllowExt );
 	UBOOL FindExt( const TCHAR* Name );

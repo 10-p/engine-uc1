@@ -1,6 +1,8 @@
 #include "xForceFeedback.h"
 
-#ifdef WIN32
+// IFC is Immersion's force-feedback SDK, a Windows-only library that is not in this tree, so only an
+// MSVC build with Epic's project compiles this.
+#if defined(WIN32) && defined(_MSC_VER)
 #define __IFC__
 #endif
 

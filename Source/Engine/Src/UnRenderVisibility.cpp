@@ -15,10 +15,6 @@
 
 static DWORD	CurrentVisibilityTag = 0;
 
-#if ((__INTEL__) && (!defined __GNUC__))
-#define __HAS_SSE__ 1
-#endif
-
 //WD: added xmmintrin.h for SSE/SSE2 intrinsics
 #if __HAS_SSE__
 #include <xmmintrin.h>

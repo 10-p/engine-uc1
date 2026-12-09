@@ -24,19 +24,20 @@
 ** this software for any purpose.
 */
 
-#if __GNUG__ || (__ICC && linux)
+#if __GNUC__ || (__INTEL_COMPILER && linux)
 
+#include <assert.h>
 #include <sys/types.h>
 #include <sys/time.h>
 #include <unistd.h>
-#include "UnUnix.h"
 #include <string.h>
+#include "Core.h"
 
 /*----------------------------------------------------------------------------
 	Private definitions.
 ----------------------------------------------------------------------------*/
 
-typedef unsigned long   unsigned32;
+typedef unsigned int    unsigned32;
 typedef unsigned short  unsigned16;
 typedef unsigned char   unsigned8;
 typedef unsigned char   byte;
@@ -100,6 +101,11 @@ void get_ieee_node_identifier( byte* nodeid )
 	unsigned16 random16;
 
 	ip32 = appGetLocalIP();
+	if (ip32 == 0)
+	{
+		((unsigned16 *) &ip32)[0] = true_random();
+		((unsigned16 *) &ip32)[1] = true_random();
+	}
 	random16 = true_random();
 
     *(unsigned32*)(&nodeid[0]) = ip32;
@@ -248,6 +254,11 @@ true_random(void)
 void
 uuid_init(void)
 {
+  assert(sizeof(unsigned32) == 4);
+  assert(sizeof(unsigned16) == 2);
+  assert(sizeof(unsigned8) == 1);
+  assert(sizeof(byte) == 1);
+
   true_random_init();
   get_system_time(&time_last);
 #ifdef NONVOLATILE_CLOCK

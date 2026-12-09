@@ -149,6 +149,10 @@ void UDownload::DownloadDone()
 			CacheIni.SetString( TEXT("Cache"), Info->Guid.String(), *(*Info->URL) ? *Info->URL : Info->Parent->GetName(), IniName );
 
 			appSprintf( Msg, TEXT("Received '%s'"), Info->Parent->GetName() );
+			// Log it too, one line per package received (NotifyProgress only reaches the screen). The web
+			// page does not key its download-cache flush on this line: it flushes once per level
+			// ("Bringing ... up").
+			debugf( TEXT("%s"), Msg );
 			Connection->Driver->Notify->NotifyProgress( TEXT(""), TEXT("Success"), Msg, 4.f );
 			Connection->Driver->Notify->NotifyReceivedFile( Connection, PackageIndex, Error, 0 );
 		}

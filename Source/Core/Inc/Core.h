@@ -89,6 +89,38 @@ public:
 	#define SUPPORTS_PRAGMA_PACK 0
 #endif
 
+#ifdef _WIN64
+  #if 1 //!!! FIXME: Where is this defined? ((defined _AMD64) || (defined AMD64))
+    #ifndef __x86_64__
+      #define __x86_64__ 1
+    #endif
+  #else
+    #error Not a Hammer build? You might have problems.
+  #endif
+#endif
+
+#if (defined __x86_64__) || (defined __aarch64__) || (defined __LP64__)
+    // 64-bit if x86_64 (Unix/_WIN64-mapped above), arm64 (__aarch64__), or any LP64 target.
+    // wasm32 (web) is ILP32 and stays PLATFORM_32BITS.
+    #define PLATFORM_64BITS 1
+#else
+    #define PLATFORM_32BITS 1
+#endif
+
+// UE_FAIL_SOFT_LOAD: on the web and Android a missing, corrupt or incompatible package makes the load
+// return NULL with a [PACKAGE-LOAD] warning instead of throwing, and a bad startup map or a failed join
+// returns to the menu. Native builds keep Epic's fatal errors.
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+	#define UE_FAIL_SOFT_LOAD 1
+#else
+	#define UE_FAIL_SOFT_LOAD 0
+#endif
+
+#if ((PLATFORM_64BITS) && (!SUPPORTS_PRAGMA_PACK))
+#error You really need SUPPORTS_PRAGMA_PACK on 64-bit systems.
+#endif
+
+
 // Compiler specific include.
 #if __GCN__
 	#ifdef EMU
@@ -119,13 +151,44 @@ public:
 
 
 // OS specific include.
-#if __UNIX__
+// OS specific include. The header follows the source: UnUnix.cpp is the platform layer for every
+// non-MSVC target, Windows/MinGW included, so its prototypes (appGetLocalIP, appUnixPath, ...) are
+// visible there too.
+#if __UNIX__ || defined(__MINGW32__)
 	#include "UnUnix.h"
 #ifndef __MWERKS__
 	#include <signal.h>
 #endif
 #endif
 
+// SSE or not?
+//
+// UE_MSVC_NO_MMX: this compiler has no MMX intrinsics (MSVC x64, which dropped `__m64`). Epic wrote
+// second copies of three inner loops for it that read a packed `__m128i` back through `m128i_u32`, an
+// MSVC extension. GCC keeps MMX on x86-64 and its `__m128i` has no members, so a GCC build (MinGW, which
+// defines `_WIN64` too) keeps the MMX loops.
+#if defined(_WIN64) && defined(_MSC_VER)
+  #define UE_MSVC_NO_MMX 1
+#else
+  #define UE_MSVC_NO_MMX 0
+#endif
+
+#if ((__INTEL__) && (!NO_SSE_SUPPORT) && !defined(UE_NO_X86_INTRIN))
+  #define __HAS_SSE__ 1
+  #if defined(__GNUC__)
+    #include <xmmintrin.h>
+    #include <mmintrin.h>
+    // Compatibility shim for Intel fvec.h types/functions used by engine SSE code.
+    typedef __m128 F32vec4;
+    #define _MM_ALIGN16 __attribute__((aligned(16)))
+    inline __m128 cmple(__m128 a, __m128 b) { return _mm_cmple_ps(a, b); }
+    inline __m128 cmpgt(__m128 a, __m128 b) { return _mm_cmpgt_ps(a, b); }
+    inline int move_mask(__m128 a) { return _mm_movemask_ps(a); }
+  #else
+    #include <fvec.h>
+  #endif
+  #include <emmintrin.h>
+#endif
 
 // Global constants.
 enum {MAXBYTE		= 0xff       };
@@ -177,6 +240,10 @@ enum ERunningOS
 #else
 	#ifndef _TCHAR_DEFINED
 		typedef ANSICHAR  TCHAR;
+		typedef ANSICHARU TCHARU;
+	#elif defined(_WIN32)
+		// MinGW's <tchar.h>, reached through the Win32 headers, sets _TCHAR_DEFINED and supplies TCHAR
+		// (== char here, NO_UNICODE_OS_SUPPORT), but not UE's TCHARU, which the branch above skipped.
 		typedef ANSICHARU TCHARU;
 	#endif
 	#undef TEXT
@@ -328,6 +395,9 @@ public:
 	virtual void SetInt( const TCHAR* Section, const TCHAR* Key, INT Value, const TCHAR* Filename=NULL )=0;
 	virtual void SetFloat( const TCHAR* Section, const TCHAR* Key, FLOAT Value, const TCHAR* Filename=NULL )=0;
 	virtual void SetString( const TCHAR* Section, const TCHAR* Key, const TCHAR* Value, const TCHAR* Filename=NULL, UBOOL UniqueKey = 1 )=0; // gam
+	// A value for this session only: the file keeps its own value until CommitSessionStrings.
+	virtual void SetSessionString( const TCHAR* Section, const TCHAR* Key, const TCHAR* Value, const TCHAR* Filename=NULL )=0;
+	virtual void CommitSessionStrings()=0;
 	virtual void Flush( UBOOL Read, const TCHAR* Filename=NULL )=0;
 	virtual void UnloadFile( const TCHAR* Filename )=0;
 	virtual void Detach( const TCHAR* Filename )=0;
@@ -469,6 +539,26 @@ public:
 	virtual INT CompareFileTimes( const TCHAR* FileA, const TCHAR* FileB )=0;
     // --- gam
     virtual const TCHAR *CalcHomeDir(void) { return(appBaseDir()); }
+
+	// rjp --
+	virtual UBOOL GetDriveLetters( FString& Drives ) const { return false; }
+	virtual UBOOL IsCaseSensitive()                  const { return true;  }
+	// -- rjp
+
+	// Get file's last modification time. Return 0 if can't be determined, 1 if it can.
+	//  Set output vars:
+	//   Hours: 0-23
+	//   Minutes: 0-59
+	//   Secs: 0-59
+	//   Day: as a day of the month (1 - 31)
+	//   Month: as month of year (1 - 12)
+	//   Year: Full 4+ digits.
+	virtual UBOOL GetFileLastModTime( const TCHAR* FakeFilename, DWORD &Hours, DWORD &Minutes, DWORD &Secs, DWORD &Day, DWORD &Month, DWORD &Year ) { return 0; }
+
+	// Where user files (log, User.ini, saves, cache) land, already resolved and with no side effects
+	// (unlike CalcHomeDir, which mkdirs). A manager with no home-dir redirect writes next to the game.
+	// Last in the class, so every earlier vtable slot stays where it was.
+	virtual const TCHAR *GetUserDir(void) { return(appBaseDir()); }
 };
 
 //
@@ -494,6 +584,30 @@ struct FStream
 	INT		Used;
 	INT		EndOfFile;
 	EFileStreamType	Type;
+};
+
+// A recursive mutex (UnUnix.cpp) and its scoped lock.
+class CORE_API FCriticalSection
+{
+public:
+	FCriticalSection();
+	~FCriticalSection();
+
+	void Lock();
+	void Unlock();
+
+private:
+	void* Handle;
+};
+
+class CORE_API FScopeCriticalSection
+{
+public:
+	FScopeCriticalSection(FCriticalSection* InCriticalSection);
+	~FScopeCriticalSection();
+
+private:
+	FCriticalSection* CriticalSection;
 };
 
 class CORE_API FFileStream
@@ -525,6 +639,16 @@ private:
 	FFileStream() {}
 	~FFileStream() {}
 };
+
+// Serialises gethostbyname, which the resolver thread and the game thread both call.
+CORE_API extern FCriticalSection *gethostbyname_mutex;
+
+#ifdef __EMSCRIPTEN__
+// The web runs no file streaming thread: ALAudio's update reads the requested chunks on the engine thread, and
+// FFileStream::Destroy closes the streams.
+CORE_API void appServiceFileStreams();
+CORE_API void appFinishFileStreams();
+#endif
 
 class FEdLoadError;
 
@@ -577,6 +701,7 @@ CORE_API extern UBOOL					GIsSlowTask;
 CORE_API extern UBOOL					GIsGuarded;
 CORE_API extern UBOOL					GIsRequestingExit;
 CORE_API extern UBOOL					GIsStrict;
+CORE_API extern UBOOL					GUfrontLog; // -UFRONTLOG: the port's diagnostic and repeated log lines are written too.
 CORE_API extern UBOOL                   GScriptEntryTag;
 CORE_API extern UBOOL                   GLazyLoad;
 CORE_API extern UBOOL					GUnicode;
@@ -593,7 +718,13 @@ CORE_API extern	UDebugger*				GDebugger; //DEBUGGER
 CORE_API extern UBOOL                   GTransientNaming; // sjs
 CORE_API extern UBOOL                   GIsSoaking; // gam
 CORE_API extern UBOOL					GIsBenchmarking;
-CORE_API extern QWORD					GBaseCyles; // sjs
+// The launcher's time step: real time, or a fixed step (-FIXEDFPS=<n>, -BENCHMARK, -RECORDMOVIE).
+CORE_API extern FLOAT					GDeltaTime;
+CORE_API extern UBOOL					GUseFixedTimeStep;
+CORE_API extern FLOAT					GFixedTimeStep;
+CORE_API extern UBOOL					GIsRecordingMovie;
+CORE_API extern DOUBLE					GCurrentTime;
+CORE_API extern QWORD					GBaseCycles; // sjs
 CORE_API extern QWORD					GMakeCacheIDIndex;
 // gam ---
 CORE_API extern TCHAR                   GBuildLabel[1024];
@@ -606,6 +737,13 @@ CORE_API extern	TCHAR					GUserIni[1024];
 CORE_API extern FLOAT					NEAR_CLIPPING_PLANE;
 CORE_API extern FLOAT					FAR_CLIPPING_PLANE;
 CORE_API extern UBOOL					GIsOpenGL;
+CORE_API extern UBOOL					GIsOpenGLRevComps;		// The GL device takes vertex colours as ABGR.
+CORE_API extern UBOOL					GIsPixomatic;			// The render device is Pixomatic (PixoDrv).
+CORE_API extern DWORD					GGPUDeviceID;			// The render device's GPU, as its device reports it.
+CORE_API extern DWORD					GGPUVendorID;
+CORE_API extern	QWORD					GFileManagerBytesRead;	// Bytes the file manager has read, and the time it took.
+CORE_API extern FLOAT					GFileManagerLoadingTime;
+CORE_API extern UBOOL					GHackNoDepthTestRenderTarget;	// The next render target is a scripted texture: no depth test.
 CORE_API extern ERunningOS				GRunningOS;
 
 // Per module globals.

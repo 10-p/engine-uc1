@@ -78,6 +78,11 @@ CORE_API UBOOL appIsDebuggerPresent();
 -----------------------------------------------------------------------------*/
 
 CORE_API void* appGetDllHandle( const TCHAR* DllName );
+// Load a genuine external library (OpenAL, a driver), as opposed to an engine package: appGetDllHandle
+// answers "is this package in the exe?", which on a static Windows build is always yes, and pointed at a
+// file name it would LoadLibrary the retail 2004 DLLs of a UT2004 System\ directory. Returns NULL when
+// the library is absent (ALAudio then runs without sound).
+CORE_API void* appGetSystemDllHandle( const TCHAR* DllName );
 CORE_API void appFreeDllHandle( void* DllHandle );
 CORE_API void* appGetDllExport( void* DllHandle, const TCHAR* ExportName );
 CORE_API void appLaunchURL( const TCHAR* URL, const TCHAR* Parms=NULL, FString* Error=NULL );
@@ -108,7 +113,7 @@ CORE_API FString appClipboardPaste();
 //
 
 #if _DEBUG || !DO_GUARD || __UNIX__
-#if __PSX2_EE__ || __GCN__ || /* FIXME: */ __LINUX__
+#if __PSX2_EE__ || __GCN__ || __UNIX__
 	#define guard(func)			{
 #else
 	#define guard(func)			{static const TCHAR __FUNC_NAME__[]=TEXT(#func);
@@ -307,6 +312,9 @@ inline UBOOL appIsAlnum( TCHAR c )
 }
 // gam ---
 #include <ctype.h>
+#if UNICODE
+#include <wctype.h>
+#endif
 inline UBOOL appIsSpace( TCHAR c )
 {
 #if UNICODE
@@ -321,10 +329,11 @@ inline UBOOL appIsSpace( TCHAR c )
 	String functions.
 -----------------------------------------------------------------------------*/
 
-CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str, ANSICHAR* ACh=NULL );
-CORE_API const UNICHAR* appToUnicode( const TCHAR* Str, UNICHAR* UCh=NULL );
-CORE_API const TCHAR* appFromAnsi( const ANSICHAR* Str, TCHAR* TCh=NULL );
-CORE_API const TCHAR* appFromUnicode( const UNICHAR* Str, TCHAR* TCh=NULL );
+#define STATICSTRINGLENGTH 1024 // rjp
+CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str, ANSICHAR* ACh=NULL, INT maxlen = STATICSTRINGLENGTH );
+CORE_API const UNICHAR* appToUnicode( const TCHAR* Str, UNICHAR* UCh=NULL, INT maxlen = STATICSTRINGLENGTH );
+CORE_API const TCHAR* appFromAnsi( const ANSICHAR* Str, TCHAR* TCh=NULL, INT maxlen = STATICSTRINGLENGTH );
+CORE_API const TCHAR* appFromUnicode( const UNICHAR* Str, TCHAR* TCh=NULL, INT maxlen = STATICSTRINGLENGTH );
 CORE_API UBOOL appIsPureAnsi( const TCHAR* Str );
 
 CORE_API TCHAR* appStrcpy( TCHAR* Dest, const TCHAR* Src );
@@ -416,6 +425,15 @@ CORE_API UBOOL ParseUBOOL( const TCHAR* Stream, const TCHAR* Match, UBOOL& OnOff
 CORE_API UBOOL ParseObject( const TCHAR* Stream, const TCHAR* Match, class UClass* Type, class UObject*& DestRes, class UObject* InParent );
 CORE_API UBOOL ParseLine( const TCHAR** Stream, TCHAR* Result, INT MaxLen, UBOOL Exact=0 );
 CORE_API UBOOL ParseLine( const TCHAR** Stream, FString& Resultd, UBOOL Exact=0 );
+// Is this command-line token a global option (`Key=Value`) rather than a URL? The startup code takes the
+// first token that does not start with '-' as the map/URL to browse, and a launcher may pass a global
+// option such as `CPUSPEED=3000` first. A `Key=Value` token is an option wherever it sits; a URL that
+// carries options spells them after a '?' (`DM-Rankin?Game=X`), which tells the two apart.
+CORE_API UBOOL appIsGlobalOptionToken( const TCHAR* Token );
+// Apply every `-ini:<File>:[<Section>]:<Key>=<Value>` token on the command line (the launcher sends, for
+// example, `-ini:User:[DefaultPlayer]:Name=<player>`). `User` / `System` are the config cache's generic
+// file names; no ini path is hardcoded. Call once, right after GConfig->Init.
+CORE_API void appApplyIniOverrides();
 CORE_API UBOOL ParseToken( const TCHAR*& Str, TCHAR* Result, INT MaxLen, UBOOL UseEscape );
 CORE_API UBOOL ParseToken( const TCHAR*& Str, FString& Arg, UBOOL UseEscape );
 CORE_API FString ParseToken( const TCHAR*& Str, UBOOL UseEscape );
@@ -426,6 +444,7 @@ CORE_API UBOOL ParseParam( const TCHAR* Stream, const TCHAR* Param );
 	Math functions.
 -----------------------------------------------------------------------------*/
 
+#if !DEFINED_appMathIntrinsics
 CORE_API DOUBLE appExp( DOUBLE Value );
 CORE_API DOUBLE appLoge( DOUBLE Value );
 CORE_API DOUBLE appFmod( DOUBLE A, DOUBLE B );
@@ -442,6 +461,7 @@ CORE_API UBOOL appIsNan( DOUBLE Value );
 CORE_API void appRandInit( INT Seed );
 CORE_API INT appRand();
 CORE_API FLOAT appFrand();
+#endif
 
 #if !DEFINED_appSRandInit
 CORE_API void appSRandInit( INT );
@@ -451,6 +471,7 @@ CORE_API void appSRandInit( INT );
 CORE_API FLOAT appSRand();
 #endif
 
+#if !DEFINED_appMathIntrinsics
 #if !DEFINED_appRound
 CORE_API INT appRound( FLOAT Value );
 #endif
@@ -466,6 +487,7 @@ CORE_API INT appCeil( FLOAT Value );
 #if !DEFINED_appFractional
 CORE_API FLOAT appFractional( FLOAT Value );
 #endif
+#endif  // !DEFINED_appMathIntrinsics
 
 /*-----------------------------------------------------------------------------
 	Array functions.
@@ -506,19 +528,35 @@ CORE_API void appMemzero( void* Dest, INT Count );
 //
 // C++ style memory allocation.
 //
-inline void* operator new( unsigned int Size, const TCHAR* Tag )
+// UE_REPLACEMENT_ALLOC: these six are the replaceable global forms, and a replacement operator new/delete
+// may not be `inline` (clang: -Winline-new-delete). Declared plainly they are emitted out of line as weak
+// symbols whenever the compiler does not inline them (at -O0, always), and wasm-ld then resolves the
+// program-wide operator new to one of them: Emscripten's WasmFS static initializer (priority 100, long
+// before appInit) would allocate through GMalloc while it is still MallocError and returns NULL
+// (OpenFileState::create then dies with bad_weak_ptr). Forced inline, -O0 behaves as -O3: engine
+// allocations go to appMalloc, system allocations to libc++. The placement form
+// `operator new(size_t, const TCHAR*)` is not a replacement function and is left alone.
+//
+#define UE_REPLACEMENT_ALLOC __attribute__((always_inline))
+inline void* operator new( size_t Size, const TCHAR* Tag )
 {
 	guardSlow(new);
 	return appMalloc( Size, Tag );
 	unguardSlow;
 }
-inline void* operator new( unsigned int Size )
+UE_REPLACEMENT_ALLOC inline void* operator new( size_t Size )
 {
 	guardSlow(new);
 	return appMalloc( Size, TEXT("new") );
 	unguardSlow;
 }
-inline void operator delete( void* Ptr )
+UE_REPLACEMENT_ALLOC inline void operator delete( void* Ptr )
+{
+	guardSlow(delete);
+	appFree( Ptr );
+	unguardSlow;
+}
+UE_REPLACEMENT_ALLOC inline void operator delete( void* Ptr, size_t )
 {
 	guardSlow(delete);
 	appFree( Ptr );
@@ -526,19 +564,25 @@ inline void operator delete( void* Ptr )
 }
 
 #if PLATFORM_NEEDS_ARRAY_NEW
-inline void* operator new[]( unsigned int Size, const TCHAR* Tag )
+inline void* operator new[]( size_t Size, const TCHAR* Tag )
 {
 	guardSlow(new);
 	return appMalloc( Size, Tag );
 	unguardSlow;
 }
-inline void* operator new[]( unsigned int Size )
+UE_REPLACEMENT_ALLOC inline void* operator new[]( size_t Size )
 {
 	guardSlow(new);
 	return appMalloc( Size, TEXT("new") );
 	unguardSlow;
 }
-inline void operator delete[]( void* Ptr )
+UE_REPLACEMENT_ALLOC inline void operator delete[]( void* Ptr )
+{
+	guardSlow(delete);
+	appFree( Ptr );
+	unguardSlow;
+}
+UE_REPLACEMENT_ALLOC inline void operator delete[]( void* Ptr, size_t )
 {
 	guardSlow(delete);
 	appFree( Ptr );

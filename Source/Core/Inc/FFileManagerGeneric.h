@@ -10,8 +10,10 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
-// for compression
-#include "../../zlib/zlib.h"
+// for compression — the bundled zlib (Core links its target; consumers like ALAudio
+// include this header without linking zlib, so use the vendored path, not <zlib.h>
+// which would grab a system copy on native and is absent under Emscripten).
+#include "../../../Thirdparty/zlib/zlib.h"
 
 /*-----------------------------------------------------------------------------
 	File Manager.

@@ -129,9 +129,18 @@ FLOAT FSoundData::GetPeriod()
 		if( WaveInfo.ReadWaveInfo(*this) )
 		{
 			#define DEFAULT_FREQUENCY (22050)
-			INT DurDiv =  *WaveInfo.pChannels * *WaveInfo.pBitsPerSample  * *WaveInfo.pSamplesPerSec;  
-			if ( DurDiv ) Period = *WaveInfo.pWaveDataSize * 8.f / (FLOAT)DurDiv;
-		}	
+			// These WaveInfo pointers point at raw WAV-header offsets that are not naturally aligned
+			// (an unaligned dereference is undefined behaviour, and a SIGBUS on ARM): each field is read
+			// via appMemcpy into an aligned local.
+			_WORD Channels = 0, BitsPerSample = 0;
+			DWORD SamplesPerSec = 0, WaveDataSize = 0;
+			appMemcpy( &Channels,      WaveInfo.pChannels,      sizeof(Channels) );
+			appMemcpy( &BitsPerSample, WaveInfo.pBitsPerSample, sizeof(BitsPerSample) );
+			appMemcpy( &SamplesPerSec, WaveInfo.pSamplesPerSec, sizeof(SamplesPerSec) );
+			appMemcpy( &WaveDataSize,  WaveInfo.pWaveDataSize,  sizeof(WaveDataSize) );
+			INT DurDiv = Channels * BitsPerSample * SamplesPerSec;
+			if ( DurDiv ) Period = WaveDataSize * 8.f / (FLOAT)DurDiv;
+		}
 		return Period;
 	} else {
 		// Ensure the data is present.

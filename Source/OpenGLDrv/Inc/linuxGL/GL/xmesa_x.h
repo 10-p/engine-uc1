@@ -89,3 +89,4 @@ typedef XColor       XMesaColor;
 #define CHECK_FOR_HPCR(__v)     XInternAtom(__v->display, "_HP_RGB_SMOOTH_MAP_LIST", True)
 
 #endif
+

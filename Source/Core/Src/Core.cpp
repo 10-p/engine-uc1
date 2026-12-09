@@ -93,6 +93,8 @@ class CORE_API FThrowOut : public FOutputDevice
 public:
 	void Serialize( const TCHAR* V, EName Event )
 	{
+		// Print the error before the throw: if nothing catches it, this line is the only trace of it.
+		printf("[ENGINE-ERROR] %s\n", appToAnsi(V));
 		throw( V );
 	}
 } ThrowOut;
@@ -164,6 +166,7 @@ CORE_API UBOOL					GIsRunning=0;					/* Whether execution is happening within Ma
 CORE_API UBOOL					GIsSlowTask=0;					/* Whether there is a slow task in progress */
 CORE_API UBOOL					GIsRequestingExit=0;			/* Indicates that MainLoop() should be exited at the end of the current iteration */
 CORE_API UBOOL					GIsStrict=0;					/* Causes all UnrealScript execution warnings to be fatal errors */
+CORE_API UBOOL					GUfrontLog=0;					/* -UFRONTLOG: the port's diagnostic and repeated log lines are written too */
 CORE_API UBOOL					GScriptEntryTag=0;				/* Number of recursive UnrealScript calls currently on the stack */
 CORE_API UBOOL					GLazyLoad=0;					/* Whether TLazyLoad arrays should be lazy-loaded or not */
 CORE_API UBOOL					GShowBuildLabel=1;				/* Used to show/hide the build label from private builds */
@@ -178,7 +181,12 @@ CORE_API UDebugger*				GDebugger=NULL;					//DEBUGGER /* Unrealscript Debugger *
 CORE_API UBOOL                  GTransientNaming=0;             // sjs - enable this to generate unique names for transient objects
 CORE_API UBOOL                  GIsSoaking=0;                   // gam - I like lentils.
 CORE_API UBOOL					GIsBenchmarking=0;				/* Whether we are in benchmark mode or not */
-CORE_API QWORD      		    GBaseCyles=0;                   // sjs - used for appSeconds delta
+CORE_API FLOAT					GDeltaTime						= 0;
+CORE_API UBOOL					GUseFixedTimeStep				= 0;
+CORE_API FLOAT					GFixedTimeStep					= 0;
+CORE_API UBOOL					GIsRecordingMovie				= 0;
+CORE_API DOUBLE					GCurrentTime					= 0;
+CORE_API QWORD      		    GBaseCycles=0;                   // sjs - used for appSeconds delta
 CORE_API QWORD					GMakeCacheIDIndex=0;			/* Cache ID */
 // gam ---
 CORE_API TCHAR                  GBuildLabel[1024]	= TEXT("No Label");
@@ -191,6 +199,13 @@ CORE_API TCHAR					GUserIni[1024]		= TEXT("");
 CORE_API FLOAT					NEAR_CLIPPING_PLANE	= 10.0f;
 CORE_API FLOAT					FAR_CLIPPING_PLANE  = 65536.f;
 CORE_API UBOOL					GIsOpenGL = 0;
+CORE_API UBOOL					GIsOpenGLRevComps				= 0;
+CORE_API UBOOL					GIsPixomatic					= 0;
+CORE_API DWORD					GGPUDeviceID					= 0;
+CORE_API DWORD					GGPUVendorID					= 0;
+CORE_API QWORD					GFileManagerBytesRead			= 0;
+CORE_API FLOAT					GFileManagerLoadingTime			= 0;
+CORE_API UBOOL					GHackNoDepthTestRenderTarget	= 0;
 CORE_API ERunningOS				GRunningOS = OS_UNKNOWN;
 
 // Unicode.

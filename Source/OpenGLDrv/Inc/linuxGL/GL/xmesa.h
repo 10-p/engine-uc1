@@ -370,3 +370,4 @@ extern GLboolean XMesaSetFXmode( GLint mode );
 
 
 #endif
+

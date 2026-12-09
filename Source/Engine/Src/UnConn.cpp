@@ -836,6 +836,54 @@ void UNetConnection::Tick()
 		}
 
 		// Init counters.
+		// One line per 10 s window, the same window as the WebRTC driver's receive accumulator.
+		//
+		// The prefix and field order are load-bearing: the E2E measures network health by scraping this
+		// line (`Client: In=(\d+)B/s`, and a REPLICATING milestone on the sibling line in UnLevTic.cpp).
+		// Keep `In=`/`Out=` first and in this shape; the window detail is appended.
+		//
+		// The leading In=/Out= carry the window's peak, because the assertion reading them asks whether a
+		// bulk transfer happened (an average over 10 s would bury a burst). `samples`/`nonzero` are the
+		// engine's own per-STAT-INTERVAL counts, so a consumer keeps per-second resolution from one line.
+		if( InRate > 0 || OutRate > 0 )
+		{
+			DOUBLE LogNow = appSeconds();
+			if( UfrontLogWinStart == 0.0 )
+				UfrontLogWinStart = LogNow;
+			UfrontLogSamples++;
+			if( InRate > 0 )
+				UfrontLogNonzeroIn++;
+			UfrontLogInRate  += InRate;      UfrontLogOutRate += OutRate;
+			UfrontLogInPkts  += InPackets;   UfrontLogOutPkts += OutPackets;
+			UfrontLogPeakIn   = ::Max( UfrontLogPeakIn,  InRate );
+			UfrontLogPeakOut  = ::Max( UfrontLogPeakOut, OutRate );
+			UfrontLogWorstLoss= ::Max( UfrontLogWorstLoss, ::Max(InLoss, OutLoss) );
+			UfrontLogLagSum  += BestLag * 1000.f;
+			UfrontLogLagPeak  = ::Max( UfrontLogLagPeak, BestLag * 1000.f );
+
+			DOUBLE LogElapsed = LogNow - UfrontLogWinStart;
+			if( LogElapsed >= 10.0 && UfrontLogSamples > 0 )
+			{
+				if( GUfrontLog )
+					printf("[NET-TRAFFIC] %s: In=%.0fB/s/%.0fpkt/s Out=%.0fB/s/%.0fpkt/s Loss=%.0f%%/%.0f%% Channels=%d Lag=%.0fms  [%.0fs window: peak, avg In=%.0f Out=%.0f, lag avg=%.0fms peak=%.0fms, samples=%d nonzero=%d]\n",
+						Driver->ServerConnection ? "Client" : "Server",
+						UfrontLogPeakIn, UfrontLogInPkts/UfrontLogSamples,
+						UfrontLogPeakOut, UfrontLogOutPkts/UfrontLogSamples,
+						UfrontLogWorstLoss, UfrontLogWorstLoss,
+						OpenChannels.Num(),
+						UfrontLogLagPeak,
+						LogElapsed,
+						UfrontLogInRate/UfrontLogSamples, UfrontLogOutRate/UfrontLogSamples,
+						UfrontLogLagSum/UfrontLogSamples, UfrontLogLagPeak,
+						UfrontLogSamples, UfrontLogNonzeroIn);
+				UfrontLogWinStart = LogNow;
+				UfrontLogSamples = 0;
+				UfrontLogNonzeroIn = 0;
+				UfrontLogInRate = UfrontLogOutRate = UfrontLogInPkts = UfrontLogOutPkts = 0.f;
+				UfrontLogPeakIn = UfrontLogPeakOut = UfrontLogWorstLoss = 0.f;
+				UfrontLogLagSum = UfrontLogLagPeak = 0.f;
+			}
+		}
 		LagAcc			= 0;
 		BestLagAcc		= 9999;
 		InByteAcc		= 0;
@@ -905,6 +953,9 @@ void UNetConnection::HandleClientPlayer( APlayerController *PC )
 {
 	guard(UNetConnection::HandleClientPlayer);
 
+	if( GUfrontLog )
+		printf("[NET-TRAFFIC] Client: HandleClientPlayer — spawning local player, connection going OPEN\n");
+
 	// Hook up the Viewport to the new player actor.
 	UViewport* Viewport = NULL;
 	check(PC->GetLevel()->Engine->Client);
@@ -920,6 +971,10 @@ void UNetConnection::HandleClientPlayer( APlayerController *PC )
 	PC->RendMap	  = REN_DynLight;
 	PC->SetPlayer( Viewport );
 	debugf(TEXT("%s setplayer %s"),PC->GetName(), Viewport->GetName());
+	// Devnet diagnostic: the pointer the viewport now holds, so a later "unusable Viewport->Actor" can be
+	// matched against the object installed here.
+	debugf( NAME_DevNet, TEXT("[NET-DIAG] HandleClientPlayer: viewport %s -> actor %s (0x%08x, class %s)"),
+		Viewport->GetName(), PC->GetName(), (DWORD)(PTRINT)PC, PC->GetClass()->GetName() );
 	PC->GetLevel()->Engine->Client->Viewports(0)->Input->ResetInput();
 	PC->GetLevel()->Engine->Flush( 1 );
 	PC->Level->LevelAction = LEVACT_None;

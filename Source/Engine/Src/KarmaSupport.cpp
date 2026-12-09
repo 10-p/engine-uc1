@@ -1377,6 +1377,359 @@ void MEAPI KTermLevelKarma(ULevel* level)
 
 
 
+/*============================================================================
+	Karma state trace: one CSV row per simulated body per frame, identical engine
+	code on every target, so two builds' trajectories diff line by line (the
+	recovered Karma's call-level gates cannot see a defect in the trajectory the
+	calls add up to).
+
+	It refuses to run without -FIXEDFPS: KTickLevelKarma derives its full step and the
+	ragdolls' two half steps from DeltaSeconds, so two runs at different frame rates
+	integrate different equations. The refusal is a fatal error.
+
+	The key is the engine's actor array, not MdtWorld's bodyDict: the dict is keyed
+	on pointers and its order is an allocation artefact, while level->Actors is the
+	map's own order on every build, so (actor index, name, bone) means the same
+	thing on both sides of a diff.
+
+	  -FIXEDFPS=<n>        required (the trace runs use 30)
+	  -KTRACE=<path>       enable; CSV written here (relative = engine cwd)
+	  -KTRACEEVERY=<n>     log every n-th frame (default 1)
+	  -KTRACEFRAMES=<n>    stop after n logged frames (default 0 = unlimited)
+	  -KTRACEBONES         also log ragdoll bone bodies (off by default: they
+	                       respawn, so their actor indices churn and swamp the
+	                       diff with rows that have no counterpart)
+	  -KTRACECONTACTS      also log the contacts holding each body up (below)
+	  -KTRACECONSOLE       write the rows to stdout instead of the file
+
+	-KTRACECONTACTS: the B rows record state, a continuous quantity, so a last-bit
+	arithmetic difference and a discrete one (a contact one build generates and the
+	other does not) look alike there. Exact agreement followed by a step change of
+	order one is a decision flipping, and for a hover vehicle (held up by repulsor
+	line checks) that decision is a contact. The C row is the count and the K rows
+	are the contacts. Contact order is not meaningful (a body's constraints hang off
+	`MeDict`, an allocation-ordered dict): the rows are emitted in dict order and
+	`ktrace_contacts.py` sorts them before comparing.
+============================================================================*/
+
+static FILE*	GKTraceFile		= NULL;
+/* On a threaded wasm build the main thread's `FS` is not the filesystem the engine's worker
+   writes to, so a trace file cannot be read back from the page. -KTRACECONSOLE routes every row
+   through stdout instead, which Emscripten proxies to the main thread and the test harness
+   captures. Same format, same parser, one channel that exists on every target. */
+static UBOOL	GKTraceToConsole = 0;
+#define KTOUT(...)	do { if(GKTraceToConsole) printf(__VA_ARGS__); \
+						 else if(GKTraceFile) fprintf(GKTraceFile, __VA_ARGS__); } while(0)
+static INT		GKTraceEvery	= 1;
+static INT		GKTraceLimit	= 0;
+static INT		GKTraceFrame	= 0;
+static INT		GKTraceWritten	= 0;
+static UBOOL	GKTraceBones	= 0;
+static UBOOL	GKTraceContacts	= 0;
+static UBOOL	GKTraceTried	= 0;
+
+/* Naming the other side of a contact: a `MdtBodyID` carries no user data in this engine
+   (`KarmaModelUserData` hangs off the McdModel, not the body), so the way back from a contact's
+   second body to an actor is a map, rebuilt each traced frame from `level->Actors` (the order the
+   B rows are keyed on). A vehicle map has a few dozen bodies, so a linear scan is the whole cost. */
+struct KTraceLabel
+{
+	MdtBodyID		body;
+	const TCHAR*	name;
+	INT				actor;
+	INT				bone;
+};
+static TArray<KTraceLabel> GKTraceLabels;
+
+static const KTraceLabel* KTraceFindLabel(MdtBodyID body)
+{
+	for(INT i=0; i<GKTraceLabels.Num(); i++)
+		if(GKTraceLabels(i).body == body)
+			return &GKTraceLabels(i);
+	return NULL;
+}
+
+static void KTraceAddLabel(INT ActorIndex, const TCHAR* Name, INT BoneIndex, McdModelID model)
+{
+	if(!model)
+		return;
+	MdtBodyID body = McdModelGetBody(model);
+	if(!body)
+		return;
+
+	KTraceLabel L;
+	L.body	= body;
+	L.name	= Name;
+	L.actor	= ActorIndex;
+	L.bone	= BoneIndex;
+	GKTraceLabels.AddItem(L);
+}
+
+/* One body. %.9g round-trips a float exactly, so a diff that shows nothing is
+   evidence of bit-identity rather than of a narrow print format. */
+static void KTraceRow(INT ActorIndex, const TCHAR* Name, INT BoneIndex, McdModelID model)
+{
+	if(!model)
+		return;
+
+	MdtBodyID body = McdModelGetBody(model);
+	if(!body)
+		return;	/* static world geometry — a model with no body has no state to trace */
+
+	MeVector3 p, v, w;
+	MeVector4 q;
+	MdtBodyGetPosition(body, p);
+	MdtBodyGetQuaternion(body, q);
+	MdtBodyGetLinearVelocity(body, v);
+	MdtBodyGetAngularVelocity(body, w);
+
+	/* `enabled` matters: Karma auto-disables a body that has come to rest, so
+	   "sits still" and "sinks slowly" differ in this column before they differ
+	   visibly in position. */
+	KTOUT(
+		"B,%d,%d,%s,%d,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g\n",
+		GKTraceFrame, ActorIndex, appToAnsi(Name), BoneIndex,
+		(INT)MdtBodyIsEnabled(body),
+		(double)p[0], (double)p[1], (double)p[2],
+		(double)q[0], (double)q[1], (double)q[2], (double)q[3],
+		(double)v[0], (double)v[1], (double)v[2],
+		(double)w[0], (double)w[1], (double)w[2]);
+}
+
+/* One body's contacts. Walks the body's constraint list, keeps the ones that are contact
+   groups, and emits the group count, the total contact count, and one row per contact.
+   The penetration and the normal are part of the row: two builds can agree on "one contact
+   with the world" and disagree on its depth, and a repulsor's force is a function of the depth. */
+static void KTraceContactRows(INT ActorIndex, const TCHAR* Name, INT BoneIndex, McdModelID model)
+{
+	if(!model)
+		return;
+
+	MdtBodyID body = McdModelGetBody(model);
+	if(!body)
+		return;
+
+	/* Use appToAnsi's return value, never the buffer: on an ANSI build (TCHAR == char) it
+	   returns the input untouched and never writes the buffer. */
+	ANSICHAR SelfBuf[256];
+	const ANSICHAR* SelfA = appToAnsi(Name, SelfBuf, ARRAY_COUNT(SelfBuf));
+
+	INT NumGroups = 0, NumContacts = 0;
+
+	/* Walk `constraintDict` directly, not `MdtBodyGetFirstConstraint`: that accessor is
+	   declared in `MdtBody.h` but is not one of the objects the recovery covers, so a
+	   `USE_KARMA_DECOMP=ON` build would not link. KPhysic.cpp and KSkeletal.cpp walk the dict
+	   for the same job. */
+	MeDict* dict = &body->constraintDict;
+	for(MeDictNode* node = MeDictFirst(dict); node != NULL; node = MeDictNext(dict, node))
+	{
+		MdtConstraintID con = (MdtConstraintID)MeDictNodeGet(node);
+		MdtContactGroupID cg = MdtConstraintDCastContactGroup(con);
+		if(!cg)
+			continue;	/* hinges, ball-and-sockets, car wheels — real constraints, not contacts */
+
+		NumGroups++;
+
+		/* Where the group came from. Three code paths create contact groups on a body:
+
+		     nearfield   `CreateContactGroup` in KFarfield.cpp, from a collision pair; the
+		                 only one that calls `MdtContactGroupSetGenerator`, so a non-NULL
+		                 generator identifies it exactly. The generator is the `McdModelPair`,
+		                 so it also names the other model, which the second body cannot: a
+		                 contact against level geometry and one against a static mesh actor
+		                 both have a NULL second body.
+		     repulsor    KScript.cpp, `AKRepulsor`: a line check, one contact, no second body
+		     wheel       UnSVehicle.cpp, `SVehicleWheel`: the same shape */
+		MdtBodyID b0 = MdtContactGroupGetBody(cg, 0);
+		MdtBodyID b1 = MdtContactGroupGetBody(cg, 1);
+		MdtBodyID other = (b0 == body) ? b1 : b0;
+
+		ANSICHAR OtherBuf[256];
+		const ANSICHAR* OtherA;
+		const KTraceLabel* lbl = NULL;
+		McdModelPair* gen = (McdModelPair*)MdtContactGroupGetGenerator(cg);
+		if(gen)
+		{
+			/* The pair's own models, not the bodies: `model2` is the one with no body when the
+			   contact is against the world, and it still has an identity. */
+			McdModelID mine = McdModelGetBody(gen->model1) == body ? gen->model1 : gen->model2;
+			McdModelID them = (mine == gen->model1) ? gen->model2 : gen->model1;
+			AActor* a = KModelGetActor(them);
+			OtherA = a ? appToAnsi(a->GetName(), OtherBuf, ARRAY_COUNT(OtherBuf)) : "level";
+		}
+		else if(other)
+		{
+			lbl = KTraceFindLabel(other);
+			OtherA = lbl ? appToAnsi(lbl->name, OtherBuf, ARRAY_COUNT(OtherBuf)) : "unmapped";
+		}
+		else
+		{
+			/* No generator and no second body: the engine attached this one itself. */
+			OtherA = "attached";
+		}
+
+		for(MdtContactID c = MdtContactGroupGetFirstContact(cg);
+		    c != NULL;
+		    c = MdtContactGroupGetNextContact(cg, c))
+		{
+			MeVector3 cp, cn;
+			MdtContactGetPosition(c, cp);
+			MdtContactGetNormal(c, cn);
+
+			KTOUT("K,%d,%d,%s,%d,%s,%d,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g\n",
+				GKTraceFrame, ActorIndex, SelfA, BoneIndex,
+				OtherA, lbl ? lbl->bone : -1,
+				(double)cp[0], (double)cp[1], (double)cp[2],
+				(double)cn[0], (double)cn[1], (double)cn[2],
+				(double)MdtContactGetPenetration(c));
+			NumContacts++;
+		}
+	}
+
+	KTOUT("C,%d,%d,%s,%d,%d,%d\n",
+		GKTraceFrame, ActorIndex, SelfA, BoneIndex, NumGroups, NumContacts);
+}
+
+/* The one definition of "which bodies are in the trace", walked once per emitter. The bone
+   branch and the -KTRACEBONES rule live here only, so the label table, the B rows and the
+   contact rows agree on the body set (a mismatch would show up as contacts naming `unmapped`). */
+typedef void (*KTraceBodyFn)(INT ActorIndex, const TCHAR* Name, INT BoneIndex, McdModelID model);
+
+static void KTraceForEachBody(ULevel* level, KTraceBodyFn fn)
+{
+
+	for(INT i=0; i<level->Actors.Num(); i++)
+	{
+		AActor* Actor = level->Actors(i);
+		if(!Actor)
+			continue;
+
+		if(GKTraceBones &&
+		   Actor->Physics == PHYS_KarmaRagDoll &&
+		   Actor->Mesh && Actor->Mesh->IsA(USkeletalMesh::StaticClass()))
+		{
+			USkeletalMesh* skelMesh = Cast<USkeletalMesh>(Actor->Mesh);
+			USkeletalMeshInstance* inst = Cast<USkeletalMeshInstance>(skelMesh->MeshGetInstance(Actor));
+			if(inst)
+				for(INT b=0; b<inst->KSkelModels.Num(); b++)
+					fn(i, Actor->GetName(), b, inst->KSkelModels(b));
+			continue;
+		}
+
+		fn(i, Actor->GetName(), -1, Actor->getKModel());
+	}
+}
+
+static void KTraceLevel(ULevel* level, FLOAT FullTimestep, FLOAT SubTimestep, INT NumSubSteps)
+{
+	if(!GKTraceTried)
+	{
+		GKTraceTried = 1;
+
+		TCHAR Path[1024];
+		if(!Parse(appCmdLine(), TEXT("KTRACE="), Path, ARRAY_COUNT(Path)))
+			return;
+
+		if(!GUseFixedTimeStep)
+		{
+			/* Fatal: a trace taken at a variable timestep is a different simulation,
+			   not a noisy one, and would be diffed against another in good faith. */
+			appErrorf(TEXT("(Karma): -KTRACE requires -FIXEDFPS=<n>. KTickLevelKarma derives its ")
+			          TEXT("timesteps from DeltaSeconds, so two traces taken ")
+			          TEXT("at different frame rates integrate different equations and cannot be ")
+			          TEXT("compared."));
+			return;
+		}
+
+		Parse(appCmdLine(), TEXT("KTRACEEVERY="), GKTraceEvery);
+		Parse(appCmdLine(), TEXT("KTRACEFRAMES="), GKTraceLimit);
+		GKTraceBones = ParseParam(appCmdLine(), TEXT("KTRACEBONES"));
+		GKTraceContacts = ParseParam(appCmdLine(), TEXT("KTRACECONTACTS"));
+		if(GKTraceEvery < 1)
+			GKTraceEvery = 1;
+
+		GKTraceToConsole = ParseParam(appCmdLine(), TEXT("KTRACECONSOLE"));
+		if(!GKTraceToConsole)
+			GKTraceFile = fopen(appToAnsi(Path), "w");
+		if(!GKTraceToConsole && !GKTraceFile)
+		{
+			debugf(NAME_DevKarma, TEXT("(Karma): -KTRACE could not open '%s'."), Path);
+			return;
+		}
+		KTOUT("# ktrace v1  fixedstep=%.9g every=%d limit=%d bones=%d contacts=%d\n",
+			(double)GFixedTimeStep, GKTraceEvery, GKTraceLimit, (INT)GKTraceBones, (INT)GKTraceContacts);
+		KTOUT("# F,frame,fullstep,substep,numsubsteps\n");
+		KTOUT("# B,frame,actor,name,bone,enabled,px,py,pz,qx,qy,qz,qw,vx,vy,vz,wx,wy,wz\n");
+	KTOUT("# A,actor,name,class,physics,hasmodel,hasbody,bstatic\n");
+		KTOUT("# C,frame,actor,name,bone,groups,contacts\n");
+		KTOUT("# K,frame,actor,name,bone,other,otherbone,px,py,pz,nx,ny,nz,penetration\n");
+		debugf(NAME_DevKarma, TEXT("(Karma): KTRACE -> %s (every %d, limit %d, bones %d, contacts %d)"),
+			Path, GKTraceEvery, GKTraceLimit, (INT)GKTraceBones, (INT)GKTraceContacts);
+	}
+
+	if(!GKTraceFile && !GKTraceToConsole)
+		return;
+
+	GKTraceFrame++;
+	if((GKTraceFrame % GKTraceEvery) != 0)
+		return;
+	if(GKTraceLimit > 0 && GKTraceWritten >= GKTraceLimit)
+	{
+		/* Ask to quit as soon as the trace is complete, so a bisect run does not cost its full
+		   `timeout`. */
+		if(GKTraceFile || GKTraceToConsole)
+		{
+			if(GKTraceFile) fclose(GKTraceFile);
+			GKTraceFile = NULL;
+			GKTraceToConsole = 0;
+			debugf(NAME_DevKarma, TEXT("(Karma): KTRACE complete (%d frames) — requesting exit."), GKTraceWritten);
+			appRequestExit(0);
+		}
+		return;
+	}
+	GKTraceWritten++;
+
+	/* The step the frame used, so a trace carries the evidence that the two runs stepped
+	   identically. */
+	KTOUT("F,%d,%.9g,%.9g,%d\n",
+		GKTraceFrame, (double)FullTimestep, (double)SubTimestep, NumSubSteps);
+
+	/* One-shot inventory, first traced frame only: "the body is not in the trace" has two
+	   causes (Karma never gave the actor a model, or the actor is not in the level), and a
+	   trace that omits the row cannot tell them apart. Emitted for every actor carrying
+	   KParams, model or not. */
+	if(GKTraceWritten == 1)
+	{
+		for(INT i=0; i<level->Actors.Num(); i++)
+		{
+			AActor* Actor = level->Actors(i);
+			if(!Actor || !Actor->KParams)
+				continue;
+			McdModelID m = Actor->getKModel();
+			KTOUT("A,%d,%s,%s,%d,%d,%d,%d\n",
+				i, appToAnsi(Actor->GetName()), appToAnsi(Actor->GetClass()->GetName()),
+				(INT)Actor->Physics, m ? 1 : 0,
+				(m && McdModelGetBody(m)) ? 1 : 0,
+				(INT)Actor->bStatic);
+		}
+	}
+
+	/* The label table is built before any contact row is written: a contact names the body on
+	   its other side, whose row may not have been reached yet. */
+	if(GKTraceContacts)
+	{
+		GKTraceLabels.Empty();
+		KTraceForEachBody(level, KTraceAddLabel);
+	}
+
+	KTraceForEachBody(level, KTraceRow);
+
+	if(GKTraceContacts)
+		KTraceForEachBody(level, KTraceContactRows);
+
+	if(GKTraceFile) fflush(GKTraceFile);	/* a run that is killed by `timeout` must still leave a usable file */
+}
+
 void MEAPI KTickLevelKarma(ULevel* level, FLOAT DeltaSeconds)
 {
     guard(KTickLevelKarma);
@@ -1467,6 +1820,9 @@ void MEAPI KTickLevelKarma(ULevel* level, FLOAT DeltaSeconds)
 			KSetSecName(TEXT("KARMA: POST WORLDSTEP"));
 		}
 	}
+
+	// The full step, and the half step the ragdolls take twice.
+	KTraceLevel(level, meTimeStep, halfMeTimeStep, 2);
 
     unguard;
 }

@@ -150,7 +150,7 @@ struct XINTERFACE_API FHudLocalizedMessage
 class XINTERFACE_API AHudBase : public AHUD
 {
 public:
-    INT TeamIndex;
+    INT TeamIndex GCC_PACK(4);
     BYTE PassStyle;
     FHudLocalizedMessage LocalMessages[8];
     class UClass* VoteMenuClass;
@@ -212,7 +212,7 @@ struct UGUIController_eventGetMenuFont_Parms
 class XINTERFACE_API UGUIController : public UBaseGUIController
 {
 public:
-    TArrayNoInit<class UGUIPage*> MenuStack;
+    TArrayNoInit<class UGUIPage*> MenuStack GCC_PACK(4);
     class UGUIPage* ActivePage;
     TArrayNoInit<class UGUIFont*> FontStack;
     TArrayNoInit<class UGUIStyles*> StyleStack;
@@ -332,6 +332,8 @@ public:
 		UGUIComponent* UnderCursor(FLOAT MouseX, FLOAT MouseY);
 		
 		UBOOL virtual MousePressed(UBOOL IsRepeat);								
+		// A page waits for a raw key press (the key bindings' OnNeedRawKeyPress).
+		virtual UBOOL RequiresRawJoystick() { return DELEGATE_IS_SET(OnNeedRawKeyPress); }
 		UBOOL virtual MouseReleased();
 		
 		UBOOL HasMouseMoved();								
@@ -435,7 +437,7 @@ enum eMenuState
 class XINTERFACE_API UGUI : public UObject
 {
 public:
-    class UGUIController* Controller;
+    class UGUIController* Controller GCC_PACK(4);
     DECLARE_CLASS(UGUI,UObject,0,XInterface)
     NO_DEFAULT_CONSTRUCTOR(UGUI)
 };
@@ -591,7 +593,7 @@ struct UGUIComponent_eventOnPreDraw_Parms
 class XINTERFACE_API UGUIComponent : public UGUI
 {
 public:
-    class UGUIComponent* MenuOwner;
+    class UGUIComponent* MenuOwner GCC_PACK(4);
     BYTE MenuState;
     FStringNoInit IniOption;
     FStringNoInit IniDefault;
@@ -904,7 +906,7 @@ public:
 class XINTERFACE_API UGUIProgressBar : public UGUIComponent
 {
 public:
-    class UMaterial* BarBack;
+    class UMaterial* BarBack GCC_PACK(4);
     class UMaterial* BarTop;
     FColor BarColor;
     FLOAT Low;
@@ -935,7 +937,7 @@ struct UGUIMultiComponent_eventFindComponentIndex_Parms
 class XINTERFACE_API UGUIMultiComponent : public UGUIComponent
 {
 public:
-    TArrayNoInit<class UGUIComponent*> Controls;
+    TArrayNoInit<class UGUIComponent*> Controls GCC_PACK(4);
     class UGUIComponent* FocusedControl;
     INT eventFindComponentIndex(class UGUIComponent* Who)
     {
@@ -965,7 +967,7 @@ public:
 class XINTERFACE_API UGUIListBoxBase : public UGUIMultiComponent
 {
 public:
-    class UGUIVertScrollBar* ScrollBar;
+    class UGUIVertScrollBar* ScrollBar GCC_PACK(4);
     BITFIELD bVisibleWhenEmpty:1 GCC_PACK(4);
     DECLARE_CLASS(UGUIListBoxBase,UGUIMultiComponent,0,XInterface)
 	void PreDraw(UCanvas* Canvas);		
@@ -976,7 +978,7 @@ public:
 class XINTERFACE_API UGUIScrollTextBox : public UGUIListBoxBase
 {
 public:
-    class UGUIScrollText* MyScrollText;
+    class UGUIScrollText* MyScrollText GCC_PACK(4);
     BITFIELD bRepeat:1 GCC_PACK(4);
     FLOAT InitialDelay GCC_PACK(4);
     FLOAT CharDelay;
@@ -991,7 +993,7 @@ public:
 class XINTERFACE_API UGUIMultiColumnListBox : public UGUIListBoxBase
 {
 public:
-    class UGUIMultiColumnList* List;
+    class UGUIMultiColumnList* List GCC_PACK(4);
     class UGUIMultiColumnListHeader* Header;
     DECLARE_CLASS(UGUIMultiColumnListBox,UGUIListBoxBase,0,XInterface)
 	void PreDraw(UCanvas* Canvas);		
@@ -1001,7 +1003,7 @@ public:
 class XINTERFACE_API UGUIListBox : public UGUIListBoxBase
 {
 public:
-    class UGUIList* List;
+    class UGUIList* List GCC_PACK(4);
     DECLARE_CLASS(UGUIListBox,UGUIListBoxBase,0,XInterface)
     NO_DEFAULT_CONSTRUCTOR(UGUIListBox)
 };
@@ -1010,7 +1012,7 @@ public:
 class XINTERFACE_API UGUIPanel : public UGUIMultiComponent
 {
 public:
-    class UMaterial* Background;
+    class UMaterial* Background GCC_PACK(4);
     DECLARE_CLASS(UGUIPanel,UGUIMultiComponent,0,XInterface)
 		void Draw(UCanvas* Canvas);
 		UBOOL PerformHitTest(INT MouseX, INT MouseY);
@@ -1027,7 +1029,7 @@ enum EGUISplitterType
 class XINTERFACE_API UGUISplitter : public UGUIPanel
 {
 public:
-    BYTE SplitOrientation;
+    BYTE SplitOrientation GCC_PACK(4);
     FLOAT SplitPosition;
     FLOAT SplitAreaSize;
     DECLARE_FUNCTION(execSplitterUpdatePositions);
@@ -1053,7 +1055,7 @@ public:
 class XINTERFACE_API UGUIMenuOption : public UGUIMultiComponent
 {
 public:
-    FStringNoInit ComponentClassName;
+    FStringNoInit ComponentClassName GCC_PACK(4);
     FStringNoInit Caption;
     FStringNoInit LabelFont;
     FColor LabelColor;
@@ -1075,7 +1077,7 @@ public:
 class XINTERFACE_API UGUIComboBox : public UGUIMultiComponent
 {
 public:
-    INT MaxVisibleItems;
+    INT MaxVisibleItems GCC_PACK(4);
     BITFIELD bListItemsOnly:1 GCC_PACK(4);
     BITFIELD bShowListOnFocus:1;
     BITFIELD bReadOnly:1;
@@ -1118,7 +1120,7 @@ struct UGUIScrollBarBase_eventAlignThumb_Parms
 class XINTERFACE_API UGUIScrollBarBase : public UGUIMultiComponent
 {
 public:
-    class UGUIListBase* MyList;
+    class UGUIListBase* MyList GCC_PACK(4);
     void eventAlignThumb()
     {
         ProcessEvent(FindFunctionChecked(XINTERFACE_AlignThumb),NULL);
@@ -1131,7 +1133,7 @@ public:
 class XINTERFACE_API UGUIHorzScrollBar : public UGUIScrollBarBase
 {
 public:
-    FLOAT GripLeft;
+    FLOAT GripLeft GCC_PACK(4);
     FLOAT GripWidth;
     DECLARE_CLASS(UGUIHorzScrollBar,UGUIScrollBarBase,0,XInterface)
 		void PreDraw(UCanvas* Canvas);
@@ -1141,7 +1143,7 @@ public:
 class XINTERFACE_API UGUIVertScrollBar : public UGUIScrollBarBase
 {
 public:
-    FLOAT GripTop;
+    FLOAT GripTop GCC_PACK(4);
     FLOAT GripHeight;
     FLOAT GrabOffset;
     DECLARE_CLASS(UGUIVertScrollBar,UGUIScrollBarBase,0,XInterface)
@@ -1152,7 +1154,7 @@ public:
 class XINTERFACE_API UGUINumericEdit : public UGUIMultiComponent
 {
 public:
-    FStringNoInit Value;
+    FStringNoInit Value GCC_PACK(4);
     BITFIELD bLeftJustified:1 GCC_PACK(4);
     INT MinValue GCC_PACK(4);
     INT MaxValue;
@@ -1189,7 +1191,7 @@ struct UGUIPage_eventOnOpen_Parms
 class XINTERFACE_API UGUIPage : public UGUIMultiComponent
 {
 public:
-    class UMaterial* Background;
+    class UMaterial* Background GCC_PACK(4);
     FColor BackgroundColor;
     FColor InactiveFadeColor;
     BYTE BackgroundRStyle;
@@ -1328,7 +1330,7 @@ struct UGUIList_eventCompareItem_Parms
 class XINTERFACE_API UGUIList : public UGUIVertList
 {
 public:
-    BYTE TextAlign;
+    BYTE TextAlign GCC_PACK(4);
     TArrayNoInit<FGUIListElem> Elements;
     FScriptDelegate __CompareItem__Delegate;
     DECLARE_FUNCTION(execSortList);
@@ -1368,7 +1370,7 @@ struct UGUIScrollText_eventOnEndOfLine_Parms
 class XINTERFACE_API UGUIScrollText : public UGUIList
 {
 public:
-    FStringNoInit Content;
+    FStringNoInit Content GCC_PACK(4);
     FStringNoInit Separator;
     INT VisibleLines;
     INT VisibleChars;
@@ -1414,7 +1416,7 @@ struct UGUIMultiColumnList_eventGetSortString_Parms
 class XINTERFACE_API UGUIMultiColumnList : public UGUIVertList
 {
 public:
-    TArrayNoInit<FMultiColumnSortData> SortData;
+    TArrayNoInit<FMultiColumnSortData> SortData GCC_PACK(4);
     TArrayNoInit<INT> InvSortData;
     FStringNoInit ColumnHeadings[8];
     TArrayNoInit<FLOAT> ColumnWidths;
@@ -1467,7 +1469,7 @@ public:
 class XINTERFACE_API UGUICharacterList : public UGUICircularList
 {
 public:
-    TArrayNoInit<FPlayerRecord> PlayerList;
+    TArrayNoInit<FPlayerRecord> PlayerList GCC_PACK(4);
     BITFIELD bLocked:1 GCC_PACK(4);
     class UMaterial* DefaultPortrait GCC_PACK(4);
     DECLARE_CLASS(UGUICharacterList,UGUICircularList,0,XInterface)
@@ -1491,7 +1493,7 @@ struct UGUISlider_eventOnDrawCaption_Parms
 class XINTERFACE_API UGUISlider : public UGUIComponent
 {
 public:
-    FLOAT MinValue;
+    FLOAT MinValue GCC_PACK(4);
     FLOAT MaxValue;
     FStringNoInit CaptionStyleName;
     FLOAT Value;
@@ -1512,7 +1514,7 @@ public:
 class XINTERFACE_API UGUITitleBar : public UGUIComponent
 {
 public:
-    FStringNoInit Caption;
+    FStringNoInit Caption GCC_PACK(4);
     BYTE Justification;
     class UGUITabControl* DockedTabs;
     BITFIELD bDockTop:1 GCC_PACK(4);
@@ -1533,7 +1535,7 @@ struct UGUIButton_eventButtonPressed_Parms
 class XINTERFACE_API UGUIButton : public UGUIComponent
 {
 public:
-    FStringNoInit Caption;
+    FStringNoInit Caption GCC_PACK(4);
     void eventButtonReleased()
     {
         ProcessEvent(FindFunctionChecked(XINTERFACE_ButtonReleased),NULL);
@@ -1561,7 +1563,7 @@ public:
 class XINTERFACE_API UGUIGFXButton : public UGUIButton
 {
 public:
-    class UMaterial* Graphic;
+    class UMaterial* Graphic GCC_PACK(4);
     BYTE Position;
     BITFIELD bCheckBox:1 GCC_PACK(4);
     BITFIELD bClientBound:1;
@@ -1629,7 +1631,7 @@ struct UGUIEditBox_eventSetText_Parms
 class XINTERFACE_API UGUIEditBox : public UGUIButton
 {
 public:
-    FStringNoInit TextStr;
+    FStringNoInit TextStr GCC_PACK(4);
     FStringNoInit AllowedCharSet;
     BITFIELD bMaskText:1 GCC_PACK(4);
     BITFIELD bIntOnly:1;
@@ -1662,7 +1664,7 @@ public:
 class XINTERFACE_API UGUIMultiColumnListHeader : public UGUIComponent
 {
 public:
-    class UGUIMultiColumnList* MyList;
+    class UGUIMultiColumnList* MyList GCC_PACK(4);
     INT SizingCol;
     INT ClickingCol;
     DECLARE_CLASS(UGUIMultiColumnListHeader,UGUIComponent,0,XInterface)
@@ -1682,7 +1684,7 @@ struct UGUIHorzScrollZone_eventOnScrollZoneClick_Parms
 class XINTERFACE_API UGUIHorzScrollZone : public UGUIComponent
 {
 public:
-    FScriptDelegate __OnScrollZoneClick__Delegate;
+    FScriptDelegate __OnScrollZoneClick__Delegate GCC_PACK(4);
     void delegateOnScrollZoneClick(FLOAT Delta)
     {
         UGUIHorzScrollZone_eventOnScrollZoneClick_Parms Parms;
@@ -1701,7 +1703,7 @@ struct UGUIVertScrollZone_eventOnScrollZoneClick_Parms
 class XINTERFACE_API UGUIVertScrollZone : public UGUIComponent
 {
 public:
-    FScriptDelegate __OnScrollZoneClick__Delegate;
+    FScriptDelegate __OnScrollZoneClick__Delegate GCC_PACK(4);
     void delegateOnScrollZoneClick(FLOAT Delta)
     {
         UGUIVertScrollZone_eventOnScrollZoneClick_Parms Parms;
@@ -1716,7 +1718,7 @@ public:
 class XINTERFACE_API UGUILabel : public UGUIComponent
 {
 public:
-    FStringNoInit Caption;
+    FStringNoInit Caption GCC_PACK(4);
     BYTE TextAlign;
     FColor TextColor;
     FColor FocusedTextColor;
@@ -1733,7 +1735,7 @@ public:
 class XINTERFACE_API UGUIImage : public UGUIComponent
 {
 public:
-    class UMaterial* Image;
+    class UMaterial* Image GCC_PACK(4);
     FColor ImageColor;
     BYTE ImageStyle;
     BYTE ImageRenderStyle;
@@ -1775,7 +1777,7 @@ struct UGUIStyles_eventOnDraw_Parms
 class XINTERFACE_API UGUIStyles : public UGUI
 {
 public:
-    FStringNoInit KeyName;
+    FStringNoInit KeyName GCC_PACK(4);
     BYTE RStyles[5];
     class UMaterial* Images[5];
     BYTE ImgStyle[5];
@@ -1836,7 +1838,7 @@ struct UGUIFont_eventGetFont_Parms
 class XINTERFACE_API UGUIFont : public UGUI
 {
 public:
-    FStringNoInit KeyName;
+    FStringNoInit KeyName GCC_PACK(4);
     BITFIELD bFixedSize:1 GCC_PACK(4);
     TArrayNoInit<class UFont*> FontArray GCC_PACK(4);
     DECLARE_FUNCTION(execGetFont);

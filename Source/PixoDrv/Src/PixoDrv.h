@@ -25,14 +25,12 @@
 #ifdef __LINUX_X86__
 #define __declspec(x)
 #define USE_SDL 1
-// !!! FIXME!
-#define inline
 #endif
 
 // !!! FIXME: Big Fucking Hack.
 #if USE_SDL
-#include "SDL.h"
-#define HWND SDL_Surface*
+#include "SDL.h"        // SDL2
+#define HWND void*      // window handle is only cast into CreatePixoBuffers
 #include "pixomatic_linux.h"
 #include "Engine.h"
 #include "utils_surface.h"
@@ -42,7 +40,7 @@
 #define PixoBufferOpen(hwnd, w, h, f) PixoSurface_BufferOpen(w, h ,f)
 #define PixoBufferClose(buf) PixoSurface_BufferClose(buf)
 #else
-#include "../../Pixomatic/Inc/pixomatic.h"
+#include <pixomatic.h>
 #include "Engine.h"
 #endif
 
@@ -65,7 +63,9 @@
 #define SPEW_PIXO_WARNING(_x)
 #endif
 
-#if WIN32
+// PURE_C=0 selects Epic's hand-written MMX blocks, which are MSVC `__asm { mov eax, ... }` syntax, so the
+// guard is _MSC_VER: MinGW GCC takes the C paths every non-Windows build uses.
+#if WIN32 && defined(_MSC_VER)
 #  if defined(_WIN64) || defined(_DEBUG)
 #     define PURE_C      1
 #  else
@@ -73,6 +73,11 @@
 #  endif
 #else
 #  define PURE_C      1
+#endif
+
+// The POSIX stand-ins below are about the platform, not the compiler: MinGW gets POINT and _vsnprintf
+// from the Windows headers, so defining them here would be a redeclaration.
+#if !WIN32
 #  ifndef _vsnprintf
 #    define _vsnprintf vsnprintf
 #  endif

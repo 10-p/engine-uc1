@@ -60,6 +60,18 @@ class ENGINE_API UDemoRecDriver : public UNetDriver
 	INT				FrameNum;
 	FURL            LoopURL;
 
+	// --- timed playback (?noframecap) --------------------------------------------------------------
+	// The frames and wall time from the first frame with the demo connection open, and a fixed-bucket
+	// histogram of per-frame wall time plus the worst frame: a mean cannot see the tail (a run that is
+	// smooth at 60 and one that alternates 120/20 can report the same average).
+	enum { DEMO_FT_BUCKETS = 8 };
+	DOUBLE			PlaybackStartTime;
+	INT				InitialFrameStart;
+	DOUBLE			LastTimedFrameStart;
+	INT				FrameTimeBuckets[DEMO_FT_BUCKETS];
+	INT				FrameTimeSamples;
+	DOUBLE			WorstFrameMs;
+
 	// Constructors.
 	void StaticConstructor();
 	UDemoRecDriver();

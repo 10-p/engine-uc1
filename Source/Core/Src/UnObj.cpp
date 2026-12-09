@@ -16,6 +16,7 @@
 UBOOL						UObject::GObjInitialized		= 0;
 UBOOL						UObject::GObjNoRegister			= 0;
 INT							UObject::GObjBeginLoadCount		= 0;
+UBOOL						UObject::GObjPreloading			= 0;
 INT							UObject::GObjRegisterCount		= 0;
 INT							UObject::GImportCount			= 0;
 UObject*					UObject::GAutoRegister			= NULL;
@@ -72,10 +73,18 @@ UObject::UObject( ENativeConstructor, UClass* InClass, const TCHAR* InName, cons
 
 	// Setup registration info, for processing now (if inited) or later (if starting up).
 	check(sizeof(Outer       )>=sizeof(InPackageName));
-	check(sizeof(Name        )>=sizeof(InName       ));
 	check(sizeof(_LinkerIndex)>=sizeof(GAutoRegister));
 	*(const TCHAR  **)&Outer        = InPackageName;
+
+#if SERIAL_POINTER_INDEX
+	// FName is 4 bytes and the stashed name a pointer: it waits in StateFrame (pointer-sized, NULL until
+	// Register(), which clears it again).
+	*(const TCHAR  **)&StateFrame   = InName;
+#else
+	check(sizeof(Name        )>=sizeof(InName       ));
 	*(const TCHAR  **)&Name         = InName;
+#endif
+
 	*(UObject      **)&_LinkerIndex = GAutoRegister;
 	GAutoRegister                   = this;
 
@@ -99,10 +108,16 @@ UObject::UObject( EStaticConstructor, const TCHAR* InName, const TCHAR* InPackag
 
 	// Setup registration info, for processing now (if inited) or later (if starting up).
 	check(sizeof(Outer       )>=sizeof(InPackageName));
-	check(sizeof(Name        )>=sizeof(InName       ));
 	check(sizeof(_LinkerIndex)>=sizeof(GAutoRegister));
 	*(const TCHAR  **)&Outer        = InPackageName;
+
+#if SERIAL_POINTER_INDEX
+	// See the native constructor above.
+	*(const TCHAR  **)&StateFrame   = InName;
+#else
+	check(sizeof(Name        )>=sizeof(InName       ));
 	*(const TCHAR  **)&Name         = InName;
+#endif
 	
 	// If we are not initialized yet, auto register.
 	if (!GObjInitialized)
@@ -1323,7 +1338,13 @@ void UObject::Register()
 
 	// Get stashed registration info.
 	const TCHAR* InOuter = *(const TCHAR**)&Outer;
+
+#if SERIAL_POINTER_INDEX
+	const TCHAR* InName  = *(const TCHAR**)&StateFrame;
+	StateFrame   = NULL;
+#else
 	const TCHAR* InName  = *(const TCHAR**)&Name;
+#endif
 
 	// Set object properties.
 	Outer        = CreatePackage(NULL,InOuter);
@@ -2342,8 +2363,18 @@ void UObject::SafeLoadError( DWORD LoadFlags, const TCHAR* Error, const TCHAR* F
 	GET_VARARGS( TempStr, ARRAY_COUNT(TempStr), Fmt, Fmt );
 
 	guard(UObject::SafeLoadError);
-	if( !(LoadFlags & LOAD_Quiet)  ) debugf( NAME_Warning, TempStr );
+	if( !(LoadFlags & LOAD_Quiet)  ) debugf( NAME_Warning, TEXT("%s"), TempStr );
+#ifndef __EMSCRIPTEN__
 	if(   LoadFlags & LOAD_Throw   ) appThrowf( TEXT("%s"), Error   );
+#else
+	// Emscripten: do NOT re-throw on LOAD_Throw. C++ exceptions cannot unwind
+	// across Asyncify-transformed frames, so a re-thrown load error escapes every
+	// caller's catch and aborts the WASM module. Each loader (GetPackageLinker,
+	// StaticLoadObject) already caught the error in its own LOCAL catch before
+	// calling us; not re-throwing lets the load resolve to NULL, which callers
+	// (e.g. UGameEngine::LoadMap) turn into a graceful "could not load map".
+	(void)Error;
+#endif
 	if(   LoadFlags & LOAD_NoFail  ) appErrorf( TEXT("%s"), TempStr );
 	if( !(LoadFlags & LOAD_NoWarn) ) GWarn->Logf( TEXT("%s"), TempStr );
 	unguard;
@@ -2385,20 +2416,41 @@ ULinkerLoad* UObject::GetPackageLinker
 		{
 			// Resolve filename from package name.
 			if( !InOuter )
+#if UE_FAIL_SOFT_LOAD
+				return NULL;
+#else
 				appThrowf( LocalizeError(TEXT("PackageResolveFailed"),TEXT("Core")) );
+#endif
 			if( !appFindPackageFile( InOuter->GetName(), CompatibleGuid, NewFilename ) )
 			{
 				// See about looking in the dll.
 				if( (LoadFlags & LOAD_AllowDll) && InOuter->IsA(UPackage::StaticClass()) && ((UPackage*)InOuter)->DllHandle )
 					return NULL;
+#if UE_FAIL_SOFT_LOAD
+				debugf( NAME_Warning, TEXT("Package not found: %s (returning NULL, not throwing)"), InOuter->GetName() );
+				return NULL;
+#else
 				appThrowf( LocalizeError(TEXT("PackageNotFound"),TEXT("Core")), InOuter->GetName() );
+#endif
 			}
 		}
 		else
 		{
 			// Verify that the file exists.
 			if( !appFindPackageFile( InFilename, CompatibleGuid, NewFilename ) )
+#if UE_FAIL_SOFT_LOAD
+			{
+				// Return NULL instead of throwing. C++ exceptions cannot unwind across
+				// this Asyncify-instrumented frame (it does async file I/O via
+				// appFindPackageFile), so even our own catch below won't fire — the
+				// throw would escape uncaught and abort the module. Callers handle a
+				// NULL linker (→ NULL object → graceful "could not load map").
+				debugf( NAME_Warning, TEXT("Package file not found: %s (returning NULL, not throwing)"), InFilename );
+				return NULL;
+			}
+#else
 				appThrowf( LocalizeError(TEXT("FileNotFound"),TEXT("Core")), InFilename );
+#endif
 
 			// Resolve package name from filename.
 			TCHAR Tmp[256], *T=Tmp;
@@ -2422,7 +2474,14 @@ ULinkerLoad* UObject::GetPackageLinker
 			if( InOuter==NULL )
 			{
 				if( !FilenamePkg )
+#if UE_FAIL_SOFT_LOAD
+				{
+					debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] Could not derive a package name from file '%s'"), InFilename );
+					return NULL;
+				}
+#else
 					appThrowf( LocalizeError(TEXT("FilenameToPackage"),TEXT("Core")), InFilename );
+#endif
 				InOuter = FilenamePkg;
 				for( INT i=0; i<GObjLoaders.Num() && !Result; i++ )
 					if( GetLoader(i)->LinkerRoot == InOuter )
@@ -2438,15 +2497,51 @@ ULinkerLoad* UObject::GetPackageLinker
 
 		// Make sure the package is accessible in the sandbox.
 		if( Sandbox && !Sandbox->SupportsPackage(InOuter) )
+#if UE_FAIL_SOFT_LOAD
+		{
+			debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] Package '%s' is not allowed in this context (sandbox)"), InOuter->GetName() );
+			return NULL;
+		}
+#else
 			appThrowf( LocalizeError(TEXT("Sandbox"),TEXT("Core")), InOuter->GetName() );
+#endif
 
 		// Create new linker.
+#if UE_FAIL_SOFT_LOAD
+		const UBOOL FreshLinker = !Result;	// only a linker made here may be dropped below
+#endif
 		if( !Result )
+		{
 			Result = new ULinkerLoad( InOuter, NewFilename, LoadFlags );
+#if UE_FAIL_SOFT_LOAD
+			// The ULinkerLoad constructor fails soft here: a corrupt / incompatible / unopenable
+			// package leaves Success != 1 and logs a message at the failure point. Drop the
+			// half-built linker and return NULL (a failed load, not an abort). Only a freshly
+			// created linker: a found-existing Result may legitimately be mid-construction
+			// (Success == sentinel) during nested or circular imports.
+			if( Result && Result->Success != 1 )
+			{
+				GObjLoaders.RemoveItem( Result );
+				return NULL;
+			}
+#endif
+		}
 
 		// Verify compatibility.
 		if( CompatibleGuid && Result->Summary.Guid!=*CompatibleGuid )
+#if UE_FAIL_SOFT_LOAD
+		{
+			debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] '%s' is an incompatible version of package '%s' (GUID mismatch)"), NewFilename, InOuter->GetName() );
+			// Drop the linker only if it was made here: one that was already there belongs to a package in
+			// use (a server naming a mod the menus have loaded in another version), and taking it out of
+			// GObjLoaders would orphan every object loaded through it. Natively the throw leaves it alone too.
+			if( FreshLinker )
+				GObjLoaders.RemoveItem( Result );
+			return NULL;
+		}
+#else
 			appThrowf( LocalizeError(TEXT("PackageVersion"),TEXT("Core")), InOuter->GetName() );
+#endif
 	}
 	catch( const TCHAR* Error )
 	{
@@ -2570,8 +2665,19 @@ UObject* UObject::StaticLoadObject( UClass* ObjectClass, UObject* InOuter, const
 		//if ( !Result ) debugf(TEXT("Must load %s from HD!"),InName);
 		if( !Result )
 			Result = StaticFindObject( ObjectClass, InOuter, InName );
+#if UE_FAIL_SOFT_LOAD
+		if( !Result )
+		{
+			// Fail soft: return NULL instead of throwing (on the web the catch below could not
+			// fire across Asyncify frames); callers (DynamicLoadObject → None, LoadMap →
+			// "could not load map") handle it.
+			EndLoad();
+			return NULL;
+		}
+#else
 		if( !Result )
 			appThrowf( LocalizeError(TEXT("ObjectNotFound"),TEXT("Core")), ObjectClass->GetName(), InOuter ? InOuter->GetPathName() : TEXT("None"), InName );
+#endif
 		EndLoad();
 	}
 	catch( const TCHAR* Error )
@@ -2592,6 +2698,13 @@ UObject* UObject::StaticLoadObject( UClass* ObjectClass, UObject* InOuter, const
 		}
 		SafeLoadError( LoadFlags, Error, LocalizeError(TEXT("FailedLoadObject"),TEXT("Core")), ObjectClass->GetName(), InOuter ? InOuter->GetPathName() : TEXT("None"), InName, Error );
 	}
+	catch( ... )
+	{
+		// Emscripten's JS-based exception handling may not match const TCHAR* catches.
+		// Catch-all as fallback to prevent unhandled exception crashes.
+		EndLoad();
+		SafeLoadError( LoadFlags, TEXT("Unknown error"), LocalizeError(TEXT("FailedLoadObject"),TEXT("Core")), ObjectClass->GetName(), InOuter ? InOuter->GetPathName() : TEXT("None"), InName, TEXT("Unknown error") );
+	}
 	return Result;
 	unguardf(( TEXT("(%s %s.%s %s)"), ObjectClass->GetPathName(), InOuter ? InOuter->GetPathName() : TEXT("None"), InName, Filename ? Filename : TEXT("NULL") ));
 }
@@ -2607,7 +2720,8 @@ UClass* UObject::StaticLoadClass( UClass* BaseClass, UObject* InOuter, const TCH
 	{
 		UClass* Class = LoadObject<UClass>( InOuter, InName, Filename, LoadFlags | LOAD_Throw, Sandbox );
 		if( Class && !Class->IsChildOf(BaseClass) )
-			appThrowf( LocalizeError(TEXT("LoadClassMismatch"),TEXT("Core")), Class->GetFullName(), BaseClass->GetFullName() );
+			// The message is "%s is not a child class of %s.%s": the class, then the base class's package and name.
+			appThrowf( LocalizeError(TEXT("LoadClassMismatch"),TEXT("Core")), Class->GetFullName(), BaseClass->GetOuter()->GetName(), BaseClass->GetName() );
 		return Class;
 	}
 	catch( const TCHAR* Error )
@@ -2641,7 +2755,13 @@ UObject* UObject::LoadPackage( UObject* InOuter, const TCHAR* Filename, DWORD Lo
 
         // gam ---
         if( !Linker )
+        {
+            // Balance the BeginLoad() above: GetPackageLinker returns NULL instead of throwing on the
+            // fail-soft builds, and without EndLoad() GObjBeginLoadCount would stay at 1 and trip
+            // check(GObjBeginLoadCount==0) in StaticTick() on the next frame.
+            EndLoad();
             return( NULL );
+        }
         // --- gam
 
 		if( !(LoadFlags & LOAD_Verify) )
@@ -2709,6 +2829,12 @@ void UObject::EndLoad()
 			//warning: Array may expand during iteration.
 			guard(PreLoadObjects);
 			debugfSlow( NAME_DevLoad, TEXT("Loading objects...") );
+			// From here until the loop ends, ObjLoaded holds objects that exist in the object table and
+			// have not been serialized (GObjBeginLoadCount is already 0, so it cannot be the signal).
+			// Saved and restored rather than assigned: EndLoad loops (`if(GObjLoaded.Num()) continue;`)
+			// and can re-enter.
+			const UBOOL WasPreloading = GObjPreloading;
+			GObjPreloading = 1;
 #if __PSX2_EE__ // add the cool endLoad printout
 			for( INT i=0,n=0; i<ObjLoaded.Num(); i++ )
 			{
@@ -2741,6 +2867,7 @@ void UObject::EndLoad()
 			}
 			}
 #endif
+			GObjPreloading = WasPreloading;
 			unguard;
 
 				if(GObjLoaded.Num())
@@ -3706,6 +3833,10 @@ void UObject::SerializeRootSet( FArchive& Ar, DWORD KeepFlags, DWORD RequiredFla
 class FArchiveTagUsed : public FArchive
 {
 public:
+	// Worklist for iterative traversal (avoids deep recursion that
+	// overflows the call stack on WASM/Emscripten).
+	TArray<UObject*> Worklist;
+
 	FArchiveTagUsed()
 	: Context( NULL )
 	{
@@ -3723,6 +3854,32 @@ public:
 
 		unguard;
 	}
+
+	// Process all deferred objects iteratively instead of recursively.
+	void DrainWorklist()
+	{
+		guard(FArchiveTagUsed::DrainWorklist);
+		while( Worklist.Num() )
+		{
+			UObject* Obj = Worklist( Worklist.Num()-1 );
+			Worklist.Remove( Worklist.Num()-1 );
+
+			if( Obj->GetFlags() & RF_TagGarbage )
+			{
+				UObject* OriginalContext = Context;
+				Context = Obj;
+				Obj->Serialize( *this );
+				if( !(Obj->GetFlags() & RF_DebugSerialize) )
+					appErrorf( TEXT("%s failed to route Serialize"), Obj->GetFullName() );
+				Context = OriginalContext;
+			}
+			else
+			{
+				debugfSlow( NAME_Log, TEXT("%s is referenced by %s"), Obj->GetFullName(), Context ? Context->GetFullName() : NULL );
+			}
+		}
+		unguard;
+	}
 private:
 	FArchive& operator<<( UObject*& Object )
 	{
@@ -3732,8 +3889,8 @@ private:
 		// Object could be a misaligned pointer.
 		// Copy the contents of the pointer into a temporary and work on that.
 		UObject* Obj;
-		appMemcpy(&Obj, &Object, sizeof(INT));
-		
+		appMemcpy(&Obj, &Object, sizeof(UObject*));
+
 #if DO_GUARD_SLOW
 		guard(CheckValid);
 		if( Obj )
@@ -3747,26 +3904,13 @@ private:
 		}
 		else if( Obj && (Obj->GetFlags() & RF_Unreachable) )
 		{
-			// Only recurse the first time object is claimed.
+			// Only process the first time object is claimed.
 			guard(TestReach);
 			Obj->ClearFlags( RF_Unreachable | RF_DebugSerialize );
 
-			// Recurse.
-			if( Obj->GetFlags() & RF_TagGarbage )
-			{
-				// Recurse down the object graph.
-				UObject* OriginalContext = Context;
-				Context = Obj;
-				Obj->Serialize( *this );
-				if( !(Obj->GetFlags() & RF_DebugSerialize) )
-					appErrorf( TEXT("%s failed to route Serialize"), Obj->GetFullName() );
-				Context = OriginalContext;
-			}
-			else
-			{
-				// For debugging.
-				debugfSlow( NAME_Log, TEXT("%s is referenced by %s"), Obj->GetFullName(), Context ? Context->GetFullName() : NULL );
-			}
+			// Defer to worklist instead of recursing (prevents stack overflow on WASM).
+			Worklist.AddItem( Obj );
+
 			unguardf(( TEXT("(%s)"), Obj->GetFullName() ));
 		}
 
@@ -4037,6 +4181,7 @@ void UObject::CollectGarbage( DWORD KeepFlags )
 	// Tag and purge garbage.
 	FArchiveTagUsed TagUsedAr;
 	SerializeRootSet( TagUsedAr, KeepFlags, RF_TagGarbage );
+	TagUsedAr.DrainWorklist();
 
 	// Purge it.
 	PurgeGarbage();
@@ -4061,6 +4206,7 @@ UBOOL UObject::IsReferenced( UObject*& Obj, DWORD KeepFlags, UBOOL IgnoreReferen
 	FArchiveTagUsed TagUsedAr;
 	OriginalObj->ClearFlags( RF_TagGarbage );
 	SerializeRootSet( TagUsedAr, KeepFlags, RF_TagGarbage );
+	TagUsedAr.DrainWorklist();
 
 	// Stick the reference back.
 	Obj = OriginalObj;
@@ -4127,24 +4273,19 @@ void UObject::CacheDrivers( UBOOL ForceRefresh )
 		GObjDrivers.Empty();
 		for( INT i=0; i<GSys->Paths.Num(); i++ )
 		{
-			TCHAR Filename[256];
-			appSprintf( Filename, TEXT("%s%s"), appBaseDir(), *GSys->Paths(i) );
-			TCHAR* Tmp = appStrstr( Filename, TEXT("*.") );
-			if( Tmp )
+			// The .int files of the path entry's folder, under the base directory (paths as strings, of any length).
+			INT Wildcard = GSys->Paths(i).InStr( TEXT("*.") );
+			if( Wildcard >= 0 )
 			{
-				appSprintf( Tmp, TEXT("*.int") );
-				TArray<FString> Files = GFileManager->FindFiles( Filename, 1, 0 );
+				FString Folder = FString(appBaseDir()) + GSys->Paths(i).Left(Wildcard);
+				TArray<FString> Files = GFileManager->FindFiles( *(Folder + TEXT("*.int")), 1, 0 );
 				for( INT j=0; j<Files.Num(); j++ )
 				{
-					appSprintf( Tmp, TEXT("%s%s"), appBaseDir(), *Files(j) );
-					TCHAR* End = Tmp + appStrlen( Tmp ) - 4;
-					appSprintf( End, TEXT(".%s"), UObject::GetLanguage() );
-					UBOOL Success = GConfig->GetSection( TEXT("Public"), Buffer, ARRAY_COUNT(Buffer), Tmp );
+					// Each file is read from that folder, in the language's localization first.
+					FString Stem = Folder + Files(j).Left( Files(j).Len() - 4 );
+					UBOOL Success = GConfig->GetSection( TEXT("Public"), Buffer, ARRAY_COUNT(Buffer), *(Stem + TEXT(".") + UObject::GetLanguage()) );
 					if( !Success )
-					{
-						appSprintf( End, TEXT(".int") );
-						Success = GConfig->GetSection( TEXT("Public"), Buffer, ARRAY_COUNT(Buffer), Tmp );
-					}
+						Success = GConfig->GetSection( TEXT("Public"), Buffer, ARRAY_COUNT(Buffer), *(Stem + TEXT(".int")) );
 					if( Success )
 					{
 						TCHAR* Next;

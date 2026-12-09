@@ -764,7 +764,13 @@ public:
 //
 // Array operator news.
 //
-template <class T> void* operator new( size_t Size, TArray<T>& Array )
+// !!! FIXME: This...is scary.  --ryan.
+#if 0
+#define GNUSTATIC static
+#else
+#define GNUSTATIC
+#endif
+template <class T> GNUSTATIC inline void* operator new( size_t Size, TArray<T>& Array )
 {
 	guardSlow(TArray::operator new);
 	INT Index = Array.FArray::Add(1,sizeof(T));
@@ -850,7 +856,7 @@ public:
 	{
 		guardSlow(TTransArray::Empty);
 		if( GUndo )
-			GUndo->SaveArray( Owner, this, 0, ArrayNum, -1, sizeof(T), SerializeItem, DestructItem );
+			GUndo->SaveArray( Owner, this, 0, this->ArrayNum, -1, sizeof(T), SerializeItem, DestructItem );
 		TArray<T>::Empty( Slack );
 		unguardSlow;
 	}
@@ -887,7 +893,7 @@ public:
 	INT AddUniqueItem( const T& Item )
 	{
 		guardSlow(TTransArray::AddUniqueItem);
-		for( INT Index=0; Index<ArrayNum; Index++ )
+		for( INT Index=0; Index<this->ArrayNum; Index++ )
 			if( (*this)(Index)==Item )
 				return Index;
 		return AddItem( Item );
@@ -896,11 +902,11 @@ public:
 	INT RemoveItem( const T& Item )
 	{
 		guardSlow(TTransArray::RemoveItem);
-		INT OriginalNum=ArrayNum;
-		for( INT Index=0; Index<ArrayNum; Index++ )
+		INT OriginalNum=this->ArrayNum;
+		for( INT Index=0; Index<this->ArrayNum; Index++ )
 			if( (*this)(Index)==Item )
 				Remove( Index-- );
-		return OriginalNum - ArrayNum;
+		return OriginalNum - this->ArrayNum;
 		unguardSlow;
 	}
 
@@ -920,7 +926,7 @@ public:
 	{
 		guardSlow(TTransArray::ModifyAllItems);
 		if( GUndo )
-			GUndo->SaveArray( Owner, this, 0, Num(), 0, sizeof(T), SerializeItem, DestructItem );
+			GUndo->SaveArray( Owner, this, 0, this->Num(), 0, sizeof(T), SerializeItem, DestructItem );
 		unguardSlow;
 	}
 	friend FArchive& operator<<( FArchive& Ar, TTransArray& A )
@@ -1055,7 +1061,7 @@ public:
 		if( SavedPos<0 )
 		{
 			// Unload it now.
-			Empty();
+			this->Empty();
 			SavedPos *= -1;
 		}
 		unguard;
@@ -1315,7 +1321,9 @@ public:
 	}
 	FString Mid( INT Start, INT Count=MAXINT ) const
 	{
-		DWORD End = Start+Count;
+		// Unsigned: with the default Count (MAXINT) a signed Start+Count overflows, which is undefined
+		// behaviour. The same bits as the retail wrap-around, without the UB.
+		DWORD End = (DWORD)Start + (DWORD)Count;
 		Start    = Clamp( (DWORD)Start, (DWORD)0,     (DWORD)Len() );
 		End      = Clamp( (DWORD)End,   (DWORD)Start, (DWORD)Len() );
 		return FString( End-Start, **this + Start );
@@ -1612,7 +1620,7 @@ protected:
 #if __MWERKS__
 		TPair( struct TTypeInfo<TK>::ConstInitType InKey, struct TTypeInfo<TI>::ConstInitType InValue )
 #else
-		TPair( TTypeInfo<TK>::ConstInitType InKey, TTypeInfo<TI>::ConstInitType InValue )
+		TPair( typename TTypeInfo<TK>::ConstInitType InKey, typename TTypeInfo<TI>::ConstInitType InValue )
 #endif
 		: Key( InKey ), Value( InValue )
 		{}
@@ -1662,7 +1670,7 @@ protected:
 #if __MWERKS__
 	TI& Add( struct TTypeInfo<TK>::ConstInitType InKey, struct TTypeInfo<TI>::ConstInitType InValue )
 #else
-	TI& Add( TTypeInfo<TK>::ConstInitType InKey, TTypeInfo<TI>::ConstInitType InValue )
+	TI& Add( typename TTypeInfo<TK>::ConstInitType InKey, typename TTypeInfo<TI>::ConstInitType InValue )
 #endif
 	{
 		guardSlow(TMapBase::Add);
@@ -1730,7 +1738,7 @@ public:
 #if __MWERKS__
 	TI& Set( struct TTypeInfo<TK>::ConstInitType InKey, struct TTypeInfo<TI>::ConstInitType InValue )
 #else
-	TI& Set( TTypeInfo<TK>::ConstInitType InKey, TTypeInfo<TI>::ConstInitType InValue )
+	TI& Set( typename TTypeInfo<TK>::ConstInitType InKey, typename TTypeInfo<TI>::ConstInitType InValue )
 #endif
 	{
 		guardSlow(TMap::Set);
@@ -1743,7 +1751,7 @@ public:
 #if __MWERKS__
 	INT Remove( struct TTypeInfo<TK>::ConstInitType InKey )
 #else
-	INT Remove( TTypeInfo<TK>::ConstInitType InKey )
+	INT Remove( typename TTypeInfo<TK>::ConstInitType InKey )
 #endif
 	{
 		guardSlow(TMapBase::Remove);
@@ -1752,7 +1760,7 @@ public:
 			if( Pairs(i).Key==InKey )
 				{Pairs.Remove(i); Count++;}
 		if( Count )
-			Relax();
+			this->Relax();
 		return Count;
 		unguardSlow;
 	}
@@ -1924,7 +1932,7 @@ public:
 	int Num()
 	{
 		guardSlow(TMap::Num);
-		return Pairs.Num();
+		return this->Pairs.Num();
 		unguardSlow;
 	}
 };
@@ -1939,15 +1947,15 @@ public:
 	void MultiFind( const TK& Key, TArray<TI>& Values ) 
 	{
 		guardSlow(TMap::MultiFind);
-		for( INT i=Hash[(GetTypeHash(Key) & (HashCount-1))]; i!=INDEX_NONE; i=Pairs(i).HashNext )
-			if( Pairs(i).Key==Key )
-				new(Values)TI(Pairs(i).Value);
+		for( INT i=this->Hash[(GetTypeHash(Key) & (this->HashCount-1))]; i!=INDEX_NONE; i=this->Pairs(i).HashNext )
+			if( this->Pairs(i).Key==Key )
+				new(Values)TI(this->Pairs(i).Value);
 		unguardSlow;
 	}
 #if __MWERKS__
-	TI& Add( struct TTypeInfo<TK>::ConstInitType InKey, TTypeInfo<TI>::ConstInitType InValue )
+	TI& Add( struct TTypeInfo<TK>::ConstInitType InKey, typename TTypeInfo<TI>::ConstInitType InValue )
 #else
-	TI& Add( TTypeInfo<TK>::ConstInitType InKey, TTypeInfo<TI>::ConstInitType InValue )
+	TI& Add( typename TTypeInfo<TK>::ConstInitType InKey, typename TTypeInfo<TI>::ConstInitType InValue )
 #endif
 	{
 		return TMapBase<TK,TI>::Add( InKey, InValue );
@@ -1955,36 +1963,36 @@ public:
 #if __MWERKS__
 	TI& AddUnique( struct TTypeInfo<TK>::ConstInitType InKey, struct TTypeInfo<TI>::ConstInitType InValue )
 #else
-	TI& AddUnique( TTypeInfo<TK>::ConstInitType InKey, TTypeInfo<TI>::ConstInitType InValue )
+	TI& AddUnique( typename TTypeInfo<TK>::ConstInitType InKey, typename TTypeInfo<TI>::ConstInitType InValue )
 #endif
 	{
-		for( INT i=Hash[(GetTypeHash(InKey) & (HashCount-1))]; i!=INDEX_NONE; i=Pairs(i).HashNext )
-			if( Pairs(i).Key==InKey && Pairs(i).Value==InValue )
-				return Pairs(i).Value;
+		for( INT i=this->Hash[(GetTypeHash(InKey) & (this->HashCount-1))]; i!=INDEX_NONE; i=this->Pairs(i).HashNext )
+			if( this->Pairs(i).Key==InKey && this->Pairs(i).Value==InValue )
+				return this->Pairs(i).Value;
 		return Add( InKey, InValue );
 	}
 #if __MWERKS__
 	INT RemovePair( struct TTypeInfo<TK>::ConstInitType InKey, struct TTypeInfo<TI>::ConstInitType InValue )
 #else
-	INT RemovePair( TTypeInfo<TK>::ConstInitType InKey, TTypeInfo<TI>::ConstInitType InValue )
+	INT RemovePair( typename TTypeInfo<TK>::ConstInitType InKey, typename TTypeInfo<TI>::ConstInitType InValue )
 #endif
 	{
 		guardSlow(TMap::Remove);
 		INT Count=0;
-		for( INT i=Pairs.Num()-1; i>=0; i-- )
-			if( Pairs(i).Key==InKey && Pairs(i).Value==InValue )
-				{Pairs.Remove(i); Count++;}
+		for( INT i=this->Pairs.Num()-1; i>=0; i-- )
+			if( this->Pairs(i).Key==InKey && this->Pairs(i).Value==InValue )
+				{this->Pairs.Remove(i); Count++;}
 		if( Count )
-			Relax();
+			this->Relax();
 		return Count;
 		unguardSlow;
 	}
 	TI* FindPair( const TK& Key, const TK& Value )
 	{
 		guardSlow(TMap::Find);
-		for( INT i=Hash[(GetTypeHash(Key) & (HashCount-1))]; i!=INDEX_NONE; i=Pairs(i).HashNext )
-			if( Pairs(i).Key==Key && Pairs(i).Value==Value )
-				return &Pairs(i).Value;
+		for( INT i=this->Hash[(GetTypeHash(Key) & (this->HashCount-1))]; i!=INDEX_NONE; i=this->Pairs(i).HashNext )
+			if( this->Pairs(i).Key==Key && this->Pairs(i).Value==Value )
+				return &this->Pairs(i).Value;
 		return NULL;
 		unguardSlow;
 	}

@@ -325,10 +325,15 @@ class ENGINE_API ULevel : public ULevelBase
     MdtWorldID      KWorld; /* Dyanmics */
     MstBridgeID     KBridge; /* Glue (callbacks etc.) */
 	MeAssetFactory*	KAssetFactory; /* Used for instancing ragdolls etc. */
-    
-    McdModelID      KLevelModel; /* Level collision model (usually tri-list) */
 
+    McdModelID      KLevelModel; /* Level collision model (usually tri-list) */
+#endif
+
+#ifdef WITH_KARMA
 	TArray<AActor*> Ragdolls; // Currently active ragdolls. Oldest first.
+#endif
+
+#ifdef WITH_KARMA
 	TArray<KarmaTriListData*> TriListPool; // 'Spare' tri-lists to be used by ragdolls etc.
 
 	// This is the list that is iterated over when generating contacts.

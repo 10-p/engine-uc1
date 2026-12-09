@@ -764,3 +764,4 @@ GLUTAPI int GLUTAPIENTRY glutGameModeGet(GLenum mode);
 #endif
 
 #endif                  /* __glut_h__ */
+

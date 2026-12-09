@@ -119,7 +119,7 @@ FVector HackVector(FVector V)
 		{
 		}
 		
-		virtual void SetTransform(ETransformType Type,FMatrix Matrix)
+		virtual void SetTransform(ETransformType Type,const FMatrix& Matrix)
 		{
 			RI->SetTransform(Type,Matrix);
 		}
@@ -1308,7 +1308,10 @@ static HRESULT LightMapCompressionCallback(void* Data,INT MipIndex,DWORD Size)
 void UModel::CompressLightmaps()
 {
 	guard(UModel::CompressLightmaps);
-#if !CONSOLE && !__LINUX__
+// This body calls Epic's nvDXTlib (nvDXTcompress plus its kDXT1/kMIPFilterCubic enums), a Windows-only
+// NVIDIA library no CMake target links, so it builds only under Epic's MSVC project (_MSC_VER); every
+// other build, MinGW included, takes the no-op path.
+#if !CONSOLE && !__UNIX__ && _MSC_VER
 	GWarn->BeginSlowTask(TEXT("Compressing lightmaps..."),1);
 	for(INT TextureIndex = 0;TextureIndex < LightMapTextures.Num();TextureIndex++)
 	{

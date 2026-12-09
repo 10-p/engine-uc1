@@ -6,6 +6,13 @@
 		* Created by Tim Sweeney
 =============================================================================*/
 
+
+// This is a hack, but MUST be defined for 64-bit platforms right now! --ryan.
+// An object reference in bytecode keeps its 4-byte slot and holds the object's index in the object table,
+// INDEX_NONE for None (UObject::SerialPointerIndex / SerialIndexPointer, O(1)).
+#ifdef PLATFORM_64BITS
+#define SERIAL_POINTER_INDEX 1
+#endif
 /*-----------------------------------------------------------------------------
 	Core enumerations.
 -----------------------------------------------------------------------------*/
@@ -313,6 +320,25 @@ public:
 #define VERIFY_CLASS_SIZE(ClassName) \
 	check(sizeof(ClassName)==ClassName::StaticClass()->GetPropertiesSize());
 
+// Verify a class definition and C++ definition match up (don't assert).
+#define VERIFY_CLASS_OFFSET_NODIE(Pre,ClassName,Member) \
+{ \
+	for( TFieldFlagIterator<UProperty,CLASS_IsAUProperty> It( FindObjectChecked<UClass>( Pre##ClassName::StaticClass()->GetOuter(), TEXT(#ClassName) ) ); It; ++It ) \
+	if( appStricmp(It->GetName(),TEXT(#Member))==0 ) { \
+		if( It->Offset != STRUCT_OFFSET(Pre##ClassName,Member) ) { \
+			debugf(TEXT("VERIFY: Class %s Member %s problem: Script=%i C++=%i\n"), TEXT(#ClassName), TEXT(#Member), It->Offset, STRUCT_OFFSET(Pre##ClassName,Member) ); \
+			Mismatch = true; \
+		} \
+	} \
+}
+
+// Verify that C++ and script code agree on the size of a class (don't assert).
+#define VERIFY_CLASS_SIZE_NODIE(ClassName) \
+	if (sizeof(ClassName)!=ClassName::StaticClass()->GetPropertiesSize()) { \
+		debugf(TEXT("VERIFY: Class %s size problem; Script=%i C++=%i"), TEXT(#ClassName), (int) ClassName::StaticClass()->GetPropertiesSize(), (int) sizeof(ClassName)); \
+		Mismatch = true; \
+	}
+
 // Declare the base UObject class.
 
 #if !__STATIC_LINK
@@ -364,7 +390,7 @@ public: \
 	virtual ~TClass() \
 		{ ConditionalDestroy(); } \
 	static void InternalConstructor( void* X ) \
-		{ new( (EInternal*)X )TClass(); } \
+		{ new( (EInternal*)X )TClass; } \
 
 // Declare an abstract class.
 #define DECLARE_ABSTRACT_CLASS( TClass, TSuperClass, TStaticFlags, TPackage ) \
@@ -549,6 +575,7 @@ private:
 	static UBOOL			GObjInitialized;	// Whether initialized.
 	static UBOOL            GObjNoRegister;		// Registration disable.
 	static INT				GObjBeginLoadCount;	// Count for BeginLoad multiple loads.
+	static UBOOL			GObjPreloading;		// Inside EndLoad's Preload pass.
 	static INT				GObjRegisterCount;  // ProcessRegistrants entry counter.
 	static INT				GImportCount;		// Imports for EndLoad optimization.
 	static UObject*			GObjHash[4096];		// Object hash.
@@ -650,6 +677,11 @@ public:
 	static UBOOL AttemptDelete( UObject*& Res, DWORD KeepFlags, UBOOL IgnoreReference );
 	static void BeginLoad();
 	static void EndLoad();
+	// Is the object table mid-load, holding entries that exist but are not yet serialized? Anything that
+	// walks the whole table stays out (UExporter::FindExporter). GObjBeginLoadCount alone is not enough:
+	// EndLoad decrements it to zero before its Preload pass, when the table is least consistent;
+	// GObjPreloading covers that window.
+	static UBOOL IsLoadInProgress() { return GObjBeginLoadCount != 0 || GObjPreloading; }
 	static void InitProperties( BYTE* Data, INT DataCount, UClass* DefaultsClass, BYTE* Defaults, INT DefaultsCount, UObject* DestObject=NULL, UObject* SuperObject=NULL );
 	static void ExitProperties( BYTE* Data, UClass* Class );
 	static void ResetLoaders( UObject* InOuter, UBOOL DynamicOnly, UBOOL ForceLazyLoad );
@@ -657,6 +689,11 @@ public:
 	static ULinkerLoad* GetPackageLinker( UObject* InOuter, const TCHAR* Filename, DWORD LoadFlags, UPackageMap* Sandbox, FGuid* CompatibleGuid );
 	static void StaticShutdownAfterError();
 	static UObject* GetIndexedObject( INT Index );
+#if SERIAL_POINTER_INDEX
+	// A bytecode object slot (see SERIAL_POINTER_INDEX above).
+	static INT SerialPointerIndex( UObject* Ptr ) { return Ptr ? (INT)Ptr->Index : INDEX_NONE; }
+	static UObject* SerialIndexPointer( INT Idx ) { return (DWORD)Idx<(DWORD)GObjObjects.Num() ? GObjObjects(Idx) : NULL; }
+#endif
 	static void GlobalSetProperty( const TCHAR* Value, UClass* Class, UProperty* Property, INT Offset, UBOOL Immediate );
 	static void ExportProperties( FOutputDevice& Out, UClass* ObjectClass, BYTE* Object, INT Indent, UClass* DiffClass, BYTE* Diff );
 	static void ResetConfig( UClass* Class );
@@ -1147,7 +1184,7 @@ template< class T > T* ConstructObject( UClass* Class, UObject* Outer=(UObject*)
 {
 	check(Class->IsChildOf(T::StaticClass()));
 	if( Outer==(UObject*)-1 )
-		Outer = UObject::GetTransientPackage();
+		Outer = T::GetTransientPackage();
 	return (T*)UObject::StaticConstructObject( Class, Outer, Name, SetFlags );
 }
 

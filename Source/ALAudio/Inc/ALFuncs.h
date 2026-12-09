@@ -80,7 +80,9 @@ AL_PROC(_AL,ALvoid,alDopplerVelocity,( ALfloat value ))
 AL_PROC(_AL,ALubyte*,alcGetString,(ALCdevice *device,ALenum param))
 AL_PROC(_AL,ALvoid,alcGetIntegerv,(ALCdevice *device,ALenum param,ALsizei size,ALint *data))
 AL_PROC(_AL,ALCdevice*,alcOpenDevice,(ALubyte *deviceName))
-AL_PROC(_AL,ALvoid,alcCloseDevice,(ALCdevice *device))
+// alcCloseDevice returns ALCboolean, not void: wasm type-checks indirect calls, and a void declaration
+// traps with "function signature mismatch" in UALAudioSubsystem::Destroy(), the shutdown path.
+AL_PROC(_AL,ALboolean,alcCloseDevice,(ALCdevice *device))
 AL_PROC(_AL,ALCcontext*,alcCreateContext,(ALCdevice *device,ALint *attrList))
 AL_PROC(_AL,ALboolean,alcMakeContextCurrent,(ALCcontext *context))
 AL_PROC(_AL,ALvoid,alcProcessContext,(ALCcontext *context))
@@ -89,8 +91,9 @@ AL_PROC(_AL,ALCdevice*,alcGetContextsDevice,(ALCcontext *context))
 AL_PROC(_AL,ALvoid,alcSuspendContext,(ALCcontext *context))
 AL_PROC(_AL,ALvoid,alcDestroyContext,(ALCcontext *context))
 AL_PROC(_AL,ALenum,alcGetError,(ALCdevice *device))
-//AL_PROC(_AL,ALboolean,alcIsExtensionPresent,(ALCdevice *device,ALubyte *extName))
-//AL_PROC(_AL,ALvoid*,alcGetProcAddress,(ALCdevice *device,ALubyte *funcName))
+// The device extensions: HRTF (ALC_SOFT_HRTF, ALC_SOFT_output_mode) and, on Android, ALC_SOFT_pause_device.
+AL_PROC(_AL,ALboolean,alcIsExtensionPresent,(ALCdevice *device,ALubyte *extName))
+AL_PROC(_AL,ALvoid*,alcGetProcAddress,(ALCdevice *device,ALubyte *funcName))
 //AL_PROC(_AL,ALenum,alcGetEnumValue,(ALCdevice *device,ALubyte *enumName))
 
 #endif

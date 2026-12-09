@@ -7,6 +7,20 @@
 
 #include "UnIpDrv.h"
 
+#ifdef __EMSCRIPTEN__
+// WebRTC server discovery lives in WebRTCDrv (WebRTCDiscovery.cpp): the host-glue calls and the
+// FServerResponseLine building are kept out of the stock IpDrv query path. Resolved at link time;
+// FServerResponseLine is an Engine type, so this is a one-way IpDrv -> WebRTCDrv dependency.
+extern void  WebRTCDiscovery_Begin( const char* room );
+extern UBOOL WebRTCDiscovery_Ready();
+extern INT   WebRTCDiscovery_Drain( TArray<FServerResponseLine>& Out );
+
+// Active browser actor for WebRTC discovery callback firing
+static AMasterServerClient* GActiveWebRTCBrowser = NULL;
+static UBOOL GWebRTCDiscoveryPending = 0;
+
+#endif
+
 /*-----------------------------------------------------------------------------
 	FServerQueryLink
 -----------------------------------------------------------------------------*/
@@ -29,12 +43,24 @@ class FServerQueryLink : public FUdpLink
 {
 	AServerQueryClient* Actor;
 	TArray<FOutstandingPingInfo> OutstandingPings;
+#ifdef __EMSCRIPTEN__
+	// LAN discovery via WebRTC (no UDP broadcast in the browser). Set when a
+	// broadcast ping is requested; drained in Poll() once discovery settles.
+	UBOOL bWebRTCBroadcastPending;
+	INT   WebRTCServerID;
+	BYTE  WebRTCPingCause;
+#endif
 public:
 	FServerQueryLink( AServerQueryClient* InActor, INT InPort )
 	:	FUdpLink()
 	,	Actor(InActor)
 	{
 		guard(FServerQueryLink::FServerQueryLink);
+#ifdef __EMSCRIPTEN__
+		bWebRTCBroadcastPending = 0;
+		WebRTCServerID  = -1;
+		WebRTCPingCause = 0;
+#endif
 		BindPort(InPort);       
 		unguard;
 	}
@@ -72,11 +98,39 @@ public:
 			}
 		}
 
+#ifdef __EMSCRIPTEN__
+		// WebRTC LAN discovery: once the peer-list + status pings settle, emit each
+		// server via OnReceivedPingInfo on the ServerID<0 (broadcast-response) path so
+		// the stock LAN browser lists them (it dedupes by IP+Port; IP = the room's synthetic address).
+		// The row building lives in WebRTCDrv (WebRTCDiscovery_Drain).
+		if( bWebRTCBroadcastPending && WebRTCDiscovery_Ready() )
+		{
+			bWebRTCBroadcastPending = 0;
+			TArray<FServerResponseLine> Servers;
+			WebRTCDiscovery_Drain( Servers );
+			for( INT i = 0; i < Servers.Num(); i++ )
+				Actor->delegateOnReceivedPingInfo( WebRTCServerID, WebRTCPingCause, Servers(i) );
+		}
+#endif
+
 		FUdpLink::Poll();
 	}
 	void PingServer( INT ServerID, BYTE PingCause, FIpAddr Addr, BYTE Command, FServerResponseLine& CurrentState )
 	{
 		guard(FServerQueryLink::PingServer);
+
+#ifdef __EMSCRIPTEN__
+		// LAN broadcast has no UDP in the browser: kick WebRTC discovery (the peer list + per-server
+		// status ping); Poll() emits the results via OnReceivedPingInfo. The UDP send below is skipped.
+		if( Addr.Addr == INADDR_BROADCAST )
+		{
+			WebRTCDiscovery_Begin( "" );  // this browser's room; Poll() drains the results
+			bWebRTCBroadcastPending = 1;
+			WebRTCServerID  = ServerID;   // -1 for a broadcast request
+			WebRTCPingCause = PingCause;  // PC_LANBroadcast
+			return;
+		}
+#endif
 
 		// find existing ping.
 		INT i;
@@ -678,8 +732,26 @@ UBOOL AMasterServerClient::Poll( INT WaitTime )
 {
 	guard(AMasterServerClient::Poll);
 	Super::Poll( WaitTime );
+
+#ifdef __EMSCRIPTEN__
+	// WebRTC discovery results -> the Internet/master browser tab. Row building lives
+	// in WebRTCDrv (WebRTCDiscovery_Drain); we just fire the stock delegates.
+	if( GWebRTCDiscoveryPending && GActiveWebRTCBrowser == this && WebRTCDiscovery_Ready() )
+	{
+		TArray<FServerResponseLine> Servers;
+		WebRTCDiscovery_Drain( Servers );
+		for( INT i = 0; i < Servers.Num(); i++ )
+			delegateOnReceivedServer( Servers(i) );
+		debugf( NAME_DevNet, TEXT("[WebRTC-Discovery] OnQueryFinished(RI_Success), dispatched %d servers"), Servers.Num() );
+		delegateOnQueryFinished(RI_Success, 0);
+		GWebRTCDiscoveryPending = 0;
+		GActiveWebRTCBrowser = NULL;
+	}
+#else
 	if( MSLinkPtr )
 		return ((FMasterServerClientLink*)MSLinkPtr)->Poll(WaitTime);
+#endif
+
 	return 0;
 	unguard;
 }
@@ -704,17 +776,35 @@ void AMasterServerClient::execStartQuery( FFrame& Stack, RESULT_DECL )
 {
 	P_GET_BYTE(QueryType)
 	P_FINISH;
+
+#ifdef __EMSCRIPTEN__
+	// Use WebRTC discovery (the room's peer list) instead of connecting to the master server. The room is
+	// the host's net glue's to know (the one this browser hosts or joined, else the one it saved): "" asks
+	// for that room. The engine worker has no localStorage to read it from.
+	ResultCount = 0;
+	GActiveWebRTCBrowser = this;
+	GWebRTCDiscoveryPending = 1;
+	debugf( NAME_DevNet, TEXT("[WebRTC-Discovery] StartQuery: querying this browser's room for servers...") );
+	WebRTCDiscovery_Begin( "" );
+#else
 	Init();
     ResultCount = 0; // gam
 	((FMasterServerClientLink*)MSLinkPtr)->StartQuery(QueryType);
+#endif
 }
 
 void AMasterServerClient::execStop( FFrame& Stack, RESULT_DECL )
 {
 	P_FINISH;
+
+#ifdef __EMSCRIPTEN__
+	GWebRTCDiscoveryPending = 0;
+	GActiveWebRTCBrowser = NULL;
+#else
 	if( MSLinkPtr )
 		delete ((FMasterServerClientLink*)MSLinkPtr);
 	MSLinkPtr = 0;
+#endif
 }
 
 void AMasterServerClient::execLaunchAutoUpdate( FFrame& Stack, RESULT_DECL )

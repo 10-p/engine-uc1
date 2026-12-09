@@ -71,7 +71,7 @@ struct FOpenGLModifierInfo
 class FOpenGLMaterialState
 {
 public:
-//	EPixelShader		PixelShader;
+	EPixelShader		PixelShader;
 	UBOOL				AlphaBlending;			// Alpha blending is enabled
 	UBOOL				AlphaTest;				// Alpha test is enabled?
 	BYTE				AlphaRef;				// If alpha testing, the value to compare against
@@ -84,6 +84,7 @@ public:
 						DestBlend;
 	UBOOL				OverrideFogColor;
 	FColor				OverriddenFogColor;
+	UBOOL				PatchLighting;
 
 	INT					StagesUsed;
 	FOpenGLMaterialStateStage	Stages[8];
@@ -138,6 +139,11 @@ public:
 	}
 };
 
+enum EOpenGLMatrixDirty
+{
+	MATRIX_Projection	= 1,
+	MATRIX_Modelview	= 2
+};
 
 #define MAX_STATESTACKDEPTH 128
 
@@ -199,10 +205,7 @@ public:
 								LinearAttenuation,
 								QuadraticAttenuation;
 		} Lights[8];
-		UBOOL					LightsDirty;
-
-		UBOOL					ArraysDirty;
-
+	
 		UBOOL					HasDiffuse;
 
 		UBOOL					DistanceFogEnabled;
@@ -222,10 +225,16 @@ public:
 		FOpenGLMaterialState*	CurrentMaterialState;
 
 		UBOOL					OtherRenderTarget;
+		GLuint					RenderTargetSurface;
+		GLuint					DepthStencilSurface;
 
 		FOpenGLSavedState();
 	};
 
+	// Deferred commit.
+	DWORD						LightsDirty,
+								MatricesDirty,
+								ArraysDirty;
 	
 	// State stack stuff.
 	FOpenGLSavedState			SavedStates[MAX_STATESTACKDEPTH];
@@ -267,7 +276,7 @@ public:
 	virtual void SetDistanceFog(UBOOL Enable,FLOAT FogStart,FLOAT FogEnd,FColor Color);
 	virtual void SetGlobalColor(FColor Color);
 	
-	virtual void SetTransform(ETransformType Type,FMatrix Matrix);
+	virtual void SetTransform(ETransformType Type,const FMatrix& Matrix);
 
 	virtual void SetMaterial(UMaterial* Material, FString* ErrorString, UMaterial** ErrorMaterial, INT* NumPasses);
 	virtual void SetZBias(INT ZBias);
@@ -296,6 +305,7 @@ public:
 
 private:
 	void SetMaterialBlending( FOpenGLMaterialState* NewMaterialState );
+	void SetLightmapProgram( FOpenGLMaterialState* State );
 
 	FOpenGLTexture* CacheTexture(FBaseTexture* Texture);
 	void SetTexture( FOpenGLTexture* Texture );
@@ -303,6 +313,7 @@ private:
 	// Deferred stuff.
 	void CommitLights();
 	void CommitStreams( INT FirstIndex, INT Pass );
+	void CommitMatrices();
 
 	// Various material handlers
 	UBOOL SetShaderMaterial( UShader* InShader, FOpenGLModifierInfo InModifierInfo, FString* ErrorString, UMaterial** ErrorMaterial );
@@ -334,6 +345,21 @@ private:
 	CheckMaterial.
 ----------------------------------------------------------------------------*/
 
+// Faster material type checking. It uses bit mask comparisons rather than 
+// directly using Cast<>(). If the material does not have a valid render hint 
+// set, it will use Cast<>() to resolve it. If you can guarantee that each 
+// material type will have a bitmask set, you can remove the fallback for 
+// improved performance.
+template<class TYPE,DWORD MaterialType> FORCEINLINE TYPE* MaterialCast(UMaterial* Material)
+{
+	if (Material == NULL) return NULL;
+	// First check the material type hint for a match. If that fails,
+	// check to see if this is an unregistered type. If it is, use the
+	// fallback Cast<>() method to determine type. If not just fail.
+	// UT2003's UMaterial has no MaterialType tag: the class test decides.
+	return Cast<TYPE>(Material);
+}
+
 //
 // CHECKFALLBACK - return the Fallback material if it's decided we should use it.
 //
@@ -345,25 +371,25 @@ private:
 // If the chain ends with a material of the specfied class, remember any 
 // modifier info along the way.
 //
-template<class C> C* CheckMaterial(FOpenGLRenderInterface* RI, UMaterial* InMaterial, FOpenGLModifierInfo* ModifierInfo=NULL, UBOOL UseFallbacks=0)
+template<class C,DWORD MaterialType> C* CheckMaterial(FOpenGLRenderInterface* RI, UMaterial* InMaterial, FOpenGLModifierInfo* ModifierInfo=NULL, UBOOL UseFallbacks=0)
 {
-	C* Material = Cast<C>(CHECKFALLBACK(InMaterial));
+	C* Material = MaterialCast<C,MaterialType>(CHECKFALLBACK(InMaterial));
 	if( Material )
 		return Material;
 
 	// See if we have a chain of Modifiers eventually pointing to material of class C
-	UModifier* Modifier = Cast<UModifier>(CHECKFALLBACK(InMaterial));
+	UModifier* Modifier = MaterialCast<UModifier,MT_Modifier>(CHECKFALLBACK(InMaterial));
 	while( Modifier )
 	{
-		Material = Cast<C>(CHECKFALLBACK(Modifier->Material));
-		Modifier = Cast<UModifier>(CHECKFALLBACK(Modifier->Material));
+		Material = MaterialCast<C,MaterialType>(CHECKFALLBACK(Modifier->Material));
+		Modifier = MaterialCast<UModifier,MT_Modifier>(CHECKFALLBACK(Modifier->Material));
 	}
 
 	// If we have a C, go through the Modifier list and combine the matrices for any TexModifiers.
 	if( Material && ModifierInfo )
 	{
 		UBOOL NeedSource = 1;
-		Modifier = Cast<UModifier>(CHECKFALLBACK(InMaterial));
+		Modifier = MaterialCast<UModifier,MT_Modifier>(CHECKFALLBACK(InMaterial));
 		while( Modifier )
 		{
 			// Remember the most specific fallback we see.
@@ -371,7 +397,7 @@ template<class C> C* CheckMaterial(FOpenGLRenderInterface* RI, UMaterial* InMate
 				ModifierInfo->BestFallbackPoint = Modifier;
 
 			// Check for TexModifier.
-			UTexModifier* TexModifier = Cast<UTexModifier>(Modifier);
+			UTexModifier* TexModifier = MaterialCast<UTexModifier,MT_TexModifier>(Modifier);
 			if( TexModifier )
 			{
 				FMatrix* TexMatrix = TexModifier->GetMatrix(RI->Viewport->Actor->Level->TimeSeconds);
@@ -392,7 +418,7 @@ template<class C> C* CheckMaterial(FOpenGLRenderInterface* RI, UMaterial* InMate
 			}
 
 			// Check for FinalBlend modifier.
-			UFinalBlend* FinalBlend = Cast<UFinalBlend>(Modifier);
+			UFinalBlend* FinalBlend = MaterialCast<UFinalBlend,MT_FinalBlend>(Modifier);
 			if( FinalBlend ) 	
 			{
 				ModifierInfo->ModifyFramebufferBlending = 1;
@@ -406,18 +432,18 @@ template<class C> C* CheckMaterial(FOpenGLRenderInterface* RI, UMaterial* InMate
 			}
 
 			// Check for ColorModifier modifier.
-			UColorModifier* ColorModifier = Cast<UColorModifier>(Modifier);
+			UColorModifier* ColorModifier = MaterialCast<UColorModifier,MT_ColorModifier>(Modifier);
 			if( ColorModifier )
 			{
 				ModifierInfo->ModifyColor	= 1;
-				
+
 				ModifierInfo->AlphaBlend	|= ColorModifier->AlphaBlend;
 				ModifierInfo->TwoSided		|= ColorModifier->RenderTwoSided;
 				ModifierInfo->TFactorColor	= ColorModifier->Color;
 			}
 
 			// Check for an OpacityModifier modifier.
-			UOpacityModifier* OpacityModifier = Cast<UOpacityModifier>(Modifier);
+			UOpacityModifier* OpacityModifier = MaterialCast<UOpacityModifier,MT_OpacityModifier>(Modifier);
 			if( OpacityModifier )
 			{
 				ModifierInfo->ModifyOpacity = 1;
@@ -426,7 +452,7 @@ template<class C> C* CheckMaterial(FOpenGLRenderInterface* RI, UMaterial* InMate
 			}
 
 			// Move to the next modifier in the chain
-			Modifier = Cast<UModifier>(CHECKFALLBACK(Modifier->Material));
+			Modifier = MaterialCast<UModifier,MT_Modifier>(CHECKFALLBACK(Modifier->Material));
 		}
 	}
 

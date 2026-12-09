@@ -529,7 +529,7 @@ public:
 		unguard;
 	}
 
-	UBOOL FMasterServerUplinkLink::SendStatLine( const TCHAR* StatLine )
+	UBOOL SendStatLine( const TCHAR* StatLine )
 	{
 		guard(SendStatLine);
 		if( UplinkState == MSUS_ChannelOpen )
@@ -756,6 +756,13 @@ void FServerLANInterface::OnReceivedData( FIpAddr SrcAddr, BYTE* Data, INT Count
 void AMasterServerUplink::execReconnect( FFrame& Stack, RESULT_DECL )
 {
 	P_FINISH;
+#ifdef __EMSCRIPTEN__
+	// No master-server uplink on the web: servers are found through WebRTC discovery or the game
+	// proxy's list. The FMasterServerUplinkLink constructor casts NetDriver to UTcpNetDriver, which
+	// the web's net drivers are not.
+	debugf( NAME_DevNet, TEXT("MasterServerUplink::Reconnect: skipped on the web (servers are found through the host)") );
+	return;
+#endif
 	if( !LinkPtr )
 		LinkPtr = (INT)(new FMasterServerUplinkLink(this));
 	else

@@ -177,12 +177,27 @@ ULinkerLoad::ULinkerLoad( UObject* InParent, const TCHAR* InFilename, DWORD InLo
 
 	Loader = GFileManager->CreateFileReader( InFilename, 0, GError );
 	if( !Loader )
+#if UE_FAIL_SOFT_LOAD
+	{
+		// Fail soft (on the web a throw could not unwind out of this async file I/O): leave
+		// Success != 1 and emit a clear message. GetPackageLinker drops the half-built
+		// linker and returns NULL — the load fails with a message, not an abort.
+		debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] Could not open package file '%s'"), InFilename );
+		return;
+	}
+#else
 		appThrowf( LocalizeError(TEXT("OpenFailed"),TEXT("Core")) );
+#endif
 
 	// Error if linker already loaded.
 	{for( INT i=0; i<GObjLoaders.Num(); i++ )
 		if( GetLoader(i)->LinkerRoot == LinkerRoot )
-			appThrowf( LocalizeError(TEXT("LinkerExists"),TEXT("Core")), LinkerRoot->GetName() );}
+#if UE_FAIL_SOFT_LOAD
+		{ debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] Package '%s' is already loaded"), LinkerRoot->GetName() ); return; }
+#else
+			appThrowf( LocalizeError(TEXT("LinkerExists"),TEXT("Core")), LinkerRoot->GetName() );
+#endif
+	}
 
 	// Begin.
 	GWarn->StatusUpdatef( 0, 0, LocalizeProgress(TEXT("Loading"),TEXT("Core")), *Filename );
@@ -206,7 +221,12 @@ ULinkerLoad::ULinkerLoad( UObject* InParent, const TCHAR* InFilename, DWORD InLo
 	if( Summary.Tag != PACKAGE_FILE_TAG )
 	{
 		GWarn->Logf( LocalizeError(TEXT("BinaryFormat"),TEXT("Core")), *Filename );
+#if UE_FAIL_SOFT_LOAD
+		debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] '%s' is not a valid Unreal package (corrupt file or wrong format) — skipping"), *Filename );
+		return;
+#else
 		throw( LocalizeError(TEXT("Aborted"),TEXT("Core")) );
+#endif
 	}
 	unguard;
 
@@ -219,8 +239,15 @@ ULinkerLoad::ULinkerLoad( UObject* InParent, const TCHAR* InFilename, DWORD InLo
 	// Validate the summary.
 	guard(CheckVersion);
 	if( Summary.GetFileVersion() < PACKAGE_MIN_VERSION )
+#if UE_FAIL_SOFT_LOAD
+	{
+		debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] '%s' is an incompatible (older) package — file version %i, engine needs >= %i"), *Filename, Summary.GetFileVersion(), PACKAGE_MIN_VERSION );
+		return;
+	}
+#else
 		if( !GWarn->YesNof( LocalizeQuery(TEXT("OldVersion"),TEXT("Core")), *Filename ) )
 			throw( LocalizeError(TEXT("Aborted"),TEXT("Core")) );
+#endif
 	unguard;
 
 	// Slack everything according to summary.
@@ -499,7 +526,17 @@ void ULinkerLoad::VerifyImport( INT i )
 						debugf( TEXT("Broken import: %s %s (file %s)"), *Import.ClassName, *GetImportFullName(i), *Import.SourceLinker->Filename );
 						return;
 					}
+#if UE_FAIL_SOFT_LOAD
+					// Fail soft: the dependency package is present but the referenced object
+					// is private/incompatible (an incompatible mod). Mark broken links +
+					// message and continue instead of throwing.
+					if( Cast<UPackage>(LinkerRoot) )
+						Cast<UPackage>(LinkerRoot)->PackageFlags |= PKG_BrokenLinks;
+					debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] '%s' references a private/incompatible object: %s %s — skipping (broken link)"), *Import.SourceLinker->Filename, *Import.ClassName, *GetImportFullName(i) );
+					return;
+#else
 					appThrowf( LocalizeError(TEXT("FailedImportPrivate"),TEXT("Core")), *Import.ClassName, *GetImportFullName(i) );
+#endif
 				}
 				Import.SourceIndex = j;
 				break;
@@ -550,7 +587,17 @@ void ULinkerLoad::VerifyImport( INT i )
 				debugf( TEXT("Broken import: %s %s (file %s)"), *Import.ClassName, *GetImportFullName(i), *Import.SourceLinker->Filename );
 				return;
 			}
+#if UE_FAIL_SOFT_LOAD
+			// Fail soft: the dependency package is present but the referenced object is
+			// missing (an incompatible mod). Mark broken links + message and continue,
+			// instead of throwing.
+			if( Cast<UPackage>(LinkerRoot) )
+				Cast<UPackage>(LinkerRoot)->PackageFlags |= PKG_BrokenLinks;
+			debugf( NAME_Warning, TEXT("[PACKAGE-LOAD] '%s' is missing referenced content: %s %s — skipping (broken link; package may be an incompatible mod)"), *Import.SourceLinker->Filename, *Import.ClassName, *GetImportFullName(i) );
+			return;
+#else
 			appThrowf( LocalizeError(TEXT("FailedImport"),TEXT("Core")), *Import.ClassName, *GetImportFullName(i) );
+#endif
 		}
 	}
 	unguard;

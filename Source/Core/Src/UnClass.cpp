@@ -370,6 +370,23 @@ void UStruct::Link( FArchive& Ar, UBOOL Props )
 			if( Property )
 			{
 				Property->Link( Ar, Prev );
+#if PLATFORM_64BITS
+				// 64-bit (LP64): the retail 3369 .u declares USound.Data as a native `byte[44]`
+				// placeholder for the C++ FSoundData, whose real size is 48 on LP64 (an 8-byte-aligned
+				// FLazyLoader vtable + FArchive* + Owner). The 32-bit .u cannot change, so this one
+				// placeholder is linked at its 64-bit size; otherwise every property after it (Sound.
+				// BaseSound, SoundGroup's object refs) is placed 4 bytes low and the GC reference pass
+				// reads a garbage UObject*. Uniquely matched (the only native byte[44] "Data"
+				// placeholder) and idempotent (a re-link sees ArrayDim==48).
+				if( Property->ArrayDim==44
+					&& (Property->PropertyFlags & CPF_Native)
+					&& Cast<UByteProperty>(Property)
+					&& appStricmp( GetName(), TEXT("Sound") )==0
+					&& appStricmp( Property->GetName(), TEXT("Data") )==0 )
+				{
+					Property->ArrayDim = 48; // sizeof(FSoundData) on LP64
+				}
+#endif
 				PropertiesSize = Property->Offset + Property->GetSize();
 				Prev = Property;
 			}
@@ -1164,6 +1181,8 @@ CORE_API FArchive& operator<<( FArchive& Ar, FLabelEntry &Label )
 	UStruct implementation.
 -----------------------------------------------------------------------------*/
 
+
+
 //
 // Serialize an expression to an archive.
 // Returns expression token.
@@ -1173,6 +1192,20 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 	EExprToken Expr=(EExprToken)0;
 	guard(SerializeExpr);
 	#define XFER(T) {Ar << *(T*)&Script(iCode); iCode += sizeof(T); }
+
+#if !SERIAL_POINTER_INDEX
+    #define XFERPTR(T) XFER(T)
+#else
+    #define XFERPTR(T) \
+    { \
+        T x = NULL; \
+        if (!Ar.IsLoading()) \
+            x = (T) UObject::SerialIndexPointer(*(INT*)&Script(iCode)); \
+        Ar << x; \
+        *(INT*)&Script(iCode) = UObject::SerialPointerIndex(x); \
+        iCode += sizeof (INT); \
+    }
+#endif
 
 	//DEBUGGER: To mantain compatability between debug and non-debug clases
     // amb, gam: added if conditional
@@ -1237,7 +1270,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 		case EX_InstanceVariable:
 		case EX_DefaultVariable:
 		{
-			XFER(UProperty*);
+			XFERPTR(UProperty*);
 			break;
 		}
 		case EX_DebugInfo:
@@ -1275,7 +1308,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 		}
 		case EX_FinalFunction:
 		{
-			XFER(UStruct*); // Stack node.
+			XFERPTR(UStruct*); // Stack node.
 			while( SerializeExpr( iCode, Ar ) != EX_EndFunctionParms ); // Parms.
 			HANDLE_OPTIONAL_DEBUG_INFO(); //DEBUGGER
 			break;
@@ -1290,13 +1323,13 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 		}
 		case EX_DelegateFunction:
 		{
-			XFER(UProperty*);	// Delegate property
+			XFERPTR(UProperty*);	// Delegate property
 			XFER(FName);		// Delegate function name (in case the delegate is NULL)
 			break;
 		}
 		case EX_NativeParm:
 		{
-			XFER(UProperty*);
+			XFERPTR(UProperty*);
 			break;
 		}
 		case EX_ClassContext:
@@ -1358,7 +1391,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 		}
 		case EX_ObjectConst:
 		{
-			XFER(UObject*);
+			XFERPTR(UObject*);
 			break;
 		}
 		case EX_NameConst:
@@ -1384,13 +1417,13 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 		}
 		case EX_MetaCast:
 		{
-			XFER(UClass*);
+			XFERPTR(UClass*);
 			SerializeExpr( iCode, Ar );
 			break;
 		}
 		case EX_DynamicCast:
 		{
-			XFER(UClass*);
+			XFERPTR(UClass*);
 			SerializeExpr( iCode, Ar );
 			break;
 		}
@@ -1454,14 +1487,14 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 		case EX_StructCmpEq:
 		case EX_StructCmpNe:
 		{
-			XFER(UStruct*); // Struct.
+			XFERPTR(UStruct*); // Struct.
 			SerializeExpr( iCode, Ar ); // Left expr.
 			SerializeExpr( iCode, Ar ); // Right expr.
 			break;
 		}
 		case EX_StructMember:
 		{
-			XFER(UProperty*); // Property.
+			XFERPTR(UProperty*); // Property.
 			SerializeExpr( iCode, Ar ); // Inner expr.
 			break;
 		}

@@ -1071,6 +1071,27 @@ INT ULevel::ServerTickClient( UNetConnection* Connection, FLOAT DeltaSeconds )
 				}
 				else if( Channel )
 				{
+					// Devnet diagnostic: why this channel was closed. Every input to the decision is
+					// printed (relevance really false vs. the RelevantTime/Time arithmetic look the same
+					// from outside). Capped, so it cannot flood the console.
+					{
+						static INT UfrontRelClose = 0;
+						if( UfrontRelClose++ < 40 )
+							debugf( NAME_DevNetTraffic,
+								TEXT("[NET-DIAG] RELEVANCE CLOSE #%i: actor=%s class=%s cansee=%i alwaysRel=%i onlyOwner=%i ")
+								TEXT("relTime=%.2f driverTime=%.2f age=%.2f timeout=%.2f | viewer=%s realViewer=%s viewTarget=%s ")
+								TEXT("connState=%i sinceRecv=%.2f"),
+								UfrontRelClose,
+								Actor->GetName(), Actor->GetClass()->GetName(), (INT)CanSee,
+								(INT)Actor->bAlwaysRelevant, (INT)Actor->bOnlyRelevantToOwner,
+								Channel->RelevantTime, NetDriver->Time,
+								NetDriver->Time - Channel->RelevantTime, NetDriver->RelevantTimeout,
+								Viewer ? Viewer->GetName() : TEXT("none"),
+								InViewer ? InViewer->GetName() : TEXT("none"),
+								(InViewer && InViewer->ViewTarget) ? InViewer->ViewTarget->GetName() : TEXT("none"),
+								(INT)Connection->State,
+								NetDriver->Time - Connection->LastReceiveTime );
+					}
 					Channel->Close();
 					// skeletal attachments aren't relevant anymore either
 					if ( Cast<USkeletalMesh>(Actor->Mesh) )
@@ -1093,6 +1114,34 @@ INT ULevel::ServerTickClient( UNetConnection* Connection, FLOAT DeltaSeconds )
 		//debugf(TEXT("Potential %04i ConsiderCount %03i Prune=%01.4f Relevance=%01.4f Rep=%01.4f"),Actors.Num()-iFirstNetRelevantActor, 
 		//			ConsiderCount, PruneActors * GSecondsPerCycle * 1000.f,RelevantTime * GSecondsPerCycle * 1000.f,RepTime * GSecondsPerCycle * 1000.f);
 	}
+
+	// Windowed replication summary: one line per 10 s window (the browser console keeps a bounded ring),
+	// the same window as the other net accumulators; the peak is kept because an average hides a burst.
+	{
+		static DOUBLE UfrontRepWinStart = 0.0;
+		static INT    UfrontRepActors = 0, UfrontRepPasses = 0, UfrontRepPeak = 0;
+		DOUBLE RepNow = appSeconds();
+		if( UfrontRepWinStart == 0.0 )
+			UfrontRepWinStart = RepNow;
+		if( Updated > 0 )
+		{
+			UfrontRepActors += Updated;
+			UfrontRepPasses++;
+			UfrontRepPeak = ::Max( UfrontRepPeak, Updated );
+		}
+		DOUBLE RepElapsed = RepNow - UfrontRepWinStart;
+		if( RepElapsed >= 10.0 )
+		{
+			if( GUfrontLog && UfrontRepPasses > 0 )
+				// The prefix is kept verbatim: the E2E's REPLICATING milestone matches it (see UnConn.cpp).
+				printf("[NET-TRAFFIC] Server: Replicated %d actors to %d clients  [%.0fs window: %d passes, avg %.1f/pass, peak %d]\n",
+					UfrontRepActors, NetDriver->ClientConnections.Num(),
+					RepElapsed, UfrontRepPasses, (FLOAT)UfrontRepActors/UfrontRepPasses, UfrontRepPeak);
+			UfrontRepWinStart = RepNow;
+			UfrontRepActors = UfrontRepPasses = UfrontRepPeak = 0;
+		}
+	}
+
 	return Updated;
 	unguard;
 }
@@ -1342,7 +1391,6 @@ void ULevel::Tick( ELevelTick TickType, FLOAT DeltaSeconds )
 		INT Updated  = 0;
 
 #ifdef WITH_KARMA
-        /* KTODO: Should we do this _after_ actor physics? */
         KTickLevelKarma(this, DeltaSeconds);
 #endif
 

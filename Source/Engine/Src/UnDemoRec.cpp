@@ -147,6 +147,15 @@ UBOOL UDemoRecDriver::InitBase( UBOOL Connect, FNetworkNotify* InNotify, FURL& C
 	FrameNum       = 0;
 	DemoEnded      = 0;
 
+	// A looped demo reuses the driver: each run times its own frames.
+	PlaybackStartTime   = 0.0;
+	InitialFrameStart   = 0;
+	LastTimedFrameStart = 0.0;
+	FrameTimeSamples    = 0;
+	WorstFrameMs        = 0.0;
+	for( INT i=0; i<DEMO_FT_BUCKETS; i++ )
+		FrameTimeBuckets[i] = 0;
+
 	return 1;
 	unguard;
 }
@@ -240,11 +249,72 @@ void UDemoRecDriver::LowLevelDestroy()
 
 	unguard;
 }
+//
+// The timed playback's report: the mean, then the distribution in frame-rate bands (percentages of the
+// timed frames only), one machine-greppable line each.
+//
+static void ReportTimedPlayback( UDemoRecDriver* Driver )
+{
+	const DOUBLE Seconds = appSeconds() - Driver->PlaybackStartTime;
+	const INT Frames = Driver->FrameNum - Driver->InitialFrameStart;
+	if( Frames <= 0 || Seconds <= 0.0 )
+		return;
+	debugf( TEXT("Demo %s ended: %d frames in %lf seconds (%.3f fps)"), *Driver->DemoFilename, Frames, Seconds, Frames / Seconds );
+	if( Driver->FrameTimeSamples > 0 )
+	{
+		static const TCHAR* BandNames[UDemoRecDriver::DEMO_FT_BUCKETS] =
+		{
+			TEXT(">120"), TEXT("60-120"), TEXT("30-60"), TEXT("20-30"),
+			TEXT("15-20"), TEXT("10-15"), TEXT("5-10"),  TEXT("<5")
+		};
+		FString Dist;
+		for( INT i=0; i<UDemoRecDriver::DEMO_FT_BUCKETS; i++ )
+			Dist += FString::Printf( TEXT("%s:%d(%.1f%%) "), BandNames[i], Driver->FrameTimeBuckets[i],
+				100.f * Driver->FrameTimeBuckets[i] / Driver->FrameTimeSamples );
+		// "below 30 fps" is the number a player feels, so it is stated outright.
+		const INT* B = Driver->FrameTimeBuckets;
+		const INT Below30 = B[3]+B[4]+B[5]+B[6]+B[7];
+		debugf( TEXT("Demo %s distribution (%d frames): %s| worst %.1f ms | below 30fps: %.1f%%"),
+			*Driver->DemoFilename, Driver->FrameTimeSamples, *Dist, Driver->WorstFrameMs, 100.f * Below30 / Driver->FrameTimeSamples );
+	}
+}
+
 void UDemoRecDriver::TickDispatch( FLOAT DeltaTime )
 {
 	guard(UDemoRecDriver::TickDispatch);
 	Super::TickDispatch( DeltaTime );
 	FrameNum++;
+
+	// Timed playback: one sample per frame once the demo connection is open. The bands are the frame
+	// rates a player would name, so the histogram reads as "how much of the run was above 60 / below 30".
+	if( ServerConnection && NoFrameCap && ServerConnection->State==USOCK_Open )
+	{
+		const DOUBLE Now = appSeconds();
+		if( InitialFrameStart == 0 )
+		{
+			PlaybackStartTime   = Now;
+			LastTimedFrameStart = Now;
+			InitialFrameStart   = FrameNum;
+		}
+		else
+		{
+			const DOUBLE Ms = (Now - LastTimedFrameStart) * 1000.0;
+			LastTimedFrameStart = Now;
+			if( Ms > WorstFrameMs )
+				WorstFrameMs = Ms;
+			INT B;
+			if     ( Ms <  8.333 ) B = 0;   // >120 fps
+			else if( Ms < 16.667 ) B = 1;   // 60-120
+			else if( Ms < 33.333 ) B = 2;   // 30-60
+			else if( Ms < 50.0   ) B = 3;   // 20-30
+			else if( Ms < 66.667 ) B = 4;   // 15-20
+			else if( Ms < 100.0  ) B = 5;   // 10-15
+			else if( Ms < 200.0  ) B = 6;   // 5-10
+			else                   B = 7;   // <5 fps
+			FrameTimeBuckets[B]++;
+			FrameTimeSamples++;
+		}
+	}
 
 	BYTE Data[PACKETSIZE + 8];
 
@@ -262,6 +332,8 @@ void UDemoRecDriver::TickDispatch( FLOAT DeltaTime )
 			AtEnd:
 				ServerConnection->State = USOCK_Closed;
 				DemoEnded = 1;
+				if( NoFrameCap && InitialFrameStart != 0 )
+					ReportTimedPlayback( this );
 				if( Loop )
 					GetLevel()->Exec( *(FString(TEXT("DEMOPLAY "))+(*LoopURL.String())), *GLog );
 				return;

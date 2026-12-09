@@ -263,7 +263,7 @@ typedef union _LARGEINT // a win32 LARGE_INTEGER
 #if ASM || (defined _XBOX)
 #pragma warning (push)
 #pragma warning (disable : 4035)
-extern CORE_API QWORD GBaseCyles;
+extern CORE_API QWORD GBaseCycles;
 #define DEFINED_appResetTimer 1
 inline void appResetTimer()
 {
@@ -277,7 +277,7 @@ inline void appResetTimer()
 		mov   [li.LowPart],eax   // Save low value.
 		mov   [li.HighPart],edx   // Save high value.
 	}
-    GBaseCyles = li.QuadPart;
+    GBaseCycles = li.QuadPart;
 }
 #pragma warning (pop)
 #endif
@@ -324,7 +324,7 @@ inline DOUBLE appSeconds()
 		mov   [cur.HighPart],edx   // Save high value. // sjs
 	}
 	// sjs rem'd return ((DOUBLE)L +  4294967296.0 * (DOUBLE)H) * GSecondsPerCycle;
-    QWORD delta = cur.QuadPart - GBaseCyles;
+    QWORD delta = cur.QuadPart - GBaseCycles;
 	return (double)delta * GSecondsPerCycle;
 
 }

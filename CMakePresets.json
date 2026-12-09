@@ -1,0 +1,226 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 21,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "native-base",
+            "hidden": true,
+            "generator": "Unix Makefiles",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+            }
+        },
+        {
+            "name": "native64",
+            "displayName": "Native Linux x86_64 -- SDL2 + both GL devices, no Pixomatic",
+            "description": "64-bit native build: the same engine and recovered Karma as `native`, at LP64. No Pixomatic (its prebuilts are i386-only on both platforms and there is no source), so -SOFTWARERENDERER does not exist here. 32-bit (`native`) is the default width. Builds in build-native64/ -> ut2003.bin.",
+            "inherits": "native-base",
+            "binaryDir": "${sourceDir}/build-native64",
+            "cacheVariables": {
+                "UE_ALLOW_64BIT": "ON",
+                "USE_PIXOMATIC": "OFF"
+            }
+        },
+        {
+            "name": "native",
+            "displayName": "Native Linux x86 -- SDL2, both GL devices + Pixomatic, one binary",
+            "description": "32-bit native build (the default width): SDL2Drv + OpenGLDrv (desktop GL) + GL4ESDrv (GL->GLES2 translation) + PixoDrv (the Pixomatic software renderer) in one binary; pick at startup with -OPENGLRENDERER / -GL4ESRENDERER / -SOFTWARERENDERER. The recovered Karma (USE_KARMA_DECOMP, the default) gives vehicles and ragdolls; `native-nokarma` is the physics-off control. Builds in build-native/ -> ut2003-pixo.bin.",
+            "inherits": "native-base",
+            "binaryDir": "${sourceDir}/build-native",
+            "cacheVariables": {
+                "USE_PIXOMATIC": "ON"
+            }
+        },
+        {
+            "name": "legacy-karma",
+            "inherits": "native",
+            "displayName": "Native Linux x86 -- the reference Karma (MathEngine's shipped archives): the A/B arm",
+            "description": "`native` with BUILD_KARMA_REF instead of USE_KARMA_DECOMP: the same engine and renderers, with MathEngine's prebuilt i386 archives as the physics, the reference the recovered Karma is compared against (in CI too). 32-bit x86 Linux only: the archives are binary-only i386, and configure refuses anything else. Builds in build-legacy-karma/ -> ut2003-legacykarma-pixo.bin, so it can sit beside the recovered binary.",
+            "binaryDir": "${sourceDir}/build-legacy-karma",
+            "cacheVariables": {
+                "USE_KARMA_DECOMP": "OFF",
+                "BUILD_KARMA_REF": "ON"
+            }
+        },
+        {
+            "name": "native-sse",
+            "displayName": "Native Linux x86 -- the ktrace control arm (32-bit, SSE float math, no Pixomatic)",
+            "description": "The 32-bit pointer-width control for metoolkit-karma-decomp's decomp/test/ut2004/ktrace_gate.sh: the recovered Karma at -m32 with -msse2 -mfpmath=sse, so the only variable against a 64-bit trace is the pointer width (`native` runs its doubles on x87 at 80-bit). No Pixomatic. Builds in build-native-sse/ -> ut2003.bin.",
+            "inherits": "native-base",
+            "binaryDir": "${sourceDir}/build-native-sse",
+            "cacheVariables": {
+                "USE_PIXOMATIC": "OFF",
+                "UE_FPMATH_SSE": "ON"
+            }
+        },
+        {
+            "name": "wasm",
+            "displayName": "Web (Emscripten/WASM) -- dev default",
+            "description": "Emscripten web build: -O2 + DWARF + assertions + exception catching. The everyday dev build and the shipped -debug binary: named stacks and readable errors at a playable speed. The largest of the three (DWARF plus un-cleaned-up inlining). Builds in build-wasm/. Run `source <emsdk>/emsdk_env.sh` first (sets EMSDK). Requires -DUE_ASSETS_DIR=<UT2004 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
+            "generator": "Unix Makefiles",
+            "binaryDir": "${sourceDir}/build-wasm",
+            "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+            "cacheVariables": {
+                "UE_WEB_PERF": "OFF",
+                "UE_WEB_DEBUG": "OFF"
+            }
+        },
+        {
+            "name": "wasm-debug",
+            "displayName": "Web (Emscripten/WASM) -- -O0, last resort",
+            "description": "Emscripten web build: -O0, nothing inlined, every local live. For when the optimiser is the suspect (a bug that shows at one -O level and not another is almost always undefined behaviour). Several times the wasm size and a much slower boot. Builds in build-wasm-debug/. Requires -DUE_ASSETS_DIR=<UT2004 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
+            "inherits": "wasm",
+            "binaryDir": "${sourceDir}/build-wasm-debug",
+            "cacheVariables": {
+                "UE_WEB_DEBUG": "ON"
+            }
+        },
+        {
+            "name": "wasm-perf",
+            "displayName": "Web (Emscripten/WASM) -- max performance",
+            "description": "Emscripten web build: -O3, assertions off, no debug info (a side symbol map) -- the shipping build. Builds in build-wasm-perf/. Run `source <emsdk>/emsdk_env.sh` first. Requires -DUE_ASSETS_DIR=<UT2004 folder> (the link embeds System/Build.ini and System/Packages.md5 from it).",
+            "inherits": "wasm",
+            "binaryDir": "${sourceDir}/build-wasm-perf",
+            "cacheVariables": {
+                "UE_WEB_PERF": "ON",
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "windows64",
+            "displayName": "64-bit Windows (MinGW-w64 cross) -- with the recovered Karma",
+            "description": "The x86_64 Windows build. MinGW cannot use MathEngine's archives, so the Windows physics is the recovered Karma (portable C). LLP64 (`long` is 4 bytes, pointers 8), the only target with that combination; validated by the same ktrace as every other target (metoolkit-karma-decomp's decomp/test/ut2004/ktrace_run.sh runs the .exe under wine). USE_PIXOMATIC=OFF overrides the ON inherited from `windows` (Pixomatic is 32-bit only). Builds in build-windows64/ -> ut2003.exe.",
+            "inherits": "windows",
+            "binaryDir": "${sourceDir}/build-windows64",
+            "cacheVariables": {
+                "MINGW_TARGET_ARCH": "x86_64",
+                "UE_ALLOW_64BIT": "ON",
+                "USE_KARMA_DECOMP": "ON",
+                "USE_PIXOMATIC": "OFF"
+            }
+        },
+        {
+            "name": "windows",
+            "displayName": "Windows x86 (MinGW-w64) -- SDL2, both GL devices + Pixomatic",
+            "description": "32-bit Windows build (MinGW-w64 cross from Linux): SDL2 + OpenGLDrv (desktop GL) + GL4ESDrv + PixoDrv, picked at startup with -OPENGLRENDERER / -GL4ESRENDERER / -SOFTWARERENDERER, with the recovered Karma. pixomatic.lib is an import library, so pixomatic.dll is a load-time dependency: it is vendored at Thirdparty/Pixomatic/Bin/pixomatic.dll and staged beside the exe, as OpenAL32.dll is. Builds in build-windows/ -> ut2003-pixo.exe.",
+            "generator": "Unix Makefiles",
+            "binaryDir": "${sourceDir}/build-windows",
+            "toolchainFile": "${sourceDir}/cmake/toolchain-mingw-w64.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_C_FLAGS": "-fno-omit-frame-pointer",
+                "CMAKE_CXX_FLAGS": "-fno-omit-frame-pointer",
+                "MINGW_TARGET_ARCH": "i686",
+                "MINGW_THREAD_MODEL": "posix",
+                "USE_PIXOMATIC": "ON"
+            }
+        },
+        {
+            "name": "wasm-karmadecomp-debug",
+            "displayName": "Alias of `wasm-debug` (USE_KARMA_DECOMP is already the default)",
+            "inherits": "wasm-debug",
+            "binaryDir": "${sourceDir}/build-wasm-karmadecomp-debug",
+            "cacheVariables": {
+                "USE_KARMA_DECOMP": "ON"
+            }
+        },
+        {
+            "name": "wasm-karmadecomp-perf",
+            "displayName": "Alias of `wasm-perf` (USE_KARMA_DECOMP is already the default)",
+            "inherits": "wasm-perf",
+            "binaryDir": "${sourceDir}/build-wasm-karmadecomp-perf",
+            "cacheVariables": {
+                "USE_KARMA_DECOMP": "ON"
+            }
+        },
+        {
+            "name": "native-nokarma",
+            "inherits": "native",
+            "displayName": "Native Linux x86 -- NO_KARMA (A/B control)",
+            "binaryDir": "${sourceDir}/build-native-nokarma",
+            "cacheVariables": {
+                "USE_KARMA_DECOMP": "OFF"
+            }
+        },
+        {
+            "name": "wasm-nokarma",
+            "inherits": "wasm-perf",
+            "displayName": "Web -- NO_KARMA (A/B control for the browser suite)",
+            "binaryDir": "${sourceDir}/build-wasm-nokarma",
+            "cacheVariables": {
+                "USE_KARMA_DECOMP": "OFF"
+            }
+        },
+        {
+            "name": "windows-nokarma",
+            "inherits": "windows",
+            "displayName": "Windows x86 -- NO_KARMA (A/B control)",
+            "binaryDir": "${sourceDir}/build-windows-nokarma",
+            "cacheVariables": {
+                "USE_KARMA_DECOMP": "OFF"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "native64",
+            "configurePreset": "native64"
+        },
+        {
+            "name": "native",
+            "configurePreset": "native"
+        },
+        {
+            "name": "legacy-karma",
+            "configurePreset": "legacy-karma"
+        },
+        {
+            "name": "native-sse",
+            "configurePreset": "native-sse"
+        },
+        {
+            "name": "wasm",
+            "configurePreset": "wasm"
+        },
+        {
+            "name": "wasm-debug",
+            "configurePreset": "wasm-debug"
+        },
+        {
+            "name": "wasm-perf",
+            "configurePreset": "wasm-perf"
+        },
+        {
+            "name": "windows",
+            "configurePreset": "windows"
+        },
+        {
+            "name": "windows64",
+            "configurePreset": "windows64"
+        },
+        {
+            "name": "wasm-karmadecomp-debug",
+            "configurePreset": "wasm-karmadecomp-debug"
+        },
+        {
+            "name": "wasm-karmadecomp-perf",
+            "configurePreset": "wasm-karmadecomp-perf"
+        },
+        {
+            "name": "native-nokarma",
+            "configurePreset": "native-nokarma"
+        },
+        {
+            "name": "wasm-nokarma",
+            "configurePreset": "wasm-nokarma"
+        },
+        {
+            "name": "windows-nokarma",
+            "configurePreset": "windows-nokarma"
+        }
+    ]
+}

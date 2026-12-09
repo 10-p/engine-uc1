@@ -67,6 +67,7 @@ UBitmapMaterial* UScriptedTexture::Get(FTime Time,UViewport* Viewport)
 
 		Viewport->RI->PushState();
 
+		GHackNoDepthTestRenderTarget = 1;
 		Viewport->RI->SetRenderTarget(*(FRenderTarget**)&RenderTarget);
 		Viewport->RI->Clear(1,FColor(0,0,0,0));
 

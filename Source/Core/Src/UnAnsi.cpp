@@ -95,6 +95,7 @@ CORE_API FString appGetGMTRef()
 	Math functions.
 -----------------------------------------------------------------------------*/
 
+#if !DEFINED_appMathIntrinsics
 CORE_API DOUBLE appExp( DOUBLE Value )
 {
 	return exp(Value);
@@ -167,8 +168,10 @@ CORE_API FLOAT appFrand()
 {
 	return rand() / (FLOAT)RAND_MAX;
 }
+#endif  // !DEFINED_appMathIntrinsics
 static INT		SRandSeed = 0;
 static FLOAT	SRandTemp = 1.f;
+
 #if !DEFINED_appSRandInit
 CORE_API void appSRandInit( INT Seed )
 {
@@ -184,6 +187,8 @@ CORE_API FLOAT appSRand()
 	return appFractional(Result); 
 } 
 #endif
+
+#if !DEFINED_appMathIntrinsics
 #if !DEFINED_appFloor
 CORE_API INT appFloor( FLOAT Value )
 {
@@ -211,6 +216,7 @@ CORE_API FLOAT appFractional( FLOAT Value )
 	return Value - appFloor( Value );
 }
 #endif
+#endif  // !DEFINED_appMathIntrinsics
 
 /*-----------------------------------------------------------------------------
 	Memory functions.

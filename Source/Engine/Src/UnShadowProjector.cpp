@@ -141,7 +141,7 @@ public:
 	{
 	}
 
-	virtual void SetTransform(ETransformType Type,FMatrix Matrix)
+	virtual void SetTransform(ETransformType Type,const FMatrix& Matrix)
 	{
 		RI->SetTransform(Type,Matrix);
 	}
@@ -250,6 +250,83 @@ public:
 //	UShadowBitmapMaterial::Get
 //
 
+// [ufront.Shadows]: the pawn-shadow range and fade. Retail draws a shadow with
+//     ShadowAtten = 1 - clamp( (dist / CullDistance)^2, 0, 1 )
+// where CullDistance comes from ShadowProjector.uc's `CullDistance=1200.0` in Engine.u. Both are exposed,
+// because raising only the distance keeps the shape of the curve: the falloff is squared, so a shadow is
+// already 25% faded at half the cull distance and ~51% at 0.7 of it. FadeExponent 1.0 is linear; higher
+// than 2.0 holds full strength longer and then drops fast.
+//
+// A free config section, not a class, as [ufront.AutoFOV] (UnRender.cpp): the value belongs to a retail
+// Engine.u class that cannot gain properties. It is computed in Engine, not in the GL driver, and is not
+// a per-player profile field, so it lives in the system ini.
+//
+// The defaults are the retail values, so an absent or partial section changes nothing. The web ini sets
+// `CullDistance=4800.0` (4x the retail range); the falloff stays retail 2.0.
+static UBOOL  GShadowCfgParsed  = 0;
+static FLOAT  GShadowCullDist   = 1200.0f;	// ShadowProjector.uc default
+static FLOAT  GShadowFadeExp    = 2.0f;		// retail's squared falloff
+
+static void ufrontParseShadowCfg()
+{
+	guard(ufrontParseShadowCfg);
+	GShadowCfgParsed = 1;
+
+	FLOAT Dist = GShadowCullDist;
+	FLOAT Exp  = GShadowFadeExp;
+	GConfig->GetFloat( TEXT("ufront.Shadows"), TEXT("CullDistance"), Dist );
+	GConfig->GetFloat( TEXT("ufront.Shadows"), TEXT("FadeExponent"), Exp  );
+
+	// No command-line switches: per launch, use the generic config switch
+	// -ini:System:[ufront.Shadows]:CullDistance=6000 (appApplyIniOverrides, UnMisc.cpp), which writes the
+	// value into the ini.
+
+	// 0 or less would divide by zero / invert the curve; the ceilings are sanity, not policy.
+	GShadowCullDist = Clamp( Dist, 1.0f, 65536.0f );
+	GShadowFadeExp  = Clamp( Exp,  0.1f, 16.0f );
+
+	debugf( NAME_Log, TEXT("[ufront.Shadows] cullDistance=%f fadeExponent=%f (retail: 1200.0 / 2.0)"),
+		GShadowCullDist, GShadowFadeExp );
+	unguard;
+}
+
+//
+// Apply the configured shadow distance to the ShadowProjector CLASS DEFAULT. Called once from
+// UGameEngine::Init, after Engine.u is loaded.
+//
+// `CullDistance` is used twice for a shadow, by different mechanisms:
+//   1. the fade below, via the material's copy (InitShadow does `ShadowTexture.CullDistance = CullDistance`);
+//   2. the actor-level visibility cull, `CheckCullDistance` in UnRenderVisibility.cpp, which reads the
+//      projector actor's own `CullDistance` and stops drawing it entirely (measured to the pawn's bounding
+//      box, so the effective ceiling is the distance plus the box radius).
+// Raising only (1) gives a shadow that is still near full strength when (2) removes it: a hard pop
+// instead of a longer fade.
+//
+// Patching the class default fixes both at once — the actor cull and the material's own copy — so the
+// two can never disagree, and a mod that overrides CullDistance on its own projector subclass still wins.
+void ufrontApplyShadowCfg()
+{
+	guard(ufrontApplyShadowCfg);
+	if( !GShadowCfgParsed )
+		ufrontParseShadowCfg();
+
+	// Retail value: leave the class exactly as shipped rather than rewriting it with itself.
+	if( Abs(GShadowCullDist - 1200.0f) < 0.01f )
+		return;
+
+	UClass* C = FindObject<UClass>( ANY_PACKAGE, TEXT("ShadowProjector") );
+	if( !C || !C->GetDefaultActor() )
+	{
+		debugf( NAME_Log, TEXT("[ufront.Shadows] ShadowProjector class not found; distance NOT applied") );
+		return;
+	}
+	AActor* Def = C->GetDefaultActor();
+	debugf( NAME_Log, TEXT("[ufront.Shadows] ShadowProjector.CullDistance %f -> %f (actor cull + fade)"),
+		Def->CullDistance, GShadowCullDist );
+	Def->CullDistance = GShadowCullDist;
+	unguard;
+}
+
 UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
 {
 	guard(UShadowBitmapMaterial::Get);
@@ -313,11 +390,18 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
 		{
 			// sjs --- distance fade shadows
             float ShadowAtten = 1.0f;
+            // The distance arrives through this material's own CullDistance, which InitShadow copies
+            // from the projector actor, whose class default ufrontApplyShadowCfg has set from
+            // [ufront.Shadows]; only the curve is overridden here. Keeping the distance on the instance
+            // means a mod that overrides CullDistance on its own projector still wins, and the fade
+            // never disagrees with the actor-level cull.
+            if( !GShadowCfgParsed )
+                ufrontParseShadowCfg();
             if( CameraActor && CullDistance > 0.0f )
             {
                 float effectiveDist = (ShadowLocation - CameraLocation).Size() * FovBias;
                 float distRatio = effectiveDist / CullDistance;
-                ShadowAtten = 1.0f-appPow(distRatio,2.0f);
+                ShadowAtten = 1.0f-Clamp<FLOAT>(appPow(distRatio,GShadowFadeExp), 0.f, 1.f);
             }
             // --- sjs
 

@@ -309,11 +309,12 @@ void MEAPI KInitSkeletonKarma(USkeletalMeshInstance* inst)
 	/* Get skeletal mesh name and look up asset. */
 	char cSkelName[512];
 
-    #if WIN32 // !!! FIXME: this conflicts on Linux. --ryan.
-	    wcstombs(cSkelName, *(skelParams->KSkeleton), 512);
-    #else
-        strncpy(cSkelName, appToAnsi((TCHAR *) *(skelParams->KSkeleton)), 512);
-    #endif
+    /* appToAnsi is the engine's own TCHAR->ANSI conversion and is correct on every target
+       whatever TCHAR is. wcstombs is not: UNICODE builds (native Linux) have a 2-byte UNICHAR
+       TCHAR, and glibc's wchar_t is 4 bytes, so the skeleton name would be noise and every
+       ragdoll would fail to initialise. */
+	strncpy(cSkelName, appToAnsi(*skelParams->KSkeleton), 512);
+	cSkelName[511] = 0;
 
 	int jointCount = 0, modelCount = 0, boneIdx, numBones = skelmesh->RefSkeleton.Num();
 
@@ -378,11 +379,9 @@ void MEAPI KInitSkeletonKarma(USkeletalMeshInstance* inst)
 	for(boneIdx = 0; boneIdx<numBones; boneIdx++)
 	{
 		char cBoneName[512];
-        #if WIN32 // !!! FIXME: this conflicts on Linux. --ryan.
-		    wcstombs(cBoneName, *(skelmesh->RefSkeleton(boneIdx).Name), 512);
-        #else
-            strncpy(cBoneName, appToAnsi((TCHAR *) *(skelmesh->RefSkeleton(boneIdx).Name)), 512);
-        #endif
+		// appToAnsi, as for cSkelName above.
+		strncpy(cBoneName, appToAnsi(*skelmesh->RefSkeleton(boneIdx).Name), 512);
+		cBoneName[511] = 0;
 
 		strlwr(cBoneName); // Assume part names are always lower case.
 

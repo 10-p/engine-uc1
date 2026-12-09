@@ -14,6 +14,9 @@ struct FGUIListElem
 	FString ExtraStrData;
 };
 
+// The package's hardcoded names, registered by the static-link launchers before its classes.
+void RegisterNamesXInterface();
+
 #include "XInterfaceClasses.h"
 #include "XInterfaceNative.h"
 

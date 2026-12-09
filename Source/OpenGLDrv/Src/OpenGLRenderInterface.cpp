@@ -21,6 +21,13 @@ FOpenGLRenderInterface::FOpenGLRenderInterface(UOpenGLRenderDevice* InRenDev)
 	Viewport		= NULL;
 	PrecacheMode	= PRECACHE_All;
 
+	LightsDirty		= 0;
+	MatricesDirty	= 0;
+	ArraysDirty		= 0;
+
+	SavedStateIndex	= 0;
+	CurrentState	= &SavedStates[SavedStateIndex];
+
 	unguard;
 }
 
@@ -42,22 +49,6 @@ void FOpenGLRenderInterface::PushState()
 	for(INT PassIndex = 0;PassIndex < CurrentState->NumMaterialPasses;PassIndex++)
 		CurrentState->MaterialPasses[PassIndex]->NumRefs++;
 
-	// Push general OpenGL flags.
-#if 1
-	//RenDev->glPushAttrib( 
-		//					  GL_FOG_BIT 
-		//					| GL_LIGHTING_BIT 
-		//					| GL_ENABLE_BIT 
-		//				  	  GL_DEPTH_BUFFER_BIT 
-		//					| GL_POLYGON_BIT 
-		//					| GL_TEXTURE_BIT
-		//					| GL_COLOR_BUFFER_BIT
-		//					| GL_VIEWPORT_BIT
-	//					);
-#else
-	RenDev->glPushAttrib( GL_ALL_ATTRIB_BITS );
-#endif
-
 	unguard;
 }
 
@@ -76,6 +67,19 @@ void FOpenGLRenderInterface::PopState()
 	FOpenGLSavedState&	OldState	= SavedStates[SavedStateIndex--];
 	CurrentState					= &SavedStates[SavedStateIndex];
 
+	// Apply the restored state.
+	if (RenDev->SUPPORTS_GL_EXT_framebuffer_object)
+	{
+		if( OldState.RenderTargetSurface != CurrentState->RenderTargetSurface ||
+			OldState.DepthStencilSurface != CurrentState->DepthStencilSurface)
+		{
+			RenDev->glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, CurrentState->RenderTargetSurface);
+            if (GHackNoDepthTestRenderTarget)
+                RenDev->glEnable(GL_DEPTH_TEST);
+            GHackNoDepthTestRenderTarget = 0;
+		}
+	}
+
 	// Set popped state.
 	SetTransform( TT_LocalToWorld  , CurrentState->LocalToWorld   );
 	SetTransform( TT_WorldToCamera , CurrentState->WorldToCamera  );
@@ -83,19 +87,24 @@ void FOpenGLRenderInterface::PopState()
 
 	// Set changed state.
 	if( OldState.ZBias != CurrentState->ZBias )
-		RenDev->glPolygonOffset( -1 * CurrentState->ZBias, -1 * CurrentState->ZBias );
+	{
+		if( RenDev->IsR100 && CurrentState->ZBias )
+			RenDev->glPolygonOffset( -1 * CurrentState->ZBias, -255.f );
+		else
+			RenDev->glPolygonOffset( -1 * CurrentState->ZBias, -1 * CurrentState->ZBias );
+	}
 
 	if( OldState.CullMode != CurrentState->CullMode )
 		SetCullMode( CurrentState->CullMode );
 
-	if( 
-		OldState.ViewportX != CurrentState->ViewportX 
-	||  OldState.ViewportY != CurrentState->ViewportY 
-	||  OldState.ViewportWidth  != CurrentState->ViewportWidth 
-	||  OldState.ViewportHeight != CurrentState->ViewportHeight 
+	if(
+		OldState.ViewportX != CurrentState->ViewportX
+	||  OldState.ViewportY != CurrentState->ViewportY
+	||  OldState.ViewportWidth  != CurrentState->ViewportWidth
+	||  OldState.ViewportHeight != CurrentState->ViewportHeight
 	)
-		SetViewport( CurrentState->ViewportX, CurrentState->ViewportY, CurrentState->ViewportHeight, CurrentState->ViewportWidth );
-	
+		SetViewport( CurrentState->ViewportX, CurrentState->ViewportY, CurrentState->ViewportWidth, CurrentState->ViewportHeight );
+
 	if( 		
 		OldState.DistanceFogColor	!= CurrentState->DistanceFogColor
 	||	OldState.DistanceFogEnabled != CurrentState->DistanceFogEnabled
@@ -121,13 +130,8 @@ void FOpenGLRenderInterface::PopState()
 	if( OldState.ZWrite != CurrentState->ZWrite )
 		RenDev->glDepthMask( CurrentState->ZWrite ? GL_TRUE : GL_FALSE );
 
-#if 0
-	// Pop general OpenGL flags.
-	RenDev->glPopAttrib();
-#endif
-
 	// Restore material state.
-	for(INT PassIndex = 0;PassIndex < OldState.NumMaterialPasses;PassIndex++)
+	for(INT PassIndex = 0;OldState.MaterialPasses[PassIndex];PassIndex++)
 	{
 		if(--OldState.MaterialPasses[PassIndex]->NumRefs == 0)
 			MaterialStatePool.FreeState(OldState.MaterialPasses[PassIndex]);
@@ -135,7 +139,7 @@ void FOpenGLRenderInterface::PopState()
 	}
 
 	CurrentState->CurrentMaterialState	= NULL;
-	CurrentState->LightsDirty			= 1;
+	LightsDirty							= 1;
 
 	unguard;
 }
@@ -147,8 +151,49 @@ void FOpenGLRenderInterface::PopState()
 UBOOL FOpenGLRenderInterface::SetRenderTarget(FRenderTarget* RenderTarget)
 {
 	guard(FOpenGLRenderInterface::SetRenderTarget);
-	CurrentState->OtherRenderTarget = 1;
+
+	// If we don't have EXT_framebuffer_object, we'll "succeed" and just not render.
+	if (!RenDev->SUPPORTS_GL_EXT_framebuffer_object)
+	{
+		CurrentState->OtherRenderTarget = 1;
+		return 1;
+	}
+
+	QWORD			CacheId = RenderTarget->GetCacheId();
+	FOpenGLTexture*	OpenGLTexture = (FOpenGLTexture*) RenDev->GetCachedResource(CacheId);
+
+	if(!OpenGLTexture)
+		OpenGLTexture = new(TEXT("FOpenGLTexture")) FOpenGLTexture(RenDev,CacheId);
+
+	if(OpenGLTexture->CachedRevision != RenderTarget->GetRevision())
+		OpenGLTexture->Cache(RenderTarget);
+
+	if( !OpenGLTexture->RenderTargetSurface )
+		return 0;
+
+	if( !OpenGLTexture->DepthStencilSurface )
+		return 0;
+
+	if(   CurrentState->RenderTargetSurface != OpenGLTexture->RenderTargetSurface
+	     || CurrentState->DepthStencilSurface != OpenGLTexture->DepthStencilSurface
+	)
+	{
+		RenDev->glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, OpenGLTexture->RenderTargetSurface);
+		CurrentState->OtherRenderTarget = 1;
+		CurrentState->RenderTargetSurface = OpenGLTexture->RenderTargetSurface;
+		CurrentState->DepthStencilSurface = OpenGLTexture->DepthStencilSurface;
+		CurrentState->ViewportX = 0;
+		CurrentState->ViewportY = 0;
+		CurrentState->ViewportWidth = OpenGLTexture->CachedWidth;
+		CurrentState->ViewportHeight = OpenGLTexture->CachedHeight;
+        if (GHackNoDepthTestRenderTarget)
+            RenDev->glDisable(GL_DEPTH_TEST);
+		RenDev->glViewport( 0, 0, OpenGLTexture->CachedWidth, OpenGLTexture->CachedHeight );
+		RenDev->glScissor( 0, 0, OpenGLTexture->CachedWidth, OpenGLTexture->CachedHeight );
+	}
+
 	return 1;
+
 	unguard;
 }
 
@@ -159,12 +204,27 @@ UBOOL FOpenGLRenderInterface::SetRenderTarget(FRenderTarget* RenderTarget)
 void FOpenGLRenderInterface::SetViewport(INT X,INT Y,INT Width,INT Height)
 {
 	guard(FOpenGLRenderInterface::SetViewport);
-	
-	if( CurrentState->OtherRenderTarget )
+
+	// if zero, we failed to create a render target...
+	if ((CurrentState->OtherRenderTarget) && (CurrentState->RenderTargetSurface == 0))
 		return;
 
-	RenDev->glViewport( X, Y, Width, Height );
-	
+	if( RenDev->LockedViewport )
+	{
+		RenDev->glViewport( X, RenDev->LockedViewport->SizeY - Y - Height, Width, Height );
+		RenDev->glScissor( X, RenDev->LockedViewport->SizeY - Y - Height, Width, Height );
+	}
+	else
+	{
+		RenDev->glViewport( X, Y, Width, Height );
+		RenDev->glScissor( X, Y, Width, Height );
+	}
+
+	CurrentState->ViewportX = X;
+	CurrentState->ViewportY = Y;
+	CurrentState->ViewportWidth	= Width;
+	CurrentState->ViewportHeight = Height;
+
 	unguard;
 }
 
@@ -176,7 +236,8 @@ void FOpenGLRenderInterface::Clear(UBOOL UseColor,FColor Color,UBOOL UseDepth,FL
 {
 	guard(FOpenGLRenderInterface::Clear);
 
-	if( CurrentState->OtherRenderTarget )
+	// if zero, we failed to create a render target...
+	if ((CurrentState->OtherRenderTarget) && (CurrentState->RenderTargetSurface == 0))
 		return;
 
 	DWORD ClearFlags = 0;
@@ -259,7 +320,7 @@ void FOpenGLRenderInterface::SetAmbientLight(FColor Color)
 {
 	guard(FOpenGLRenderInterface::SetAmbientLight);
 	CurrentState->AmbientLightColor = Color;
-	CurrentState->LightsDirty		= 1;
+	LightsDirty						= 1;
 	unguard;
 }
 
@@ -284,7 +345,7 @@ void FOpenGLRenderInterface::EnableLighting(UBOOL UseDynamic, UBOOL UseStatic, U
 	CurrentState->LightingModulate2X	= Modulate2X;
 	CurrentState->LitSphere				= LitSphere;
 
-	CurrentState->LightsDirty			= 1;
+	LightsDirty							= 1;
 
 	unguard;
 }
@@ -416,7 +477,7 @@ void FOpenGLRenderInterface::SetLight(INT LightIndex,FDynamicLight* Light,FLOAT 
 			CurrentState->Lights[LightIndex].Enabled = 0;
 	}
 
-	CurrentState->LightsDirty = 1;
+	LightsDirty = 1;
 
 	unguard;
 }
@@ -438,6 +499,10 @@ void FOpenGLRenderInterface::SetNPatchTesselation( FLOAT Tesselation )
 void FOpenGLRenderInterface::SetDistanceFog(UBOOL Enable,FLOAT FogStart,FLOAT FogEnd,FColor Color)
 {
 	guard(FOpenGLRenderInterface::SetDistanceFog);
+
+	// Workaround for certain ATI drivers that don't handle fogstart == fogend correctly.
+	if( Abs(FogStart - FogEnd) < 1.f )
+		FogStart = Max( 0.f, FogEnd - 1.f );
 
 	if( Enable )
 	{
@@ -483,34 +548,27 @@ void FOpenGLRenderInterface::SetGlobalColor(FColor Color)
 //
 //	FOpenGLRenderInterface::SetTransform
 //
-void FOpenGLRenderInterface::SetTransform(ETransformType Type,FMatrix Matrix)
+void FOpenGLRenderInterface::SetTransform(ETransformType Type,const FMatrix& Matrix)
 {
 	guard(FOpenGLRenderInterface::SetTransform);
 
 	switch( Type )
 	{
 	case TT_LocalToWorld:
-		CurrentState->LocalToWorld = Matrix;
+		CurrentState->LocalToWorld	 = Matrix;
+		MatricesDirty				|= MATRIX_Modelview;
 		break;
 	case TT_WorldToCamera:
-		CurrentState->WorldToCamera	= Matrix;
+		CurrentState->WorldToCamera	 = Matrix;
+		MatricesDirty				|= MATRIX_Modelview;
 		if( CurrentState->UseDynamicLighting )
-			CurrentState->LightsDirty = 1;
+			LightsDirty				 = 1;
 		break;
 	case TT_CameraToScreen:
 		CurrentState->CameraToScreen = Matrix;
-		RenDev->glMatrixMode( GL_PROJECTION );
-		RenDev->glLoadMatrixf( (GLfloat*) &Matrix );
+		MatricesDirty				|= MATRIX_Projection;
 		break;
 	}
-	
-	if( (Type == TT_LocalToWorld) || (Type == TT_WorldToCamera) )
-	{
-		FMatrix ModelView = CurrentState->LocalToWorld * CurrentState->WorldToCamera;
-		RenDev->glMatrixMode( GL_MODELVIEW );
-		RenDev->glLoadMatrixf( (GLfloat*) &ModelView );
-	}
-
 	unguard;
 }
 
@@ -520,7 +578,7 @@ void FOpenGLRenderInterface::SetTransform(ETransformType Type,FMatrix Matrix)
 //
 void FOpenGLRenderInterface::SetTexture( FOpenGLTexture* Texture )
 {
-	guard(FOpenGLRenderInterface::SetBitmapMaterial);
+	guard(FOpenGLRenderInterface::SetTexture);
 
 	if( Texture )
 	{
@@ -541,12 +599,25 @@ void FOpenGLRenderInterface::SetTexture( FOpenGLTexture* Texture )
 //
 //	FOpenGLRenderInterface::SetMaterialBlending
 //
+
+#define COMMIT_TEXTURE_ENV( A, B )								\
+	if( RenDev->HardwareState[s].A != Stage.A )				\
+	{															\
+		RenDev->HardwareState[s].A = Stage.A;				\
+		RenDev->glTexEnvi( GL_TEXTURE_ENV, B, Stage.A );	\
+	}
+
 void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMaterialState )
 {
-	guard(FD3DRenderInterface::SetMaterialBlending);
+	guard(FOpenGLRenderInterface::SetMaterialBlending);
 
 	if(CurrentState->CurrentMaterialState == NewMaterialState)
 		return;
+
+	if(NewMaterialState->PixelShader != PS_None)
+		RenDev->SetPixelShader( RenDev->GetPixelShader(NewMaterialState->PixelShader)->Handle );
+	else
+		RenDev->SetPixelShader( 0 );
 
 	// Fillmode
 	switch(NewMaterialState->FillMode)
@@ -585,12 +656,16 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 	// Source/destination blending
 	RenDev->glBlendFunc( NewMaterialState->SrcBlend, NewMaterialState->DestBlend );
 
+	// Avoid redundant calls into driver.
+	RenDev->glMatrixMode( GL_TEXTURE );
+	FPlane TFactorColor	= NewMaterialState->TFactorColor.Plane();
+
 	// Texture stages and blending
 	for( INT s=0;s<NewMaterialState->StagesUsed;s++ )
 	{
 		FOpenGLMaterialStateStage& Stage = NewMaterialState->Stages[s];
 
-		// Enable stage.
+		// Enable stage.	
 		RenDev->glActiveTextureARB( GL_TEXTURE0 + s );
 		RenDev->glEnable( GL_TEXTURE_2D );
 		if( Stage.Texture && Stage.Texture->IsCubemap )
@@ -598,8 +673,8 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 		else
 			RenDev->glDisable( GL_TEXTURE_CUBE_MAP );	
 
+
 		// Texture factor
-		FPlane TFactorColor = NewMaterialState->TFactorColor.Plane();
 		RenDev->glTexEnvfv( GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, (GLfloat*) &TFactorColor );
 
 		SetTexture( Stage.Texture );
@@ -619,11 +694,11 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 		}
 
 		// Part of OpenGL 1.4 but we only require 1.3.
-		if( 
-			RenDev->SUPPORTS_GL_EXT_texture_lod_bias 
-		&&  RenDev->HardwareState[s].TextureMipLODBias != Stage.TextureMipLODBias 
-		)
+		if( RenDev->SUPPORTS_GL_EXT_texture_lod_bias && RenDev->HardwareState[s].TextureMipLODBias != Stage.TextureMipLODBias )
+		{
        		RenDev->glTexEnvf( GL_TEXTURE_FILTER_CONTROL_EXT, GL_TEXTURE_LOD_BIAS_EXT, Stage.TextureMipLODBias );
+			RenDev->HardwareState[s].TextureMipLODBias = Stage.TextureMipLODBias;
+		}
 
 		// Combine4 blending.
 		if( RenDev->SUPPORTS_GL_NV_texture_env_combine4 && !RenDev->SUPPORTS_GL_ATI_texture_env_combine3 )
@@ -631,60 +706,35 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 			if( Stage.UseNVCombine4 )
 			{			
 				if( !RenDev->HardwareState[s].UseNVCombine4 )
+				{
 					RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE4_NV );
+					RenDev->HardwareState[s].UseNVCombine4 = 1;
+				}
 			}
 			else if( RenDev->HardwareState[s].UseNVCombine4 )
+			{
 				RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE_ARB );
+				RenDev->HardwareState[s].UseNVCombine4 = 0;
+			}
 		}
 
 		// Set blend stage state.
-		if( RenDev->HardwareState[s].ColorOp != Stage.ColorOp )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_COMBINE_RGB,		Stage.ColorOp );
-
-		if( RenDev->HardwareState[s].AlphaOp != Stage.AlphaOp )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_COMBINE_ALPHA,	Stage.AlphaOp );
-
-		if( RenDev->HardwareState[s].ColorScale != Stage.ColorScale )
-			RenDev->glTexEnvf( GL_TEXTURE_ENV, GL_RGB_SCALE,		Stage.ColorScale );
-
-		if( RenDev->HardwareState[s].AlphaScale != Stage.AlphaScale )
-			RenDev->glTexEnvf( GL_TEXTURE_ENV, GL_ALPHA_SCALE,		Stage.AlphaScale );
-	
-		if( RenDev->HardwareState[s].ColorArg1 != Stage.ColorArg1 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_SOURCE0_RGB,		Stage.ColorArg1 );
-
-		if( RenDev->HardwareState[s].ColorArg2 != Stage.ColorArg2 )		
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_SOURCE1_RGB,		Stage.ColorArg2 );
-	
-		if( RenDev->HardwareState[s].ColorArg0 != Stage.ColorArg0 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_SOURCE2_RGB,		Stage.ColorArg0 );
-
-		if( RenDev->HardwareState[s].AlphaArg1 != Stage.AlphaArg1 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_SOURCE0_ALPHA,	Stage.AlphaArg1 );
-	
-		if( RenDev->HardwareState[s].AlphaArg2 != Stage.AlphaArg2 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_SOURCE1_ALPHA,	Stage.AlphaArg2 );
-
-		if( RenDev->HardwareState[s].AlphaArg0 != Stage.AlphaArg0 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_SOURCE2_ALPHA,	Stage.AlphaArg0 );
-
-		if( RenDev->HardwareState[s].ColorMod1 != Stage.ColorMod1 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_OPERAND0_RGB,		Stage.ColorMod1 );
-		
-		if( RenDev->HardwareState[s].ColorMod2 != Stage.ColorMod2 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_OPERAND1_RGB,		Stage.ColorMod2 );
-		
-		if( RenDev->HardwareState[s].ColorMod0 != Stage.ColorMod0 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_OPERAND2_RGB,		Stage.ColorMod0 );
-
-		if( RenDev->HardwareState[s].AlphaMod1 != Stage.AlphaMod1 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_OPERAND0_ALPHA,	Stage.AlphaMod1 );
-		
-		if( RenDev->HardwareState[s].AlphaMod2 != Stage.AlphaMod2 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_OPERAND1_ALPHA,	Stage.AlphaMod2 );
-		
-		if( RenDev->HardwareState[s].AlphaMod0 != Stage.AlphaMod0 )
-			RenDev->glTexEnvi( GL_TEXTURE_ENV, GL_OPERAND2_ALPHA,	Stage.AlphaMod0 );
+		COMMIT_TEXTURE_ENV( ColorOp		, GL_COMBINE_RGB	);
+		COMMIT_TEXTURE_ENV( AlphaOp		, GL_COMBINE_ALPHA	);
+		COMMIT_TEXTURE_ENV( ColorScale	, GL_RGB_SCALE		);
+		COMMIT_TEXTURE_ENV( AlphaScale	, GL_ALPHA_SCALE	);
+		COMMIT_TEXTURE_ENV( ColorArg1	, GL_SOURCE0_RGB	);
+		COMMIT_TEXTURE_ENV( ColorArg2	, GL_SOURCE1_RGB	);
+		COMMIT_TEXTURE_ENV( ColorArg0	, GL_SOURCE2_RGB	);
+		COMMIT_TEXTURE_ENV( AlphaArg1	, GL_SOURCE0_ALPHA	);
+		COMMIT_TEXTURE_ENV( AlphaArg2	, GL_SOURCE1_ALPHA	);
+		COMMIT_TEXTURE_ENV( AlphaArg0	, GL_SOURCE2_ALPHA	);
+		COMMIT_TEXTURE_ENV( ColorMod1	, GL_OPERAND0_RGB	);
+		COMMIT_TEXTURE_ENV( ColorMod2	, GL_OPERAND1_RGB	);
+		COMMIT_TEXTURE_ENV( ColorMod0	, GL_OPERAND2_RGB	);
+		COMMIT_TEXTURE_ENV( AlphaMod1	, GL_OPERAND0_ALPHA	);
+		COMMIT_TEXTURE_ENV( AlphaMod2	, GL_OPERAND1_ALPHA	);
+		COMMIT_TEXTURE_ENV( AlphaMod0	, GL_OPERAND2_ALPHA	);
 
 		// Figure out how many coords to automatically generate.
 		INT TexCoordCount;
@@ -706,11 +756,13 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 		FLOAT		TexFPlaneFloat[4];
 		FPlane&		TexFPlane = *((FPlane*) &TexFPlaneFloat);
 		UBOOL		Transpose = 0;
+		GLenum		TexGenGLMode = 0;
 
 		switch( Stage.TexGenMode )
 		{
 		case TCS_WorldCoords:
 			{
+				TexGenGLMode = GL_OBJECT_LINEAR;
 				for( INT i=0; i<TexCoordCount; i++ )
 				{
 					appMemzero( TexFPlaneFloat, sizeof(TexFPlaneFloat) );
@@ -729,6 +781,7 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 			}
 		case TCS_WorldEnvMapCoords:
 			{
+				TexGenGLMode = GL_REFLECTION_MAP;
 				for( INT i=0; i<TexCoordCount; i++ )
 				{
 					RenDev->glTexGeni( GL_S + i, GL_TEXTURE_GEN_MODE, GL_REFLECTION_MAP );
@@ -748,6 +801,7 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 		case TCS_CameraCoords:
 			{
 				FMatrix LocalToCamera = CurrentState->LocalToWorld * CurrentState->WorldToCamera;
+				TexGenGLMode = GL_OBJECT_LINEAR;
 		
 				for( INT i=0; i<TexCoordCount; i++ )
 				{
@@ -767,6 +821,7 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 			}
 		case TCS_CameraEnvMapCoords:			
 			{
+				TexGenGLMode = GL_REFLECTION_MAP;
 				for( INT i=0; i<TexCoordCount; i++ )
 				{
 					RenDev->glTexGeni( GL_S + i, GL_TEXTURE_GEN_MODE, GL_REFLECTION_MAP );
@@ -779,6 +834,7 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 			}
 		case TCS_ProjectorCoords:
 			{
+				TexGenGLMode = GL_NORMAL_MAP;
 				for( INT i=0; i<TexCoordCount; i++ )
 				{
 					RenDev->glTexGeni( GL_S + i, GL_TEXTURE_GEN_MODE, GL_NORMAL_MAP );
@@ -798,6 +854,8 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 		// Disable unwanted texgen.		
 		for( INT i=TexCoordCount; i<4; i++ )
 			RenDev->glDisable( GL_TEXTURE_GEN_S + i );
+		Stage.TexGenModeApplied		= TexCoordCount ? TexGenGLMode : 0;
+		Stage.TexGenCountApplied	= TexCoordCount;
 		
 		// Convert D3D matrix to OpenGL and also handle 'PROJECTED'.
     	if( Stage.TexGenProjected || Stage.TextureTransformsEnabled )
@@ -816,8 +874,11 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 				Stage.TextureTransformMatrix.M[3][3] = Stage.TextureTransformMatrix.M[3][2];
 			}	
 			else
+			if( Stage.TexCoordCount == TCN_2DCoords )
 			{
-				Stage.TextureTransformMatrix.M[3][0] = Stage.TextureTransformMatrix.M[2][0]; 
+				// The lift is valid only for 2D texcoords: for COUNT3/COUNT4 texgen (the projector
+				// gradient stage) the translation is already in row 3 and the lift would overwrite it.
+				Stage.TextureTransformMatrix.M[3][0] = Stage.TextureTransformMatrix.M[2][0];
 				Stage.TextureTransformMatrix.M[3][1] = Stage.TextureTransformMatrix.M[2][1];
 			}
 
@@ -826,13 +887,10 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 		}
 
 		// Set texture transform matrix.
-		RenDev->glMatrixMode( GL_TEXTURE );
 		if( Stage.TextureTransformsEnabled )	
 			RenDev->glLoadMatrixf( (GLfloat*) &Stage.TextureTransformMatrix );
 		else
 			RenDev->glLoadIdentity();
-
-		appMemcpy( &RenDev->HardwareState[s], &NewMaterialState->Stages[s], sizeof(FOpenGLMaterialStateStage) );
 	}
 
 	// Disable unused stages.
@@ -850,17 +908,74 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 
 
 //
+//	FOpenGLRenderInterface::SetLightmapProgram
+//
+// With UseBicubicLightmaps on, a pass with a lightmap stage draws through the GLSL program that does what its
+// texture stages do (FixedFunctionPrograms.h), the lightmap read bicubic; the fixed-function state stays set
+// under it. Every other pass, and one the programs do not reproduce (hardware lighting, an ARB fragment
+// program, NV_texture_env_combine4), draws fixed function.
+//
+void FOpenGLRenderInterface::SetLightmapProgram( FOpenGLMaterialState* State )
+{
+	guard(FOpenGLRenderInterface::SetLightmapProgram);
+
+	FFFProgram*	Program			= NULL;
+	INT			LightmapStage	= -1;
+
+	if( RenDev->UseBicubicLightmaps && RenDev->BicubicLightmapsSupported && State->PixelShader == PS_None
+	&&	!CurrentState->UseDynamicLighting && State->StagesUsed <= FF_MAX_STAGES )
+	{
+		UBOOL Combine4 = RenDev->SUPPORTS_GL_NV_texture_env_combine4 && !RenDev->SUPPORTS_GL_ATI_texture_env_combine3;
+		for( INT s=0; s<State->StagesUsed; s++ )
+		{
+			FOpenGLMaterialStateStage& Stage = State->Stages[s];
+			if( Stage.IsLightmap && Stage.Texture && !Stage.Texture->IsCubemap )
+				LightmapStage = s;
+			if( Combine4 && Stage.UseNVCombine4 )
+			{
+				LightmapStage = -1;
+				break;
+			}
+		}
+
+		if( LightmapStage >= 0 )
+		{
+			FFFProgramKey Key;
+			appMemzero( &Key, sizeof(Key) );
+			Key.NumStages	= State->StagesUsed;
+			Key.Fog			= CurrentState->DistanceFogEnabled ? 1 : 0;
+			for( INT s=0; s<State->StagesUsed; s++ )
+				FFKeyStage( Key.Stages[s], State->Stages[s], s == LightmapStage, RenDev->LightmapProgramOptions.ShaderLodBias );
+			Program = RenDev->LightmapPrograms.Find( RenDev, Key, RenDev->LightmapProgramOptions, TEXT("OpenGL") );
+		}
+	}
+
+	if( Program && Program->Program )
+	{
+		RenDev->LightmapPrograms.Use( RenDev, Program->Program );
+		FOpenGLTexture* Lightmap = State->Stages[LightmapStage].Texture;
+		RenDev->LightmapPrograms.SetLightmapSize( RenDev, Program, Lightmap->CachedWidth, Lightmap->CachedHeight );
+	}
+	else
+		RenDev->LightmapPrograms.Use( RenDev, 0 );
+
+	unguard;
+}
+
+
+//
 //	FOpenGLRenderInterface::SetMaterial
 //
 void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorString, UMaterial** ErrorMaterial, INT* NumPasses)
 {
 	guard(FOpenGLRenderInterface::SetMaterial);
 
-	if( CurrentState->OtherRenderTarget )
+	// if zero, we failed to create a render target...
+	if ((CurrentState->OtherRenderTarget) && (CurrentState->RenderTargetSurface == 0))
 		return;
 
 	// Release old material state.
-	for(INT PassIndex = 0;PassIndex < CurrentState->NumMaterialPasses;PassIndex++)
+	for(INT PassIndex = 0;CurrentState->MaterialPasses[PassIndex];PassIndex++)
 	{
 		if(--CurrentState->MaterialPasses[PassIndex]->NumRefs == 0)
 			MaterialStatePool.FreeState(CurrentState->MaterialPasses[PassIndex]);
@@ -868,14 +983,13 @@ void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorSt
 		CurrentState->MaterialPasses[PassIndex] = NULL;
 	}
 
-	CurrentState->NumMaterialPasses = 1;
-
 	// Set default texture if Material is NULL
 	if( !InMaterial || (PrecacheMode == PRECACHE_VertexBuffers) )
 		InMaterial = Cast<UMaterial>(UMaterial::StaticClass()->GetDefaultObject())->DefaultMaterial;
 
 	// Initialized default state.
 	CurrentState->MaterialPasses[0] = MaterialStatePool.AllocateState(&DefaultPass);
+	CurrentState->NumMaterialPasses = 1;
 
 	// Check for circular material references
 	if( GIsEditor )
@@ -892,7 +1006,6 @@ void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorSt
 			}
 
 			// Set null state
-			CurrentState->NumMaterialPasses = 1;
 			return;
 		}
 	}
@@ -923,37 +1036,37 @@ void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorSt
 			InMaterial->CheckFallback()->PreSetMaterial( Viewport->Actor->Level->TimeSeconds );
 
 		    UBOOL Result = 0;
-		    if( (NonModifier=Shader=CheckMaterial<UShader>(this, InMaterial, &ModifierInfo, UseFallbacks)) != NULL )
+		    if( (NonModifier=Shader=CheckMaterial<UShader,MT_Shader>(this, InMaterial, &ModifierInfo, UseFallbacks)) != NULL )
 		    {
 			    Result = SetShaderMaterial( Shader, ModifierInfo, ErrorString, ErrorMaterial );
 		    }
 		    else
-		    if( (NonModifier=Combiner=CheckMaterial<UCombiner>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL )
+		    if( (NonModifier=Combiner=CheckMaterial<UCombiner,MT_Combiner>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL )
 		    {
 			    Result = SetSimpleMaterial( Combiner, ModifierInfo, ErrorString, ErrorMaterial );
 		    }
 		    else
-		    if( (NonModifier=ConstantMaterial=CheckMaterial<UConstantMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL )
+		    if( (NonModifier=ConstantMaterial=CheckMaterial<UConstantMaterial,MT_ConstantMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL )
 		    {
 			    Result = SetSimpleMaterial( ConstantMaterial, ModifierInfo, ErrorString, ErrorMaterial );
 		    }
 		    else
-		    if( (NonModifier=BitmapMaterial=CheckMaterial<UBitmapMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL )
+		    if( (NonModifier=BitmapMaterial=CheckMaterial<UBitmapMaterial,MT_BitmapMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL )
 		    {
 			    Result = SetSimpleMaterial( BitmapMaterial, ModifierInfo, ErrorString, ErrorMaterial );
 		    }
 		    else
-		    if( (NonModifier=TerrainMaterial=CheckMaterial<UTerrainMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL)
+		    if( (NonModifier=TerrainMaterial=CheckMaterial<UTerrainMaterial,MT_TerrainMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL)
 		    {
 			    Result = SetTerrainMaterial( TerrainMaterial, ModifierInfo, ErrorString, ErrorMaterial );
 		    }
 		    else
-			if( (NonModifier=ParticleMaterial=CheckMaterial<UParticleMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL)
+			if( (NonModifier=ParticleMaterial=CheckMaterial<UParticleMaterial,MT_ParticleMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL)
 		    {
 			    Result = SetParticleMaterial( ParticleMaterial, ModifierInfo, ErrorString, ErrorMaterial );
 		    }
 			else
-			if( (NonModifier=ProjectorMaterial=CheckMaterial<UProjectorMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL)
+			if( (NonModifier=ProjectorMaterial=CheckMaterial<UProjectorMaterial,MT_ProjectorMaterial>(this, InMaterial, &ModifierInfo, UseFallbacks))!=NULL)
 			{
 				Result = SetProjectorMaterial( ProjectorMaterial, ModifierInfo, ErrorString, ErrorMaterial );
 			}
@@ -1035,7 +1148,8 @@ void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorSt
 	if( NumPasses )
 		*NumPasses = CurrentState->NumMaterialPasses;
 
-	CurrentState->CurrentMaterialState = NULL;
+	CurrentState->CurrentMaterialState	= NULL;
+	ArraysDirty							= 1;
 
 	unguard;
 }
@@ -1047,7 +1161,10 @@ void FOpenGLRenderInterface::SetMaterial(UMaterial* InMaterial, FString* ErrorSt
 void FOpenGLRenderInterface::SetZBias(INT ZBias)
 {
 	guard(FOpenGLRenderInterface::SetZBias);
-	RenDev->glPolygonOffset( -1 * ZBias, -1 * ZBias );
+	if( RenDev->IsR100 && ZBias )
+		RenDev->glPolygonOffset( -1 * ZBias, -255.f );
+	else
+		RenDev->glPolygonOffset( -1 * ZBias, -1 * ZBias );
 	CurrentState->ZBias = ZBias;
 	unguard;
 }
@@ -1103,7 +1220,7 @@ INT FOpenGLRenderInterface::SetVertexStreams(EVertexShader Shader,FVertexStream*
 	INT Size		= 0;
 	INT TotalSize	= 0;
 
-	if( RenDev->SUPPORTS_GL_NV_vertex_array_range )
+	if( RenDev->SUPPORTS_GL_NV_vertex_array_range || RenDev->SUPPORTS_GL_APPLE_vertex_array_range )
 	{
 		for(INT StreamIndex = 0;StreamIndex < NumStreams;StreamIndex++)
 			TotalSize += Streams[StreamIndex]->GetSize();
@@ -1118,17 +1235,23 @@ INT FOpenGLRenderInterface::SetVertexStreams(EVertexShader Shader,FVertexStream*
 
 		if( !OpenGLVertexStream )
 		{
+			if( RenDev->SUPPORTS_GL_ARB_vertex_buffer_object )
+				OpenGLVertexStream = new(TEXT("FOpenGLVertexStreamARB_VBO")) FOpenGLVertexStreamARB_VBO(RenDev,CacheId,false);
+			else
 			if( RenDev->SUPPORTS_GL_ATI_vertex_array_object )
-				OpenGLVertexStream = new(TEXT("FOpenGLVertexStreamATI")) FOpenGLVertexStreamATI(RenDev,CacheId,false);
+				OpenGLVertexStream = new(TEXT("FOpenGLVertexStreamATI_VAO")) FOpenGLVertexStreamATI_VAO(RenDev,CacheId,false);
 			else 
-			{
-				if( RenDev->SUPPORTS_GL_NV_vertex_array_range 
+			if( (RenDev->SUPPORTS_GL_NV_vertex_array_range || RenDev->SUPPORTS_GL_APPLE_vertex_array_range )
 				&& !Streams[StreamIndex]->HintDynamic() 
 				&& (RenDev->VARIndex + TotalSize) < RenDev->VARSize )
-					OpenGLVertexStream = new(TEXT("FOpenGLVertexStreamNVIDIA")) FOpenGLVertexStreamNVIDIA(RenDev,CacheId,false);
-				else
-					OpenGLVertexStream = new(TEXT("FOpenGLVertexStreamARB")) FOpenGLVertexStreamARB(RenDev,CacheId,false);
-			}
+					OpenGLVertexStream = new(TEXT("FOpenGLVertexStreamNV_VAR")) FOpenGLVertexStreamNV_VAR(RenDev,CacheId,false);
+			else
+			if( RenDev->SUPPORTS_GL_APPLE_vertex_array_object 
+				&& !Streams[StreamIndex]->HintDynamic() )
+				OpenGLVertexStream = new(TEXT("FOpenGLVertexStreamAPPLE_VAO")) FOpenGLVertexStreamAPPLE_VAO(RenDev,CacheId,false);
+			else
+				OpenGLVertexStream = new(TEXT("FOpenGLVertexStreamARB_VA")) FOpenGLVertexStreamARB_VA(RenDev,CacheId,false);
+
 		}
 
 		if( OpenGLVertexStream->CachedRevision != Streams[StreamIndex]->GetRevision() )
@@ -1147,7 +1270,7 @@ INT FOpenGLRenderInterface::SetVertexStreams(EVertexShader Shader,FVertexStream*
 	}
 
 	CurrentState->NumStreams	= NumStreams;
-	CurrentState->ArraysDirty	= 1;
+	ArraysDirty					= 1;
 
 	return Size;
 
@@ -1165,19 +1288,13 @@ INT FOpenGLRenderInterface::SetDynamicStream(EVertexShader Shader,FVertexStream*
 	// If there isn't a dynamic vertex stream already, allocate one.
 	if(!RenDev->DynamicVertexStream)
 	{
-		if( RenDev->SUPPORTS_GL_ATI_vertex_array_object )
-			RenDev->DynamicVertexStream = new FOpenGLVertexStreamATI(RenDev,NULL,true);
+		if( RenDev->SUPPORTS_GL_ARB_vertex_buffer_object )
+			RenDev->DynamicVertexStream = new FOpenGLVertexStreamARB_VBO(RenDev,NULL,true);
 		else
-		{
-			//!!TODO
-			if( 0 
-			&&	RenDev->SUPPORTS_GL_NV_vertex_array_range 
-			&& 	(RenDev->VARIndex + DYNAMIC_VERTEXBUFFER_VARSIZE) < RenDev->VARSize 
-			)
-				RenDev->DynamicVertexStream = new FOpenGLVertexStreamNVIDIA(RenDev,NULL,true);
-			else
-				RenDev->DynamicVertexStream = new FOpenGLVertexStreamARB(RenDev,NULL,true);
-		}
+		if( RenDev->SUPPORTS_GL_ATI_vertex_array_object )
+			RenDev->DynamicVertexStream = new FOpenGLVertexStreamATI_VAO(RenDev,NULL,true);
+		else
+			RenDev->DynamicVertexStream = new FOpenGLVertexStreamARB_VA(RenDev,NULL,true);
 	}
 
 	// Add the vertices in Stream to the dynamic vertex stream.
@@ -1204,7 +1321,7 @@ INT FOpenGLRenderInterface::SetDynamicStream(EVertexShader Shader,FVertexStream*
 	FOpenGLVertexShader*	VertexShader = RenDev->GetVertexShader(Shader,ShaderDeclaration);
 
 	CurrentState->VertexShader	= VertexShader;
-	CurrentState->ArraysDirty	= 1;
+	ArraysDirty					= 1;
 
 	return BaseVertexIndex;
 
@@ -1228,6 +1345,9 @@ INT FOpenGLRenderInterface::SetIndexBuffer(FIndexBuffer* IndexBuffer,INT BaseVer
 
 		if( !OpenGLIndexBuffer )
 		{
+			if( RenDev->SUPPORTS_GL_ARB_vertex_buffer_object )
+				OpenGLIndexBuffer = new FOpenGLIndexBufferARB_VBO(RenDev,CacheId,false);
+			else
 			if( RenDev->SUPPORTS_GL_ATI_element_array )
 				OpenGLIndexBuffer = new FOpenGLIndexBufferATI(RenDev,CacheId,false);
 			else
@@ -1256,7 +1376,7 @@ INT FOpenGLRenderInterface::SetIndexBuffer(FIndexBuffer* IndexBuffer,INT BaseVer
 		}
 	}
 
-	CurrentState->ArraysDirty = 1;
+	ArraysDirty = 1;
 
 	return RequiresCaching ? IndexBuffer->GetSize() : 0;
 
@@ -1276,6 +1396,9 @@ INT FOpenGLRenderInterface::SetDynamicIndexBuffer(FIndexBuffer* IndexBuffer,INT 
 	// If there isn't a dynamic index buffer already, allocate one.
 	if( !RenDev->DynamicIndexBuffer )
 	{
+		if( RenDev->SUPPORTS_GL_ARB_vertex_buffer_object )
+			RenDev->DynamicIndexBuffer = new FOpenGLIndexBufferARB_VBO(RenDev,NULL,true);
+		else
 		if( RenDev->SUPPORTS_GL_ATI_element_array )
 			RenDev->DynamicIndexBuffer = new FOpenGLIndexBufferATI(RenDev,NULL,true);
 		else
@@ -1288,7 +1411,7 @@ INT FOpenGLRenderInterface::SetDynamicIndexBuffer(FIndexBuffer* IndexBuffer,INT 
 	// Set the dynamic index buffer.
 	CurrentState->IndexBuffer		= RenDev->DynamicIndexBuffer;
 	CurrentState->IndexBufferBase	= BaseVertexIndex;
-	CurrentState->ArraysDirty		= 1;
+	ArraysDirty						= 1;
 
 	return BaseIndex;
 
@@ -1347,7 +1470,7 @@ void FOpenGLRenderInterface::CommitLights()
 	else
 		RenDev->glDisable( GL_LIGHTING );
 	
-	CurrentState->LightsDirty = 0;
+	LightsDirty = 0;
 
 	unguard;
 }
@@ -1368,6 +1491,7 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, INT Pass )
 		INT		Stride;
 		INT		VertexOffset;
 		void*	VertexBuffer;
+		GLuint	Buffer;			// the VBO this texcoord lives in (rebound below)
 	} TexCoordInfo[8];
 
 	INT		NumTexCoords	= 0;
@@ -1376,18 +1500,37 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, INT Pass )
 			HasDiffuse		= 0,
 			IsVAR			= 1;
 
-
 	if( NoIndexBuffer )
 		IndexBufferBase += FirstIndex;
 
+	if( RenDev->SUPPORTS_GL_APPLE_vertex_array_object )
+	{
+		GLuint VARId = CurrentState->Streams[0]->IsVAR();
+		if( VARId && (CurrentState->NumStreams == 1) )
+			RenDev->glBindVertexArrayAPPLE( VARId );
+		else
+			RenDev->glBindVertexArrayAPPLE( 0 );
+	}
+
 	for( INT StreamIndex=0; StreamIndex<CurrentState->NumStreams; StreamIndex++ )
 	{
-		IsVAR &= CurrentState->Streams[StreamIndex]->IsVAR();
+		IsVAR = IsVAR && CurrentState->Streams[StreamIndex]->IsVAR();
 
 		INT		VertexStride	= CurrentState->StreamStrides[StreamIndex];
 		INT		VertexOffset	= VertexStride * IndexBufferBase;
 		BYTE*	VertexBuffer	= (BYTE*) CurrentState->Streams[StreamIndex]->GetVertexData();
-		GLuint	BufferATI		= (GLuint) CurrentState->Streams[StreamIndex]->GetVertexData();
+		GLuint	BufferATI		= (GLuint) ((PTRINT) CurrentState->Streams[StreamIndex]->GetVertexData());
+
+		if( RenDev->SUPPORTS_GL_ARB_vertex_buffer_object )
+		{
+			RenDev->glBindBufferARB( GL_ARRAY_BUFFER_ARB, BufferATI );
+			VertexBuffer = NULL;
+		}
+
+		#if MACOSX
+		if( RenDev->SUPPORTS_GL_ATI_array_rev_comps_in_4_bytes )
+			RenDev->glVertexArrayParameteriAPPLE( GL_ARRAY_REV_COMPS_IN_4_BYTES_ATI, GL_TRUE );
+		#endif
 
 		INT Offset = 0;
 		for( INT ComponentIndex=0; ComponentIndex<CurrentState->VertexShader->Declaration.Streams[StreamIndex].NumComponents; ComponentIndex++ )
@@ -1447,6 +1590,7 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, INT Pass )
 				TexCoordInfo[NumTexCoords].VertexBuffer	= VertexBuffer;
 				TexCoordInfo[NumTexCoords].VertexOffset = VertexOffset + Offset;
 				TexCoordInfo[NumTexCoords].Stride		= VertexStride;
+				TexCoordInfo[NumTexCoords].Buffer		= BufferATI;	// rebound below
 				NumTexCoords++;
 			}
 
@@ -1515,12 +1659,20 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, INT Pass )
 					TexCoordInfo[CoordIndex].NumCoords, 
 					GL_FLOAT,
 					TexCoordInfo[CoordIndex].Stride, 
-					(GLuint) TexCoordInfo[CoordIndex].VertexBuffer,
+					(GLuint) ((PTRINT) TexCoordInfo[CoordIndex].VertexBuffer),
 					TexCoordInfo[CoordIndex].VertexOffset 
 				);
 			}
 			else
 			{
+				// Rebind this texcoord's own vertex buffer first: glTexCoordPointer captures whatever is
+				// bound to GL_ARRAY_BUFFER, and the stream loop above leaves the last stream's VBO bound.
+				// With VBOs the recorded VertexBuffer is a pure offset, so a texcoord in a separate stream
+				// (UStaticMesh UV streams: terrain decoration layers, skybox sheets) would read the wrong
+				// buffer.
+				if( RenDev->SUPPORTS_GL_ARB_vertex_buffer_object )
+					RenDev->glBindBufferARB( GL_ARRAY_BUFFER_ARB, TexCoordInfo[CoordIndex].Buffer );
+
 				RenDev->glTexCoordPointer( 
 					TexCoordInfo[CoordIndex].NumCoords, 
 					GL_FLOAT,
@@ -1542,26 +1694,58 @@ void FOpenGLRenderInterface::CommitStreams( INT FirstIndex, INT Pass )
 		RenDev->glDisableClientState( GL_TEXTURE_COORD_ARRAY );
 	}
 
-	if( RenDev->SUPPORTS_GL_NV_vertex_array_range )
+	if( RenDev->SUPPORTS_GL_NV_vertex_array_range || RenDev->SUPPORTS_GL_APPLE_vertex_array_range || RenDev->SUPPORTS_GL_APPLE_vertex_array_object )
 	{
 		if( !CurrentState->NumStreams )
 			IsVAR = 0;
 
-		if( IsVAR != RenDev->IsVAR )
+		if( RenDev->SUPPORTS_GL_APPLE_vertex_array_object && (CurrentState->NumStreams > 1) )
+			IsVAR = 0;
+
+		if( RenDev->SUPPORTS_GL_APPLE_vertex_array_object || (IsVAR != RenDev->IsVAR) )
 		{
 			RenDev->IsVAR = IsVAR;
+#if MACOSX
+#define GL_VERTEX_ARRAY_RANGE GL_VERTEX_ARRAY_RANGE_APPLE
+#else
+#define GL_VERTEX_ARRAY_RANGE GL_VERTEX_ARRAY_RANGE_WITHOUT_FLUSH_NV
+#endif
 			if( RenDev->IsVAR )
-				RenDev->glEnableClientState( GL_VERTEX_ARRAY_RANGE_WITHOUT_FLUSH_NV );
+				RenDev->glEnableClientState( GL_VERTEX_ARRAY_RANGE );
 			else
-				RenDev->glDisableClientState( GL_VERTEX_ARRAY_RANGE_WITHOUT_FLUSH_NV );
+				RenDev->glDisableClientState( GL_VERTEX_ARRAY_RANGE );
 		}
 	}
 
-	CurrentState->ArraysDirty = 0;
+	ArraysDirty = 0;
 
 	unguard;
 }
 
+//
+//	FOpenGLRenderInterface::CommitMatrices
+//
+void FOpenGLRenderInterface::CommitMatrices()
+{
+	guard(FOpenGLRenderInterface::CommitMatrices);
+
+	if( MatricesDirty & MATRIX_Modelview )
+	{
+		FMatrix ModelView = CurrentState->LocalToWorld * CurrentState->WorldToCamera;
+		RenDev->glMatrixMode( GL_MODELVIEW );
+		RenDev->glLoadMatrixf( (GLfloat*) &ModelView );
+	}
+	 
+	if( MatricesDirty & MATRIX_Projection )
+	{
+		RenDev->glMatrixMode( GL_PROJECTION );
+		RenDev->glLoadMatrixf( (GLfloat*) &CurrentState->CameraToScreen );
+	}
+
+	MatricesDirty = 0;
+
+	unguard;
+}
 
 //
 //	FOpenGLRenderInterface::DrawPrimitive
@@ -1570,15 +1754,20 @@ void FOpenGLRenderInterface::DrawPrimitive(EPrimitiveType PrimitiveType,INT Firs
 {
 	guard(FOpenGLRenderInterface::DrawPrimitive);
 
-	if( CurrentState->OtherRenderTarget )
+	// if zero, we failed to create a render target...
+	if ((CurrentState->OtherRenderTarget) && (CurrentState->RenderTargetSurface == 0))
 		return;
 
-	if( CurrentState->LightsDirty )
+	if( MatricesDirty )
+		CommitMatrices();
+
+	if( LightsDirty )
 		CommitLights();
 
 	for( INT Pass=0; Pass<CurrentState->NumMaterialPasses; Pass++ )
 	{
 		SetMaterialBlending( CurrentState->MaterialPasses[Pass] );
+		SetLightmapProgram( CurrentState->MaterialPasses[Pass] );
 
 		// Fog hacks needed for translucent objects.
 		UBOOL RestoreFogColor = 0;
@@ -1593,11 +1782,17 @@ void FOpenGLRenderInterface::DrawPrimitive(EPrimitiveType PrimitiveType,INT Firs
 		{
 			UBOOL	NoIndexBuffer	= CurrentState->IndexBuffer == NULL;
 			_WORD*	IndexBuffer		= NoIndexBuffer ? NULL : (_WORD*) CurrentState->IndexBuffer->GetIndexData();
-			GLuint	IndexBufferATI	= NoIndexBuffer ? 0 : (GLuint) CurrentState->IndexBuffer->GetIndexData();
+			GLuint	IndexBufferATI	= NoIndexBuffer ? 0 : (GLuint) ((PTRINT) CurrentState->IndexBuffer->GetIndexData());
 			DWORD	Count			= NumPrimitives;
 			GLenum	Type;
 
-			if( NoIndexBuffer || CurrentState->ArraysDirty || (CurrentState->NumMaterialPasses > 1) )
+			if( RenDev->SUPPORTS_GL_ARB_vertex_buffer_object && !NoIndexBuffer )
+			{
+				RenDev->glBindBufferARB( GL_ELEMENT_ARRAY_BUFFER_ARB, IndexBufferATI );
+				IndexBuffer = NULL;
+			}
+
+			if( NoIndexBuffer || ArraysDirty || (CurrentState->NumMaterialPasses > 1) )
 				CommitStreams( FirstIndex, Pass );
 
 			switch( PrimitiveType )
@@ -1661,7 +1856,12 @@ void FOpenGLRenderInterface::DrawPrimitive(EPrimitiveType PrimitiveType,INT Firs
 		}
 		catch( ... )
 		{
-			debugf(TEXT("Boom!"));
+			static UBOOL LogOnce = 0;
+			if( LogOnce == 0 )
+			{
+				LogOnce = 1;
+				debugf(TEXT("This could be a mode switch related crash... silently ignoring it is probably less harmful than crashing!"));
+			}
 		}
 
 		if( RestoreFogColor )
@@ -1688,6 +1888,11 @@ void FOpenGLRenderInterface::Locked( UViewport* InViewport, BYTE* InHitData,INT*
 	// Store the render state.
 	SavedStateIndex = 0;
 	PushState();
+
+	CurrentState->ViewportX				= 0;
+	CurrentState->ViewportY				= 0;
+	CurrentState->ViewportWidth			= Viewport->SizeX;
+	CurrentState->ViewportHeight		= Viewport->SizeY;
 
 	unguard;
 }
@@ -1750,9 +1955,13 @@ void FOpenGLRenderInterface::DrawDynQuads(INT NumPrimitives)
 {
 	guard(FOpenGLRenderInterface::DrawDynQuads);
 	
-	if( CurrentState->OtherRenderTarget || !NumPrimitives )
+	// if zero, we failed to create a render target...
+	if ((CurrentState->OtherRenderTarget) && (CurrentState->RenderTargetSurface == 0))
 		return;
-	
+
+	if (!NumPrimitives)
+		return;
+
     INT first = UnlockDynBuffer();
     SetIndexBuffer( &RenDev->DE_QuadIndexBuffer, first );
 	DrawPrimitive( PT_TriangleList, 0, NumPrimitives * 2, 0, NumPrimitives * 4 - 1 );
@@ -1767,7 +1976,11 @@ void FOpenGLRenderInterface::DrawQuads(INT FirstVertex, INT NumPrimitives)
 {
 	guard(FOpenGLRenderInterface::DrawQuads);
 
-	if( CurrentState->OtherRenderTarget || !NumPrimitives )
+	// if zero, we failed to create a render target...
+	if ((CurrentState->OtherRenderTarget) && (CurrentState->RenderTargetSurface == 0))
+		return;
+
+	if (!NumPrimitives)
 		return;
 
 	SetIndexBuffer( &RenDev->DE_QuadIndexBuffer, FirstVertex );
@@ -1779,3 +1992,4 @@ void FOpenGLRenderInterface::DrawQuads(INT FirstVertex, INT NumPrimitives)
 /*-----------------------------------------------------------------------------
 	The End.
 -----------------------------------------------------------------------------*/
+

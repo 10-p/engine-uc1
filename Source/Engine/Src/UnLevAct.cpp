@@ -379,6 +379,33 @@ UBOOL ULevel::DestroyActor( AActor* ThisActor, UBOOL bNetForce )
 	ThisActor->bDeleteMe = 1;
 	unguardSlow;
 
+	// ---- A destroyed PlayerController must not stay installed in a viewport ----
+	// UPlayer::Actor is a raw pointer the garbage collector cannot see (UPlayer::Serialize does not
+	// serialize it and no property registers it), and destroyed actors are `delete`d in
+	// FinishDestroyedActors below, not left for a GC pass. So when a PlayerController that owns a
+	// viewport is destroyed, Viewport->Actor would dangle and the next UGameEngine::Draw would call
+	// eventPlayerCalcView through freed memory (under wasm, a low-address read does not fault, so the
+	// first symptom is a virtual call into a recycled block, possibly a live object of another class).
+	{
+		APlayerController* DyingPC = ThisActor->GetAPlayerController();
+		if( DyingPC && DyingPC->Player && DyingPC->Player->Actor==DyingPC )
+		{
+			debugf( NAME_Warning,
+				TEXT("DestroyActor: %s (0x%08x, class %s, role=%i, netforce=%i) was the INSTALLED viewport actor — cleared Player->Actor (would otherwise dangle)"),
+				DyingPC->GetName(), (DWORD)(PTRINT)DyingPC, DyingPC->GetClass()->GetName(),
+				(INT)DyingPC->Role, (INT)bNetForce );
+			DyingPC->Player->Actor = NULL;
+		}
+		else if( DyingPC )
+		{
+			debugf( NAME_DevNet,
+				TEXT("[NET-DIAG] DestroyActor: PlayerController %s (0x%08x, class %s, role=%i, netforce=%i, Player=%s) destroyed"),
+				DyingPC->GetName(), (DWORD)(PTRINT)DyingPC, DyingPC->GetClass()->GetName(),
+				(INT)DyingPC->Role, (INT)bNetForce,
+				DyingPC->Player ? DyingPC->Player->GetName() : TEXT("none") );
+		}
+	}
+
 	// Do object destroy.
 	guardSlow(ShutupSound);
 	if( Engine->Audio )

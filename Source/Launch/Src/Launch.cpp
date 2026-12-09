@@ -346,8 +346,8 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 
 
 // Query the HW for caps.
-#include "../../DirectX8/Inc/ddraw.h"
-#include "../../DirectX8/Inc/d3d8.h"
+#include <ddraw.h>
+#include <d3d8.h>
 static void SetInitialConfiguration()
 {
 	guard(SetInitialConfiguration);

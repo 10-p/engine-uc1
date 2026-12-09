@@ -309,6 +309,17 @@ class ENGINE_API UViewport : public UPlayer
 	FLOAT SavedOrthoZoom, SavedFovAngle;
 	INT SavedShowFlags, SavedRendMap, SavedMisc1, SavedMisc2;
 
+	// Dump Frames Command
+
+	UBOOL bDumpingFrames;		// True if we are dumping each frame
+
+	// A game pad has the menu cursor: the system cursor is hidden, the GUI draws its own and takes an arrow key no
+	// control uses as a focus move.
+	UBOOL bPadCursor;
+
+	// The GUI's cursor is over a control that takes input (not a page or a panel), as of the GUI's last frame.
+	UBOOL bCursorOverControl;
+
 	// Constructor.
 	UViewport();
 
@@ -332,7 +343,7 @@ class ENGINE_API UViewport : public UPlayer
 	virtual UBOOL ResizeViewport( DWORD BlitType, INT X=INDEX_NONE, INT Y=INDEX_NONE, UBOOL bSaveSize=true )=0;
 	virtual void SetModeCursor()=0;
 	virtual void UpdateWindowFrame()=0;
-	virtual void OpenWindow( DWORD ParentWindow, UBOOL Temporary, INT NewX, INT NewY, INT OpenX, INT OpenY )=0;
+	virtual void OpenWindow( PTRINT ParentWindow, UBOOL Temporary, INT NewX, INT NewY, INT OpenX, INT OpenY )=0;
 	virtual void CloseWindow()=0;
 	virtual void UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )=0;
 	virtual void* GetWindow()=0;
@@ -340,7 +351,7 @@ class ENGINE_API UViewport : public UPlayer
 	virtual void SetMouseCapture( UBOOL Capture, UBOOL Clip, UBOOL FocusOnly=0 )=0;
 	virtual void Repaint( UBOOL Blit )=0;
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
-	virtual void TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen ) {}
+	virtual UBOOL TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen ) { return 0; }
 	virtual	TCHAR* GetLocalizedKeyName( EInputKey Key )=0;
 
 

@@ -70,3 +70,4 @@
 #define glXWaitVideoSyncSGI mglXWaitVideoSyncSGI
 
 #endif
+

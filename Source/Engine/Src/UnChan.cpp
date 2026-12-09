@@ -121,6 +121,15 @@ void UChannel::Close()
 {
 	guard(UChannel::Close);
 	check(Connection->Channels[ChIndex]==this);
+	// Devnet diagnostic, one half of a pair: a close-notify on the client with no matching line here on the
+	// server means the close flag was never sent and the bunch header is being misread by the transport;
+	// a line here means the engine decided to close.
+	debugf( NAME_DevNetTraffic,
+		TEXT("[NET-DIAG] UChannel::Close SEND ch=%i type=%i closing=%i connState=%i isServer=%i actor=%s"),
+		ChIndex, (INT)ChType, (INT)Closing, (INT)Connection->State,
+		(INT)(Connection->Driver && Connection->Driver->ServerConnection==NULL),
+		(ChType==CHTYPE_Actor && ((UActorChannel*)this)->Actor)
+			? ((UActorChannel*)this)->Actor->GetName() : TEXT("-") );
 	if
 	(	!Closing
 	&&	(Connection->State==USOCK_Open || Connection->State==USOCK_Pending) )
@@ -271,6 +280,12 @@ UBOOL UChannel::ReceivedSequencedBunch( FInBunch& Bunch )
 		// Handle a close-notify.
 		if( InRec )
 			appErrorfSlow( TEXT("Close Anomaly %i / %i"), Bunch.ChSequence, InRec->ChSequence );
+		// Devnet diagnostic, the other half of the pair (NAME_DevNetTraffic below is off in this build).
+		debugf( NAME_DevNetTraffic,
+			TEXT("[NET-DIAG] CLOSE-NOTIFY RECEIVED ch=%i type=%i bOpen=%i bReliable=%i seq=%i actor=%s — the actor dies with the channel"),
+			ChIndex, (INT)ChType, (INT)Bunch.bOpen, (INT)Bunch.bReliable, (INT)Bunch.ChSequence,
+			(ChType==CHTYPE_Actor && ((UActorChannel*)this)->Actor)
+				? ((UActorChannel*)this)->Actor->GetName() : TEXT("-") );
 		debugf( NAME_DevNetTraffic, TEXT("      Channel %i got close-notify"), ChIndex );
 		delete this;
 		return 1;

@@ -605,3 +605,4 @@ typedef Bool ( * PFNGLXWAITFORSBCOMLPROC) (Display *dpy, GLXDrawable drawable, i
 #endif
 
 #endif
+

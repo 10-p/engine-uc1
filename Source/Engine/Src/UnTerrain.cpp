@@ -3490,7 +3490,13 @@ void ATerrainInfo::Render(FLevelSceneNode* SceneNode,FRenderInterface* RI,FVisib
 					for(FDynamicTerrainProjector* DynamicProjector = SectorProjectors[VisibleSectors[s]];DynamicProjector;DynamicProjector = DynamicProjector->Next)
 					{					    
 						// Setup blending.
-						RI->EnableLighting(0,0);
+						// Ask for static lighting so the projector is modulated by the terrain's own
+						// baked vertex colour, which is what D3D does implicitly (its stage 0 reads
+						// D3DTA_CURRENT, the interpolated vertex diffuse). GL feeds the colour array
+						// only when UseStaticLighting is set; with 0 here the projector would render at
+						// full brightness over unlit terrain. Scoped to this pass: the colour-array rule
+						// stays as it is everywhere else.
+						RI->EnableLighting(0,1);
 						RI->SetMaterial(DynamicProjector->ProjectorInfo->GetMaterial(SceneNode,NULL));
 
 						// Set the vertex stream / index buffer

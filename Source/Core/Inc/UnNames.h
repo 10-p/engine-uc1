@@ -247,6 +247,7 @@ REGISTER_NAME( 791, SubHeading)
 REGISTER_NAME( 792, FriendlyError)
 REGISTER_NAME( 793, Progress)
 REGISTER_NAME( 794, UserPrompt)
+REGISTER_NAME( 863, DevKarma )
 
 // Console text colors.
 REGISTER_NAME( 800, White)

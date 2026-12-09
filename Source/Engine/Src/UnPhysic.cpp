@@ -754,7 +754,7 @@ FVector APawn::CheckForLedges(FVector AccelDir, FVector Delta, FVector GravDir, 
 	if ( !bAvoidLedges )
 		Destn = Location + Delta;
 	if ( (Hit.Time == 1.f) || (Hit.Normal.Z < UCONST_MINFLOORZ)
-		|| ((Hit.Time * TestDown > CollisionHeight + 4.f + Min(UCONST_MAXSTEPHEIGHT,appSqrt(1 - Hit.Normal.Z * Hit.Normal.Z) * (CollisionRadius + DesiredDist)/Hit.Normal.Z))) )
+		|| ((Hit.Time * TestDown > CollisionHeight + 4.f + Min<FLOAT>(UCONST_MAXSTEPHEIGHT,appSqrt(1 - Hit.Normal.Z * Hit.Normal.Z) * (CollisionRadius + DesiredDist)/Hit.Normal.Z))) )
 	{
 		GetLevel()->SingleLineCheck(Hit, this, Destn, Location, TRACE_AllBlocking|TRACE_StopAtFirstHit, GetCylinderExtent());
 		if ( Hit.Time != 1.f )
@@ -1004,6 +1004,9 @@ Calculates new velocity and acceleration for pawn for this tick
 bounds acceleration and velocity, adds effects of friction and momentum
 // bBrake only for walking?
 */
+ENGINE_API APawn* GMoveStickPawn = NULL;
+ENGINE_API FLOAT GMoveStickSpeed = 1.f;
+
 void APawn::calcVelocity(FVector AccelDir, FLOAT deltaTime, FLOAT maxSpeed, FLOAT friction, INT bFluid, INT bBrake, INT bBuoyant)
 {
 	guard(APawn::calcVelocity);
@@ -1050,6 +1053,8 @@ void APawn::calcVelocity(FVector AccelDir, FLOAT deltaTime, FLOAT maxSpeed, FLOA
 
 	if ( !IsHumanControlled() )
 		maxSpeed *= DesiredSpeed;
+	else if ( this == GMoveStickPawn )
+		maxSpeed *= GMoveStickSpeed;
 
 	if ( bBuoyant )
 		Velocity = Velocity + PhysicsVolume->Gravity * deltaTime * (1.f - Buoyancy/Mass);

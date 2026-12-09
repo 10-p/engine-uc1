@@ -352,7 +352,7 @@ GL_PROC(_GL,void,glVertex4sv,(const GLshort *v))
 GL_PROC(_GL,void,glVertexPointer,(GLint size, GLenum type, GLsizei stride, const GLvoid *pointer))
 GL_PROC(_GL,void,glViewport,(GLint x, GLint y, GLsizei width, GLsizei height))
 
-#ifdef WIN32
+#ifdef UE_OPENGLDRV_WGL
 // WGL functions.
 GL_PROC(_GL,BOOL,wglCopyContext,(HGLRC,HGLRC,UINT))
 GL_PROC(_GL,HGLRC,wglCreateContext,(HDC))
@@ -444,7 +444,7 @@ GL_PROC(_GL_ATI_map_object_buffer,void,glUnmapObjectBufferATI,(GLuint buffer))
 GL_EXT(_GL_NV_vertex_array_range)
 GL_PROC(_GL_NV_vertex_array_range,void,glFlushVertexArrayRangeNV,(void))
 GL_PROC(_GL_NV_vertex_array_range,void,glVertexArrayRangeNV,(GLsizei, const GLvoid *))
-#ifdef WIN32
+#ifdef UE_OPENGLDRV_WGL
 GL_PROC(_GL_NV_vertex_array_range,void*,wglAllocateMemoryNV,(GLsizei, GLfloat, GLfloat, GLfloat))
 GL_PROC(_GL_NV_vertex_array_range,void,wglFreeMemoryNV,(void *))
 #else
@@ -453,6 +453,163 @@ GL_PROC(_GL_NV_vertex_array_range,void,glXFreeMemoryNV,(void *))
 #endif
 
 GL_EXT(_GL_NV_vertex_array_range2)
+
+GL_EXT(_GL_APPLE_vertex_array_range)
+GL_PROC(_GL_APPLE_vertex_array_range,void,glVertexArrayRangeAPPLE,(GLsizei, const GLvoid *))
+GL_PROC(_GL_APPLE_vertex_array_range,void,glFlushVertexArrayRangeAPPLE,(GLsizei, const GLvoid *))
+GL_PROC(_GL_APPLE_vertex_array_range,void,glVertexArrayParameteriAPPLE,(GLenum, GLint))
+
+GL_EXT(_GL_APPLE_vertex_array_object)
+GL_PROC(_GL_APPLE_vertex_array_range,void,glBindVertexArrayAPPLE,(GLuint))
+GL_PROC(_GL_APPLE_vertex_array_range,void,glDeleteVertexArraysAPPLE,(GLsizei, const GLuint *))
+GL_PROC(_GL_APPLE_vertex_array_range,void,glGenVertexArraysAPPLE,(GLsizei, const GLuint *))
+GL_PROC(_GL_APPLE_vertex_array_range,GLboolean,glIsVertexArrayAPPLE,(GLuint))
+
+GL_EXT(_GL_ATI_array_rev_comps_in_4_bytes)
+
+// FIXME: remove this?
+#ifndef GL_ARRAY_REV_COMPS_IN_4_BYTES_ATI
+#define GL_ARRAY_REV_COMPS_IN_4_BYTES_ATI 0x897C
+#endif
+
+// FSAA stuff. --ryan.
+GL_EXT(_GL_ARB_multisample)
+GL_PROC(_GL_ARB_multisample,void,glSampleCoverageARB,(GLclampf, GLboolean))
+
+GL_EXT(_GL_NV_multisample_filter_hint)
+
+// Anisotropic filtering. --ryan.
+GL_EXT(_GL_EXT_texture_filter_anisotropic)
+
+// Drivers report as part of GL extension string even though it's a WGL extension.
+GL_EXT(_WGL_EXT_swap_control)
+GL_PROC(_WGL_EXT_swap_control,GLboolean,wglSwapIntervalEXT,(GLint))
+GL_PROC(_WGL_EXT_swap_control,GLint,wglGetSwapIntervalEXT,(void))
+
+GL_EXT(_GL_ARB_vertex_buffer_object);
+GL_PROC(_GL_ARB_vertex_buffer_object,void,glBindBufferARB,(GLenum,GLuint));
+GL_PROC(_GL_ARB_vertex_buffer_object,void,glDeleteBuffersARB,(GLsizei, const GLuint*));
+GL_PROC(_GL_ARB_vertex_buffer_object,void,glGenBuffersARB,(GLsizei, GLuint*));
+GL_PROC(_GL_ARB_vertex_buffer_object,GLboolean,glIsBufferARB,(GLuint));
+GL_PROC(_GL_ARB_vertex_buffer_object,void,glBufferDataARB,(GLenum,GLsizeiptrARB,const void*,GLenum));
+GL_PROC(_GL_ARB_vertex_buffer_object,void,glBufferSubDataARB,(GLenum,GLintptrARB,GLsizeiptrARB,const void*));
+GL_PROC(_GL_ARB_vertex_buffer_object,void,glGetBufferSubDataARB,(GLenum,GLintptrARB,GLsizeiptrARB,void*));
+GL_PROC(_GL_ARB_vertex_buffer_object,void*,glMapBufferARB,(GLenum,GLenum));
+GL_PROC(_GL_ARB_vertex_buffer_object,GLboolean,glUnmapBufferARB,(GLenum target));
+GL_PROC(_GL_ARB_vertex_buffer_object,void,glGetBufferParameterivARB,(GLenum,GLenum,GLint*));
+GL_PROC(_GL_ARB_vertex_buffer_object,void,glGetBufferPointervARB,(GLenum,GLenum,void**));
+
+GL_EXT(_GL_ARB_fragment_program)
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib1dARB,(GLuint, GLdouble))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib1dvARB,(GLuint, const GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib1fARB,(GLuint, GLfloat))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib1fvARB,(GLuint, const GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib1sARB,(GLuint, GLshort))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib1svARB,(GLuint, const GLshort *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib2dARB,(GLuint, GLdouble, GLdouble))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib2dvARB,(GLuint, const GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib2fARB,(GLuint, GLfloat, GLfloat))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib2fvARB,(GLuint, const GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib2sARB,(GLuint, GLshort, GLshort))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib2svARB,(GLuint, const GLshort *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib3dARB,(GLuint, GLdouble, GLdouble, GLdouble))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib3dvARB,(GLuint, const GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib3fARB,(GLuint, GLfloat, GLfloat, GLfloat))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib3fvARB,(GLuint, const GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib3sARB,(GLuint, GLshort, GLshort, GLshort))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib3svARB,(GLuint, const GLshort *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4NbvARB,(GLuint, const GLbyte *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4NivARB,(GLuint, const GLint *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4NsvARB,(GLuint, const GLshort *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4NubARB,(GLuint, GLubyte, GLubyte, GLubyte, GLubyte))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4NubvARB,(GLuint, const GLubyte *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4NuivARB,(GLuint, const GLuint *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4NusvARB,(GLuint, const GLushort *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4bvARB,(GLuint, const GLbyte *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4dARB,(GLuint, GLdouble, GLdouble, GLdouble, GLdouble))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4dvARB,(GLuint, const GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4fARB,(GLuint, GLfloat, GLfloat, GLfloat, GLfloat))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4fvARB,(GLuint, const GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4ivARB,(GLuint, const GLint *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4sARB,(GLuint, GLshort, GLshort, GLshort, GLshort))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4svARB,(GLuint, const GLshort *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4ubvARB,(GLuint, const GLubyte *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4uivARB,(GLuint, const GLuint *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttrib4usvARB,(GLuint, const GLushort *))
+GL_PROC(_GL_ARB_fragment_program,void,glVertexAttribPointerARB,(GLuint, GLint, GLenum, GLboolean, GLsizei, const GLvoid *))
+GL_PROC(_GL_ARB_fragment_program,void,glEnableVertexAttribArrayARB,(GLuint))
+GL_PROC(_GL_ARB_fragment_program,void,glDisableVertexAttribArrayARB,(GLuint))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramStringARB,(GLenum, GLenum, GLsizei, const GLvoid *))
+GL_PROC(_GL_ARB_fragment_program,void,glBindProgramARB,(GLenum, GLuint))
+GL_PROC(_GL_ARB_fragment_program,void,glDeleteProgramsARB,(GLsizei, const GLuint *))
+GL_PROC(_GL_ARB_fragment_program,void,glGenProgramsARB,(GLsizei, GLuint *))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramEnvParameter4dARB,(GLenum, GLuint, GLdouble, GLdouble, GLdouble, GLdouble))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramEnvParameter4dvARB,(GLenum, GLuint, const GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramEnvParameter4fARB,(GLenum, GLuint, GLfloat, GLfloat, GLfloat, GLfloat))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramEnvParameter4fvARB,(GLenum, GLuint, const GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramLocalParameter4dARB,(GLenum, GLuint, GLdouble, GLdouble, GLdouble, GLdouble))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramLocalParameter4dvARB,(GLenum, GLuint, const GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramLocalParameter4fARB,(GLenum, GLuint, GLfloat, GLfloat, GLfloat, GLfloat))
+GL_PROC(_GL_ARB_fragment_program,void,glProgramLocalParameter4fvARB,(GLenum, GLuint, const GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetProgramEnvParameterdvARB,(GLenum, GLuint, GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetProgramEnvParameterfvARB,(GLenum, GLuint, GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetProgramLocalParameterdvARB,(GLenum, GLuint, GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetProgramLocalParameterfvARB,(GLenum, GLuint, GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetProgramivARB,(GLenum, GLenum, GLint *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetProgramStringARB,(GLenum, GLenum, GLvoid *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetVertexAttribdvARB,(GLuint, GLenum, GLdouble *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetVertexAttribfvARB,(GLuint, GLenum, GLfloat *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetVertexAttribivARB,(GLuint, GLenum, GLint *))
+GL_PROC(_GL_ARB_fragment_program,void,glGetVertexAttribPointervARB,(GLuint, GLenum, GLvoid* *))
+GL_PROC(_GL_ARB_fragment_program,GLboolean,glIsProgramARB,(GLuint))
+
+GL_EXT(_GL_ARB_vertex_program)
+
+
+// Render-to-texture. --ryan.
+GL_EXT(_GL_EXT_framebuffer_object)
+GL_PROC(_GL_EXT_framebuffer_object,GLboolean,glIsRenderbufferEXT,(GLuint))
+GL_PROC(_GL_EXT_framebuffer_object,void,glBindRenderbufferEXT,(GLenum, GLuint))
+GL_PROC(_GL_EXT_framebuffer_object,void,glDeleteRenderbuffersEXT,(GLsizei, const GLuint *))
+GL_PROC(_GL_EXT_framebuffer_object,void,glGenRenderbuffersEXT,(GLsizei, GLuint *))
+GL_PROC(_GL_EXT_framebuffer_object,void,glRenderbufferStorageEXT,(GLenum, GLenum, GLsizei, GLsizei))
+GL_PROC(_GL_EXT_framebuffer_object,void,glGetRenderbufferParameterivEXT,(GLenum, GLenum, GLint*))
+GL_PROC(_GL_EXT_framebuffer_object,GLboolean,glIsFramebufferEXT,(GLuint))
+GL_PROC(_GL_EXT_framebuffer_object,void,glBindFramebufferEXT,(GLenum, GLuint))
+GL_PROC(_GL_EXT_framebuffer_object,void,glDeleteFramebuffersEXT,(GLsizei, const GLuint *))
+GL_PROC(_GL_EXT_framebuffer_object,void,glGenFramebuffersEXT,(GLsizei, GLuint *))
+GL_PROC(_GL_EXT_framebuffer_object,GLenum,glCheckFramebufferStatusEXT,(GLenum))
+GL_PROC(_GL_EXT_framebuffer_object,void,glFramebufferTexture1DEXT,(GLenum, GLenum, GLenum, GLuint, GLint))
+GL_PROC(_GL_EXT_framebuffer_object,void,glFramebufferTexture2DEXT,(GLenum, GLenum, GLenum, GLuint, GLint))
+GL_PROC(_GL_EXT_framebuffer_object,void,glFramebufferTexture3DEXT,(GLenum, GLenum, GLenum, GLuint, GLint, GLint))
+GL_PROC(_GL_EXT_framebuffer_object,void,glFramebufferRenderbufferEXT,(GLenum, GLenum, GLenum, GLuint))
+GL_PROC(_GL_EXT_framebuffer_object,void,glGetFramebufferAttachmentParameterivEXT,(GLenum, GLenum, GLenum, GLint *))
+GL_PROC(_GL_EXT_framebuffer_object,void,glGenerateMipmapEXT,(GLenum))
+
+// non-power-of-two texture support...needed by some mods for render-to-texture stuff.  --ryan.
+GL_EXT(_GL_ARB_texture_non_power_of_two)
+
+// GLSL programs for the passes that carry a lightmap (FixedFunctionPrograms.h), through the OpenGL 2.0 entry points.
+GL_EXT(_GL_ARB_shader_objects)
+GL_PROC(_GL_ARB_shader_objects,GLuint,glCreateShader,(GLenum))
+GL_PROC(_GL_ARB_shader_objects,void,glShaderSource,(GLuint,GLsizei,const ANSICHAR**,const GLint*))
+GL_PROC(_GL_ARB_shader_objects,void,glCompileShader,(GLuint))
+GL_PROC(_GL_ARB_shader_objects,void,glGetShaderiv,(GLuint,GLenum,GLint*))
+GL_PROC(_GL_ARB_shader_objects,void,glGetShaderInfoLog,(GLuint,GLsizei,GLsizei*,ANSICHAR*))
+GL_PROC(_GL_ARB_shader_objects,void,glDeleteShader,(GLuint))
+GL_PROC(_GL_ARB_shader_objects,GLuint,glCreateProgram,(void))
+GL_PROC(_GL_ARB_shader_objects,void,glAttachShader,(GLuint,GLuint))
+GL_PROC(_GL_ARB_shader_objects,void,glLinkProgram,(GLuint))
+GL_PROC(_GL_ARB_shader_objects,void,glGetProgramiv,(GLuint,GLenum,GLint*))
+GL_PROC(_GL_ARB_shader_objects,void,glGetProgramInfoLog,(GLuint,GLsizei,GLsizei*,ANSICHAR*))
+GL_PROC(_GL_ARB_shader_objects,void,glDeleteProgram,(GLuint))
+GL_PROC(_GL_ARB_shader_objects,void,glUseProgram,(GLuint))
+GL_PROC(_GL_ARB_shader_objects,GLint,glGetUniformLocation,(GLuint,const ANSICHAR*))
+GL_PROC(_GL_ARB_shader_objects,void,glUniform1i,(GLint,GLint))
+GL_PROC(_GL_ARB_shader_objects,void,glUniform4f,(GLint,GLfloat,GLfloat,GLfloat,GLfloat))
+GL_EXT(_GL_ARB_vertex_shader)
+GL_EXT(_GL_ARB_fragment_shader)
+GL_EXT(_GL_ARB_shader_texture_lod)
 
 /*-----------------------------------------------------------------------------
 	The End.

@@ -529,12 +529,17 @@ void UObject::execBoolVariable( FFrame& Stack, RESULT_DECL )
 
 	// Get bool variable.
 	BYTE B = *Stack.Code++;
-#if __PSX2_EE__ || __GCN__
+
 	UBoolProperty* Property;
+	// Bytecode operands are not aligned: read through appMemcpy.
+#if SERIAL_POINTER_INDEX
+	INT PropertyIndex;
+	appMemcpy(&PropertyIndex, Stack.Code, sizeof(INT));
+	Property = (UBoolProperty*) UObject::SerialIndexPointer( PropertyIndex );
+#else
 	appMemcpy(&Property, Stack.Code, sizeof(INT));
-	#else
-	UBoolProperty* Property = *(UBoolProperty**)Stack.Code;
-	#endif
+#endif
+
 	(this->*GNatives[B])( Stack, NULL );
 	GProperty = Property;
 	GPropObject = this;
@@ -2611,11 +2616,7 @@ IMPLEMENT_FUNCTION( UObject, EX_RotationConst, execRotationConst );
 void UObject::execVectorConst( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execVectorConst);
-#if __PSX2_EE__ || __GCN__
-	appMemcpy(Result, Stack.Code, sizeof(FVector));
-	#else
-	*(FVector*)Result = *(FVector*)Stack.Code;
-	#endif
+	appMemcpy(Result, Stack.Code, sizeof(FVector));	// bytecode operands are not aligned
 	Stack.Code += sizeof(FVector);
 	unguardexecSlow;
 }

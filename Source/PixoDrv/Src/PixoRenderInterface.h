@@ -367,8 +367,8 @@ private:
 		// First check the material type hint for a match. If that fails,
 		// check to see if this is an unregistered type. If it is, use the
 		// fallback Cast<>() method to determine type. If not just fail.
-		return Material->MaterialType & MaterialType ? (TYPE*)Material :
-		Material->MaterialType == 0 ? Cast<TYPE>(Material) : NULL;
+		// UT2003's UMaterial has no MaterialType tag: the class test decides.
+		return Cast<TYPE>(Material);
 	}
 
 	//

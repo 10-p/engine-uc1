@@ -1122,19 +1122,13 @@ void MEAPI KCreateAssetDB(MeAssetDB** db, McdGeomMan** gm)
             FString Temp = *Found(i);
 			debugf(TEXT("(Karma): Loading: %s"), (TCHAR*)Temp.GetCharArray().GetData());
 
-            /* Now we convert the name in Temp to an ASCII char array with ..\Karma\ prefixed
-               There has to be a better way. Perhaps the toolkit should use Unicode :)
-               This is a nasty little hack.
-            */
-            TArray<TCHAR> chararray = Temp.GetCharArray();
-            char *data = (char*)chararray.GetData();
+            /* appToAnsi is the engine's own TCHAR->ANSI conversion and is correct on every
+               target whatever TCHAR is. wcstombs is not: UNICODE builds (native Linux) have a
+               2-byte UNICHAR TCHAR, and glibc's wchar_t is 4 bytes, so every .ka filename
+               would be garbage and MeStreamOpen would fail (silently: a NULL stream is a skip). */
             char *out = (char*)MeMemoryAPI.create(512);
-
-            #if WIN32 // !!! FIXME: this conflicts on Linux. --ryan.
-                wcstombs(out, (unsigned short*)data, 512);
-            #else
-                strncpy(out, appToAnsi((TCHAR *) data), 512);
-            #endif
+            strncpy(out, appToAnsi(*Temp), 512);
+            out[511] = 0;
 
             char *filename = (char*)MeMemoryAPI.create(strlen(out)+32);
             filename[0] = 0;

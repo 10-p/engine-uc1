@@ -170,7 +170,7 @@ class DLL_EXPORT_CLASS UFireTexture : public UFractalTexture
 	DECLARE_CLASS(UFireTexture,UFractalTexture,0,Fire)
 
 	// Persistent variables.
-    BYTE		SparkType;    
+    BYTE		SparkType GCC_PACK(4);    
     BYTE        RenderHeat;
 	BITFIELD	bRising:1 GCC_PACK(4);
 
@@ -288,7 +288,7 @@ class DLL_EXPORT_CLASS UWaterTexture : public UFractalTexture
 	DECLARE_ABSTRACT_CLASS(UWaterTexture,UFractalTexture,0,Fire)
 
 	// Persistent variables:
-	BYTE		DropType;       // Warning: force all 'enum' types to be BYTEs.	
+	BYTE		DropType GCC_PACK(4);       // Warning: force all 'enum' types to be BYTEs.	
     BYTE		WaveAmp; 
 	// FX specifics
 	BYTE		FX_Frequency;

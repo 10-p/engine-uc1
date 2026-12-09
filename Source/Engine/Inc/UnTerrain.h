@@ -326,11 +326,7 @@ class ENGINE_API UTerrainSector : public UObject
 	// UTerrainSector interface
 	void GenerateTriangles();
 	void StaticLight( UBOOL Force );
-#ifdef _XBOX
 	INT GetGlobalVertex( INT x, INT y );
-#else
-	inline INT GetGlobalVertex( INT x, INT y );
-#endif
 	INT GetLocalVertex( INT x, INT y ) { return x + y*(QuadsX+1); }
 	inline UBOOL IsTriangleAll( INT Layer, INT X, INT Y, INT Tri, UBOOL Turned, BYTE AlphaValue );
 	UBOOL IsSectorAll( INT Layer, BYTE AlphaValue );
@@ -442,11 +438,7 @@ class ENGINE_API ATerrainInfo : public AInfo
 	// ATerrainInfo Interface.
 	void SetupSectors();
 	void Update( FLOAT Time, INT StartX=0, INT StartY=0, INT EndX=0, INT EndY=0, UBOOL UpdateLighting=0 );
-#ifdef _XBOX
 	INT GetGlobalVertex( INT x, INT y );
-#else
-	inline INT GetGlobalVertex( INT x, INT y );
-#endif
 	void Render(
 		FLevelSceneNode* SceneNode,
 		FRenderInterface* RI,

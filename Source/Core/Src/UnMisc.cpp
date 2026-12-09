@@ -9,6 +9,8 @@
 // Core includes.
 #include "CorePrivate.h"
 
+CORE_API FCriticalSection *gethostbyname_mutex = NULL;
+
 /*-----------------------------------------------------------------------------
 	FOutputDevice implementation.
 -----------------------------------------------------------------------------*/
@@ -33,22 +35,49 @@ void FOutputDevice::Log( enum EName Type, const FString& S )
 	if( !FName::SafeSuppressed(Type) )
 		Serialize( *S, Type );
 }
+// Formats a log line and serializes it whole: in a stack buffer when it fits, else in a heap buffer grown until it
+// does. VSNPRINTF returns the length it needed, the length it wrote or -1: a full buffer may hold a cut text.
+static void SerializeLogf( FOutputDevice* Out, EName Event, const TCHAR* Fmt, va_list Args )
+{
+	TCHAR TempStr[4096];
+	TCHAR* Text = TempStr;
+	INT Size = ARRAY_COUNT(TempStr);
+	for( ;; )
+	{
+		va_list ArgsCopy;
+		va_copy( ArgsCopy, Args );
+		INT Len = VSNPRINTF( Text, Size, Fmt, ArgsCopy );
+		va_end( ArgsCopy );
+		Text[Size-1] = 0;
+		if( (Len>=0 && Len<Size-1) || Size>=(1<<24) )
+			break;
+		Size = Max( Len+2, Size*2 );
+		if( Text != TempStr )
+			appFree( Text );
+		Text = (TCHAR*)appMalloc( Size*sizeof(TCHAR), TEXT("Logf") );
+	}
+	Out->Serialize( Text, Event );
+	if( Text != TempStr )
+		appFree( Text );
+}
 void FOutputDevice::Logf( EName Event, const TCHAR* Fmt, ... )
 {
 	if( !FName::SafeSuppressed(Event) )
 	{
-		TCHAR TempStr[4096];
-		GET_VARARGS(TempStr,ARRAY_COUNT(TempStr),Fmt,Fmt);
-		Serialize( TempStr, Event );
+		va_list Args;
+		va_start( Args, Fmt );
+		SerializeLogf( this, Event, Fmt, Args );
+		va_end( Args );
 	}
 }
 void FOutputDevice::Logf( const TCHAR* Fmt, ... )
 {
 	if( !FName::SafeSuppressed(NAME_Log) )
 	{
-		TCHAR TempStr[4096];
-		GET_VARARGS(TempStr,ARRAY_COUNT(TempStr),Fmt,Fmt);
-		Serialize( TempStr, NAME_Log );
+		va_list Args;
+		va_start( Args, Fmt );
+		SerializeLogf( this, NAME_Log, Fmt, Args );
+		va_end( Args );
 	}
 }
 
@@ -766,7 +795,11 @@ CORE_API void VARARGS appThrowf( const TCHAR* Fmt, ... )
 {
 	static TCHAR TempStr[4096];
 	GET_VARARGS(TempStr,ARRAY_COUNT(TempStr),Fmt,Fmt);
-	throw( TempStr );
+	// Echo the reason to stdout first, as "[appThrowf] <reason>", so a throw that nothing catches still names
+	// its cause.
+	printf("[appThrowf] %s\n", TempStr);
+	fflush(stdout);
+	throw( (const TCHAR*)TempStr );
 }
 
 /*-----------------------------------------------------------------------------
@@ -1156,6 +1189,67 @@ CORE_API void ParseNext( const TCHAR** Stream )
 // Grab the next space-delimited string from the input stream.
 // If quoted, gets entire quoted string.
 //
+//
+// Is this command-line token a global option (Key=Value) rather than a URL? See UnFile.h.
+//
+CORE_API UBOOL appIsGlobalOptionToken( const TCHAR* Token )
+{
+	guard(appIsGlobalOptionToken);
+	if( !Token || !*Token )
+		return 0;
+	for( const TCHAR* P=Token; *P; P++ )
+	{
+		if( *P == '?' )
+			return 0;   // a URL's own options start here — the token is a URL
+		if( *P == '=' )
+			return P != Token;   // Key=Value, and Key is not empty
+	}
+	return 0;
+	unguard;
+}
+
+//
+// Apply every `-ini:<File>:[<Section>]:<Key>=<Value>` token on the command line. See UnFile.h.
+//
+// The file part uses the config cache's own generic names, so `User` and `System` resolve to whatever
+// this platform's inis are (FConfigCacheIni translates them); no path is hardcoded here. Applied straight
+// after GConfig->Init, before any class loads its config properties. The launcher uses it, for example,
+// for the player name (`-ini:User:[DefaultPlayer]:Name=<name>`).
+//
+CORE_API void appApplyIniOverrides()
+{
+	guard(appApplyIniOverrides);
+	if( !GConfig )
+		return;
+	const TCHAR* Stream = appCmdLine();
+	TCHAR Token[1024];
+	while( ParseToken( Stream, Token, ARRAY_COUNT(Token), 0 ) )
+	{
+		if( appStrnicmp( Token, TEXT("-ini:"), 5 )!=0 )
+			continue;
+		// -ini:<File>:[<Section>]:<Key>=<Value>
+		TCHAR* File = Token + 5;
+		TCHAR* Open = appStrstr( File, TEXT(":[") );
+		if( !Open )
+			continue;
+		TCHAR* Section = Open + 2;
+		TCHAR* Close = appStrstr( Section, TEXT("]:") );
+		if( !Close )
+			continue;
+		TCHAR* Key = Close + 2;
+		TCHAR* Eq = appStrstr( Key, TEXT("=") );
+		if( !Eq || Eq==Key )
+			continue;
+		TCHAR* Value = Eq + 1;
+		*Open = 0; *Close = 0; *Eq = 0;
+		if( !*File || !*Section )
+			continue;
+		GConfig->SetString( Section, Key, Value, File );
+		debugf( NAME_Init, TEXT("Ini override: [%s] %s=%s (%s)"), Section, Key, Value, File );
+	}
+	unguard;
+}
+
 CORE_API UBOOL ParseToken( const TCHAR*& Str, TCHAR* Result, INT MaxLen, UBOOL UseEscape )
 {
 	guard(ParseToken);
@@ -1459,14 +1553,17 @@ CORE_API UBOOL appLoadFileToString( FString& Result, const TCHAR* Filename, FFil
 	if( Size>=2 && !(Size&1) && (BYTE)Ch(0)==0xff && (BYTE)Ch(1)==0xfe )
 	{
 		// Unicode Intel byte order.
-		ResultArray.Add( Size/sizeof(TCHAR) );
+		// The source is UTF-16 (2 bytes per code unit) whatever the TCHAR width, so the element count is
+		// Size/2. (The stock `Size/sizeof(TCHAR)` is the same on a UNICODE build, and `Size` on an ANSI one,
+		// where the loop below would read about twice past the Size+2 buffer.)
+		ResultArray.Add( Size/2 );
 		for( INT i=0; i<ResultArray.Num()-1; i++ )
 			ResultArray( i ) = FromUnicode( (_WORD)(ANSICHARU)Ch(i*2+2) + (_WORD)(ANSICHARU)Ch(i*2+3)*256 );
 	}
 	else if( Size>=2 && !(Size&1) && (BYTE)Ch(0)==0xfe && (BYTE)Ch(1)==0xff )
 	{
 		// Unicode non-Intel byte order.
-		ResultArray.Add( Size/sizeof(TCHAR) );
+		ResultArray.Add( Size/2 ); // UTF-16 source: Size/2 code units (see the Intel-order note above).
 		for( INT i=0; i<ResultArray.Num()-1; i++ )
 			ResultArray( i ) = FromUnicode( (_WORD)(ANSICHARU)Ch(i*2+3) + (_WORD)(ANSICHARU)Ch(i*2+2)*256 );
 	}
@@ -1825,9 +1922,18 @@ void FFileStream::Destroy()
 	if ( Instance != NULL && Destroyed == 0 )
 	{
 		Destroyed = 1;
+#ifdef __EMSCRIPTEN__
+		// No streaming thread on the web: the streams are closed here, on the engine thread.
+		appFinishFileStreams();
+#else
 		debugf(TEXT("Waiting for file streaming thread to finish..."));
-		while( Destroyed == 1 )
-			appSleep(1);
+		// At most 5 s, polled at 0.1 s: an exit that interrupted the streaming thread itself (a signal, a
+		// crash report) would otherwise wait here for ever.
+		for( INT Polls=0; Destroyed == 1 && Polls < 50; Polls++ )
+			appSleep(0.1f);
+		if( Destroyed == 1 )
+			debugf(NAME_Warning, TEXT("The file streaming thread did not finish within 5 s; going on without it"));
+#endif
 		if ( Streams )
 		{
 			delete [] Streams;
@@ -1925,6 +2031,20 @@ CORE_API const TCHAR* appCmdLine()
 	return GCmdLine;
 }
 
+// A live ini without a [ConfigVersion] Version key was made before the config version: it gets Version=0, written to
+// that file alone. An existing Version and every other key stay as they are.
+static void appMarkConfigVersion( const TCHAR* Filename )
+{
+	guard(appMarkConfigVersion);
+	TCHAR Version[64];
+	if( GFileManager->FileSize(Filename)<0 || GConfig->GetString( TEXT("ConfigVersion"), TEXT("Version"), Version, ARRAY_COUNT(Version), Filename ) )
+		return;
+	GConfig->SetString( TEXT("ConfigVersion"), TEXT("Version"), TEXT("0"), Filename );
+	GConfig->Flush( 0, Filename );
+	debugf( NAME_Init, TEXT("Config: %s has no [ConfigVersion]: Version=0 added"), Filename );
+	unguard;
+}
+
 CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* InMalloc, FOutputDevice* InLog, FOutputDeviceError* InError, FFeedbackContext* InWarn, FFileManager* InFileManager, FConfigCache*(*ConfigFactory)(), UBOOL RequireConfig )
 {
 	guard(appInit);
@@ -1961,7 +2081,7 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 			InCmdLine++;
 	#endif
 
-	appStrcpy( GCmdLine, InCmdLine );
+	appStrncpy( GCmdLine, InCmdLine, ARRAY_COUNT(GCmdLine) );	// bounded
 
 	// Error history.
 	appStrcpy( GErrorHist, TEXT("General protection fault!\r\n\r\nHistory: ") );
@@ -1985,7 +2105,7 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 	{
 		FString	Command;
 		verify(appLoadFileToString(Command,CommandFile,GFileManager));
-		appStrcpy(GCmdLine,*Command);
+		appStrncpy(GCmdLine,*Command,ARRAY_COUNT(GCmdLine));	// bounded
 		GFileManager->Delete(CommandFile);
 	}
 
@@ -2004,7 +2124,26 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 
 	// Parameters.
 	GIsStrict = ParseParam( appCmdLine(), TEXT("STRICT") );
-    
+	GUfrontLog = ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
+
+	// make sure logfile notes if this is a platform-specific patch over the usual revision... --ryan.
+	#ifdef PLATFORM_VERSION_BUMP
+		#if MACOSX
+		const TCHAR *platform = TEXT("MacOSX");
+		#elif FREEBSD
+		const TCHAR *platform = TEXT("FreeBSD");
+		#elif LINUX && PLATFORM_64BITS
+		const TCHAR *platform = TEXT("Linux64");
+		#elif LINUX
+		const TCHAR *platform = TEXT("Linux");
+		#elif WIN64
+		const TCHAR *platform = TEXT("Win64");
+		#else
+		#error Fill in your platform.
+		#endif
+		debugf( NAME_Init, TEXT("(This is %s patch version %d.%d)"), platform, ENGINE_VERSION, PLATFORM_VERSION_BUMP );
+	#endif
+
     if( ParseParam( appCmdLine(), TEXT("MAKENAMES") ) ) // sjs
     {
         GTransientNaming = 1;
@@ -2041,14 +2180,24 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 		appSaveStringToFile( S, GUserIni );
 	}
 
+	// User files default to the base dir; -usehomedir opts into the ~/.ut2003 redirect, and this line says
+	// which one won.
+	debugf( NAME_Init, TEXT("User directory: %s"), GFileManager->GetUserDir() );
+	debugf( NAME_Init, TEXT("Ini:%s   UserIni:%s"), GIni, GUserIni );
+
  	// Init config.
 	GConfig = ConfigFactory();
 	GConfig->Init( GIni, GUserIni, RequireConfig );
+	appMarkConfigVersion( GIni );
+	appMarkConfigVersion( GUserIni );
+	appApplyIniOverrides();
 
 	// Language.
 	TCHAR Temp[256];
 	if( GConfig->GetString( TEXT("Engine.Engine"), TEXT("Language"), Temp, ARRAY_COUNT(Temp) ) )
 		UObject::SetLanguage( Temp );
+	// Which language this run uses, so a log alone tells which localisation the menus come from.
+	debugf( NAME_Init, TEXT("Language: %s"), UObject::GetLanguage() );
 
     // gam ---
     if( !GConfig->GetString(TEXT("BuildVersion"), TEXT("Label"), Temp, ARRAY_COUNT(Temp), TEXT("Build.ini")) ) //amb
@@ -2075,6 +2224,9 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 
 	// Platform specific init.
 	appPlatformInit();
+
+	check(gethostbyname_mutex == NULL);
+	gethostbyname_mutex = new FCriticalSection;
 
 	unguard;
 }
@@ -2116,6 +2268,10 @@ void appExit()
 	if( !GIsCriticalError )
 		GMalloc->DumpAllocs();
 #endif
+
+	delete gethostbyname_mutex;
+	gethostbyname_mutex = NULL;
+
 	unguard;
 }
 
@@ -2124,16 +2280,21 @@ void appExit()
 -----------------------------------------------------------------------------*/
 
 // TCHAR to ANSICHAR.
-CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str, ANSICHAR* ACh )
+CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str, ANSICHAR* ACh, INT maxlen )
 {
 #if UNICODE
 	guard(appToAnsi);
 	if( !Str )
 		return NULL;
+	ANSICHAR* InCh = ACh;
 	if( !ACh )
+	{
 		ACh = appAnsiStaticString1024();
+		maxlen = Min(maxlen, STATICSTRINGLENGTH);
+	}
+
 	INT Count;
-	for( Count=0; Count<1024-1 && Str[Count]; Count++ )
+	for( Count=0; ( (InCh && maxlen == STATICSTRINGLENGTH) || Count < maxlen-1) && Str[Count]; Count++ )
 		ACh[Count] = ToAnsi( Str[Count] );
 	ACh[Count] = 0;
 	return ACh;
@@ -2144,7 +2305,7 @@ CORE_API const ANSICHAR* appToAnsi( const TCHAR* Str, ANSICHAR* ACh )
 }
 
 // TCHAR to UNICHAR.
-CORE_API const UNICHAR* appToUnicode( const TCHAR* Str, UNICHAR* UCh )
+CORE_API const UNICHAR* appToUnicode( const TCHAR* Str, UNICHAR* UCh, INT maxlen )
 {
 #if UNICODE
 	return Str;
@@ -2152,11 +2313,15 @@ CORE_API const UNICHAR* appToUnicode( const TCHAR* Str, UNICHAR* UCh )
 	guard(appToUnicode);
 	if( !Str )
 		return NULL;
-	static UNICHAR StaticUCh[1024];
+	static UNICHAR StaticUCh[STATICSTRINGLENGTH];
+	UNICHAR* InCh = UCh;
 	if( !UCh )
+	{
 		UCh = StaticUCh;
+		maxlen = Min(maxlen, STATICSTRINGLENGTH);
+	}
 	INT Count;
-	for( Count=0; Count<ARRAY_COUNT(UCh)-1 && Str[Count]; Count++ )
+	for( Count=0; ( (InCh && maxlen == STATICSTRINGLENGTH) || Count < maxlen-1) && Str[Count]; Count++ )
 		UCh[Count] = ToUnicode( Str[Count] );
 	UCh[Count] = 0;
 	return UCh;
@@ -2165,16 +2330,20 @@ CORE_API const UNICHAR* appToUnicode( const TCHAR* Str, UNICHAR* UCh )
 }
 
 // ANSICHAR to TCHAR.
-CORE_API const TCHAR* appFromAnsi( const ANSICHAR* ACh, TCHAR* Ch )
+CORE_API const TCHAR* appFromAnsi( const ANSICHAR* ACh, TCHAR* Ch, INT maxlen )
 {
 #if UNICODE
 	guard(appFromAnsi);
 	if( !ACh )
 		return NULL;
+	TCHAR* InCh = Ch;
 	if( !Ch )
+	{
 		Ch = appStaticString1024();
+		maxlen = Min(maxlen, STATICSTRINGLENGTH);
+	}
 	INT Count;
-	for( Count=0; Count<1024-1 && ACh[Count]; Count++ )
+	for( Count=0; ( (InCh && maxlen == STATICSTRINGLENGTH) || Count<maxlen-1) && ACh[Count]; Count++ )
 		Ch[Count] = FromAnsi( ACh[Count] );
 	Ch[Count] = 0;
 	return Ch;
@@ -2185,7 +2354,7 @@ CORE_API const TCHAR* appFromAnsi( const ANSICHAR* ACh, TCHAR* Ch )
 }
 
 // UNICHAR to TCHAR.
-CORE_API const TCHAR* appFromUnicode( const UNICHAR* UCh, TCHAR* Ch )
+CORE_API const TCHAR* appFromUnicode( const UNICHAR* UCh, TCHAR* Ch, INT maxlen )
 {
 #if UNICODE
 	return UCh;
@@ -2193,10 +2362,14 @@ CORE_API const TCHAR* appFromUnicode( const UNICHAR* UCh, TCHAR* Ch )
 	guard(appFromUnicode);
 	if( !UCh )
 		return NULL;
+	TCHAR* InCh = Ch;
 	if( !Ch )
+	{
 		Ch = appStaticString1024();
+		maxlen = Min(maxlen, STATICSTRINGLENGTH);
+	}
 	INT Count;
-	for( Count=0; Count<1024-1 && UCh[Count]; Count++ )
+	for( Count=0; ( (InCh && maxlen == STATICSTRINGLENGTH) || Count<maxlen-1) && UCh[Count]; Count++ )
 		Ch[Count] = FromUnicode( UCh[Count] );
 	Ch[Count] = 0;
 	return Ch;
@@ -2213,15 +2386,25 @@ CORE_API const TCHAR* appFromUnicode( const UNICHAR* UCh, TCHAR* Ch )
 //
 CORE_API void VARARGS appUnwindf( const TCHAR* Fmt, ... )
 {
-	GIsCriticalError = 1;
+	// GIsCriticalError is left alone here. unguard calls this for every exception that passes through a
+	// guarded scope, and most are not fatal: appThrowf is how a failed load unwinds, and StaticLoadObject /
+	// GetPackageLinker / ULinkerLoad::Create catch it and carry on. UObject::~UObject skips its cleanup
+	// (the object-table slot and the free-list entry) while the flag is set, so latching it on a recovered
+	// load error would leave dangling objects in the table for the rest of the run. A fatal error does not
+	// need it set here: FOutputDeviceAnsiError::Serialize sets GIsCriticalError itself before it throws.
 
 	TCHAR TempStr[4096];
 	GET_VARARGS( TempStr, ARRAY_COUNT(TempStr), Fmt, Fmt );
 
-	static INT Count=0;
-	if( Count++ )
-		appStrncat( GErrorHist, TEXT(" <- "), ARRAY_COUNT(GErrorHist) );
-	appStrncat( GErrorHist, TempStr, ARRAY_COUNT(GErrorHist) );
+	// Accumulate the History: chain only for a real error; otherwise every recovered load failure of the
+	// session would be appended to GErrorHist.
+	if( GIsCriticalError )
+	{
+		static INT Count=0;
+		if( Count++ )
+			appStrncat( GErrorHist, TEXT(" <- "), ARRAY_COUNT(GErrorHist) );
+		appStrncat( GErrorHist, TempStr, ARRAY_COUNT(GErrorHist) );
+	}
 
 	debugf( NAME_Critical, TempStr );
 }

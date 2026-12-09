@@ -168,21 +168,47 @@ void UGameEngine::Init()
         InitForceFeedback();
 	}
     
+	// Apply [ufront.Shadows] to the ShadowProjector class default before any level (and so any pawn and
+	// any shadow) exists; Engine.u is loaded by here. UnShadowProjector.cpp: the distance has to reach the
+	// actor, not just the fade.
+	{
+		extern void ufrontApplyShadowCfg();
+		ufrontApplyShadowCfg();
+	}
+
 #ifdef WITH_KARMA
-    KInitGameKarma(); // Init Karma physics.
+    KInitGameKarma(); // Init physics.
 #endif
 
 	// Load the entry level.
 	FString Error;
-	
+
 	// Add code to load Packages.MD5
 	
 	UObject* MD5Package;
 
+	if( GUfrontLog )
+		printf("[ENGINE-DBG] About to load Packages.md5\n");
+
+#ifdef __EMSCRIPTEN__
+	// Skip MD5 package validation on the web: the host serves the packages, and the validation file is
+	// not loaded through the web file system.
+	MD5Package = NULL;
+	if( GUfrontLog )
+		printf("[ENGINE-DBG] Skipped Packages.md5 on Emscripten\n");
+#else
 	MD5Package = LoadPackage( NULL, TEXT("Packages.md5"), 0 );
+#endif
 
 	if (!MD5Package)
+	{
+#ifndef __EMSCRIPTEN__
         appErrorf(LocalizeError(TEXT("FailedMD5Load"),TEXT("Engine")), TEXT("Packages.md5"));
+#else
+        if( GUfrontLog )
+            printf("[ENGINE-DBG] MD5Package is NULL (expected on Emscripten)\n");
+#endif
+	}
     else
     {
 	    // Build the PackageValidation Array for quick lookup
@@ -196,8 +222,15 @@ void UGameEngine::Init()
 
 	if( Client )
 	{
+		if( GUfrontLog )
+			printf("[ENGINE-DBG] Loading Entry map...\n");
 		if( !LoadMap( FURL(TEXT("Entry")), NULL, NULL, Error ) )
+		{
+			printf("[ENGINE-DBG] Entry map failed: %s\n", TCHAR_TO_ANSI(*Error));
 			appErrorf( LocalizeError(TEXT("FailedBrowse"),TEXT("Engine")), TEXT("Entry"), *Error );
+		}
+		if( GUfrontLog )
+			printf("[ENGINE-DBG] Entry map loaded OK\n");
 		Exchange( GLevel, GEntry );
 	}
 
@@ -212,7 +245,9 @@ void UGameEngine::Init()
 	if
 	(	!ParseToken( Tmp, Parm, ARRAY_COUNT(Parm), 0 )
 	||	(appStricmp(Parm,TEXT("SERVER"))==0 && !ParseToken( Tmp, Parm, ARRAY_COUNT(Parm), 0 ))
-	||	Parm[0]=='-' )
+	||	Parm[0]=='-'
+	// ...and a global option (`Key=Value`) is not a map either (appIsGlobalOptionToken).
+	||	appIsGlobalOptionToken(Parm) )
 	{
 		appStrcpy( Parm, *FURL::DefaultLocalMap );
 		SkippedEntry = 0;
@@ -229,7 +264,18 @@ void UGameEngine::Init()
 
 	// Handle failure.
 	if( !Success )
+#if UE_FAIL_SOFT_LOAD
+	{
+		// A bad startup map is not fatal (on the web appErrorf's throw could not even cross the
+		// Asyncify frames to the guarded one). Entry is already loaded, so fall back to the menu
+		// and let the player pick a valid map or host from the UI.
+		debugf( TEXT("Startup map '%s' failed to load (%s) — falling back to the menu"), Parm, *Error );
+		if( !GLevel )
+			GLevel = GEntry;
+	}
+#else
 		appErrorf( LocalizeError(TEXT("FailedBrowse"),TEXT("Engine")), Parm, *Error );
+#endif
 
 	// Open initial Viewport.
 	if( Client )
@@ -384,7 +430,9 @@ void UGameEngine::SetProgress( const TCHAR* CmdStr,  const TCHAR* Str1, const TC
 {
 	guard(UGameEngine::SetProgress);
 
-	if( !Client || !Client->Viewports.Num() )
+	// The viewport can exist with a NULL Actor (a failed travel tears the pawn down), and SetProgress
+	// dereferences it below: bail with no live actor.
+	if( !Client || !Client->Viewports.Num() || !Client->Viewports(0)->Actor )
 	    return;
 	APlayerController* Actor = Client->Viewports(0)->Actor;
 
@@ -411,11 +459,22 @@ void UGameEngine::SetProgress( const TCHAR* CmdStr,  const TCHAR* Str1, const TC
 // This always going to be the last exec handler in the chain. It
 // handles passing the command to all other global handlers.
 //
+// WHEREAMI / TELEPORT <x> <y> <z> (UnCheats.cpp) and the frame rate in the log, [Engine.GameEngine]
+// FpsLogSeconds / FPSLOG (UnFpsLog.cpp).
+ENGINE_API UBOOL UfrontCheatExec( UEngine* Engine, APlayerController* PC, const TCHAR* Cmd, FOutputDevice& Ar );
+ENGINE_API void UfrontFpsLogTick( UEngine* Engine );
+ENGINE_API UBOOL UfrontFpsLogExec( const TCHAR* Cmd, FOutputDevice& Ar );
+
 UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	guard(UGameEngine::Exec);
 	const TCHAR* Str=Cmd;
-
+	// The web's ue_exec_command reaches this engine only (never the viewport or the player); the typed console
+	// takes the cheats in UPlayer::Exec, before the scripts.
+	if( UfrontCheatExec( this, NULL, Cmd, Ar ) )
+		return 1;
+	if( UfrontFpsLogExec( Cmd, Ar ) )
+		return 1;
 	if( ParseCommand( &Str, TEXT("OPEN") ) )
 	{
 		FString Error;
@@ -424,7 +483,20 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			Client->Viewports(0)->GUIController->eventCloseAll(false);
 
 		if( Client && Client->Viewports.Num() )
+		{
+#ifdef __EMSCRIPTEN__
+			// WebRTC connect: use TRAVEL_Absolute so "room?connect" is parsed
+			// as an absolute URL. TRAVEL_Partial resolves relative to the current
+			// map, which breaks the ?connect redirect in Browse.
+			ETravelType TravelType = TRAVEL_Partial;
+			FString StrCheck(Str);
+			if( StrCheck.InStr(TEXT("connect")) >= 0 )
+				TravelType = TRAVEL_Absolute;
+			SetClientTravel( Client->Viewports(0), Str, 0, TravelType );
+#else
 			SetClientTravel( Client->Viewports(0), Str, 0, TRAVEL_Partial );
+#endif
+		}
 		else
 		if( !Browse( FURL(&LastURL,Str,TRAVEL_Partial), NULL, Error ) && Error!=TEXT("") )
 			Ar.Logf( TEXT("Open failed: %s"), *Error );
@@ -688,6 +760,7 @@ void UGameEngine::CancelPending()
 	guard(UGameEngine::CancelPending);
 	if( GPendingLevel )
 	{
+		debugf( NAME_DevNet, TEXT("CancelPending: closing the pending level's control channel") );
 		if( GPendingLevel->NetDriver && GPendingLevel->NetDriver->ServerConnection && GPendingLevel->NetDriver->ServerConnection->Channels[0] )
 		{
 			GPendingLevel->NetDriver->ServerConnection->Channels[0]->Close();
@@ -716,6 +789,11 @@ static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& 
 
         if( !PlayerController)
 			appErrorf( TEXT("%s"), *Error );
+
+		// Devnet diagnostic: the window where Viewport->Actor is NULL closes here (pairs with the dissociate line).
+		debugf( NAME_DevNet, TEXT("[NET-DIAG] MatchViewportsToActors: viewport %s -> actor %s (0x%08x, class %s) in level %s"),
+			Viewport->GetName(), PlayerController->GetName(), (DWORD)(PTRINT)PlayerController,
+			PlayerController->GetClass()->GetName(), Level->GetName() );
 
 		if ( appStrlen(MenuClassName) && !Viewport->GUIController->bActive )
 			Viewport->GUIController->eventOpenMenu(MenuClassName,TEXT(""),TEXT(""));
@@ -914,6 +992,18 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 	}
 
 	// Handle normal URL's.
+#ifdef __EMSCRIPTEN__
+	// WebRTC client connect: when the URL has a "connect" travel option, the "map" name is a room
+	// name. Re-interpret it as a network Host so the engine takes the UNetPendingLevel path instead
+	// of LoadMap.
+	if( URL.IsLocalInternal() && URL.HasOption(TEXT("connect")) && URL.Map.Len() > 0 )
+	{
+		debugf( NAME_Log, TEXT("[WebRTC] Browse: treating '%s' as a WebRTC room name"), *URL.Map );
+		URL.Host = URL.Map;
+		URL.Map = TEXT("");
+		// Fall through to the network URL path below
+	}
+#endif
 	if( URL.IsLocalInternal() )
 	{
 		// Local map file.
@@ -937,11 +1027,13 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 	{
 		// Network URL.
 		guard(NetworkURL);
+		debugf( NAME_DevNet, TEXT("Browse: network URL, Host='%s' Map='%s'"), *URL.Host, *URL.Map );
 		if( GPendingLevel )
 			CancelPending();
 		GPendingLevel = new UNetPendingLevel( this, URL );
 		if( !GPendingLevel->NetDriver )
 		{
+			debugf( NAME_Log, TEXT("Browse: the net driver's InitConnect failed: %s"), *GPendingLevel->Error );
 			SetProgress( *FString::Printf(TEXT("menu:%s"),*DisconnectMenuClass), TEXT("Networking Failed"), *GPendingLevel->Error );
 			delete GPendingLevel;
 			GPendingLevel = NULL;
@@ -1032,6 +1124,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		{
 			// Verify that we can load everything needed for client in this network level.
 			for( INT i=0; i<PackageMap->List.Num(); i++ )
+			{
 				PackageMap->List(i).Linker = GetPackageLinker
 				(
 					PackageMap->List(i).Parent,
@@ -1040,13 +1133,57 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 					NULL,
 					&PackageMap->List(i).Guid
 				);
+			}
+#if UE_FAIL_SOFT_LOAD
+			// Fail-soft GetPackageLinker answers NULL for a package it cannot have (not found, or found in
+			// another version than the server's: [PACKAGE-LOAD] ... GUID mismatch), and VerifyLinker would
+			// then call Verify() on NULL (in wasm that reads low memory instead of trapping). Fail the join
+			// here, with the reason a native client shows, before the live level is torn down.
 			for( INT i=0; i<PackageMap->List.Num(); i++ )
+				if( !PackageMap->List(i).Linker )
+				{
+					const TCHAR* Name = PackageMap->List(i).Parent->GetName();
+					TCHAR Found[256];
+					const UBOOL HaveFile = appFindPackageFile( Name, &PackageMap->List(i).Guid, Found, PackageMap->List(i).RemoteGeneration );
+					Error = FString::Printf( HaveFile ? LocalizeError(TEXT("PackageVersion"),TEXT("Core")) : LocalizeError(TEXT("PackageNotFound"),TEXT("Core")), Name );
+					debugf( TEXT("LoadMap failed: %s — failing the join gracefully (no abort)"), *Error );
+					EndLoad();
+					// Error stays set: the caller (AttemptLoadPending) shows the disconnect menu with it; an empty
+					// Error there means "loaded", and it would send the join from the level we are still in.
+					return NULL;
+				}
+#endif
+			for( INT i=0; i<PackageMap->List.Num(); i++ )
+			{
 				VerifyLinker( PackageMap->List(i).Linker );
+			}
 			if( PackageMap->List.Num() )
 				MapParent = PackageMap->List(0).Parent;
 		}
-		LoadObject<ULevel>( MapParent, TEXT("MyLevel"), *URL.Map, LOAD_Verify | LOAD_Throw | LOAD_NoWarn, NULL );
+		ULevel* LoadedLevel = LoadObject<ULevel>( MapParent, TEXT("MyLevel"), *URL.Map, LOAD_Verify | LOAD_Throw | LOAD_NoWarn, NULL );
 		EndLoad();
+		(void)LoadedLevel;
+#if UE_FAIL_SOFT_LOAD
+		// A fail-soft load answers NULL instead of throwing (and on the web SafeLoadError does not
+		// re-throw: Asyncify breaks the cross-frame exception unwind the catch below relies on), so a
+		// failed map load arrives here as a NULL object. Route it through the same failure the catch
+		// handler performs: report "could not load map" and return to the menu.
+		if( !LoadedLevel )
+		{
+			debugf( TEXT("LoadMap failed: map '%s' could not be loaded — failing gracefully (no abort)"), *URL.Map );
+			Error = FString::Printf( TEXT("Could not load map '%s'"), *URL.Map );
+			if( Pending && Pending->NetDriver && Pending->NetDriver->ServerConnection )
+			{
+				// Error stays set: the caller (AttemptLoadPending) shows the disconnect menu with it; an empty
+				// Error is how that caller knows the map loaded.
+			}
+			else if( GLevel==GEntry )
+				SetProgress( *FString::Printf(TEXT("menu:%s"),*MainMenuClass), LocalizeError(TEXT("UrlFailed"),TEXT("Core")), *URL.Map );
+			else
+				SetProgress( TEXT(""), LocalizeError(TEXT("UrlFailed"),TEXT("Core")), *URL.Map );
+			return NULL;
+		}
+#endif
 
 	#if DEMOVERSION
 			// If we are a demo, prevent third party maps from being loaded.
@@ -1168,6 +1305,9 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		for( INT i=0; i<Client->Viewports.Num(); i++ )
 		{
 			APlayerController* Actor    = Client->Viewports(i)->Actor;
+			// Devnet diagnostic: the window where Viewport->Actor is NULL opens here.
+			debugf( NAME_DevNet, TEXT("[NET-DIAG] LoadMap: dissociating viewport %s (actor=%s) — Actor goes NULL until MatchViewportsToActors"),
+				Client->Viewports(i)->GetName(), Actor ? Actor->GetName() : TEXT("NULL") );
 			ULevel*      Level          = Actor->GetLevel();
 			Actor->Player               = NULL;
 			Client->Viewports(i)->Actor = NULL;
@@ -1205,9 +1345,9 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		}
 
 #ifdef WITH_KARMA
-		if(!GIsEditor) // dont need to do this in editor - no Karma runs.
+		if(!GIsEditor) // dont need to do this in editor - no physics runs.
 		{
-			// To save memory, we remove Karma from all actors before loading the new level.
+			// To save memory, we remove physics from all actors before loading the new level.
 			for( INT iActor=0; iActor<GLevel->Actors.Num(); iActor++ )
 			{
 				AActor* actor = GLevel->Actors(iActor);
@@ -1261,50 +1401,31 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 
 	// Verify classes.
 	guard(VerifyClasses);
-	VERIFY_CLASS_OFFSET( A, Actor,       Owner         );
-	VERIFY_CLASS_OFFSET( A, Actor,       TimerCounter  );
-	VERIFY_CLASS_OFFSET( A, PlayerController,  Player  );
-	VERIFY_CLASS_OFFSET( A, Pawn,  Health );
-
-#if 0
-    // test some IsA hacks!-----------------------
-    INT iterCycles = 0;
-    clock(iterCycles);
-    for( int i=0; i<10000; i++ )
-    {
-        for( TFieldFlagIterator<UProperty,CLASS_IsAUProperty> It(APlayerController::StaticClass()); It; ++It )
-        {
-
-        }
-    }
-    unclock(iterCycles);
-
-    INT isAIterCycles = 0;
-    clock(isAIterCycles);
-    for( int i=0; i<10000; i++ )
-    {
-        for( TFieldIterator<UProperty> It(APlayerController::StaticClass()); It; ++It )
-        {
-
-        }
-    }
-    unclock(isAIterCycles);
-
-    debugf(TEXT("*** Iteration cycles: %d"), iterCycles );
-    debugf(TEXT("*** IsA       cycles: %d"), isAIterCycles );
-    // test some IsA hacks!-----------------------
-#endif
-
+	UBOOL Mismatch = false;
+	VERIFY_CLASS_OFFSET_NODIE( A, Actor,       Owner         );
+	VERIFY_CLASS_OFFSET_NODIE( A, Actor,       TimerCounter  );
+	VERIFY_CLASS_OFFSET_NODIE( A, PlayerController,  Player  );
+	VERIFY_CLASS_OFFSET_NODIE( A, Pawn,  Health );
 
     // gam ---
-    VERIFY_CLASS_SIZE( UCanvas );
-    VERIFY_CLASS_SIZE( UCubemap );
-    VERIFY_CLASS_SIZE( UEngine );
-    VERIFY_CLASS_SIZE( UGameEngine );
-    VERIFY_CLASS_SIZE( UPalette );
-    VERIFY_CLASS_SIZE( UPlayer );
-    VERIFY_CLASS_SIZE( UTexture );
+	VERIFY_CLASS_SIZE_NODIE( UCanvas );
+	VERIFY_CLASS_SIZE_NODIE( UCubemap );
+	VERIFY_CLASS_SIZE_NODIE( UEngine );
+	VERIFY_CLASS_SIZE_NODIE( UGameEngine );
+	VERIFY_CLASS_SIZE_NODIE( UPalette );
+	VERIFY_CLASS_SIZE_NODIE( UPlayer );
+	VERIFY_CLASS_SIZE_NODIE( UTexture );
     // --- gam
+
+	if( Mismatch )
+#if PLATFORM_64BITS
+		// 64-bit: native classes with a trailing pointer can be larger than the 32-bit .u package
+		// sizes; the member offsets checked above are what matter (a per-member problem is logged),
+		// so a total-size mismatch is a warning here.
+		debugf( NAME_Warning, TEXT("Engine C++/UnrealScript class size mismatch (tolerated on 64-bit)") );
+#else
+		appErrorf(TEXT("Engine C++/UnrealScript class size mismatch"));
+#endif
 
 	unguard;
 
@@ -1677,7 +1798,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 					KTermActorDynamics(actor);
 
 				// If dedicated server, turn off karma for actors with bHighDetailOnly or bClientsOnly
-				if(	GLevel->GetLevelInfo()->NetMode == NM_DedicatedServer && (kparams->bHighDetailOnly || kparams->bClientOnly) )					
+				if(	GLevel->GetLevelInfo()->NetMode == NM_DedicatedServer && (kparams->bHighDetailOnly || kparams->bClientOnly) )
 					KTermActorDynamics(actor);
 #endif
 			}
@@ -1831,6 +1952,33 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 //
 // Draw a global view.
 //
+//
+// Scoped AutoFOV override. Everything that consumes the FOV during a frame ultimately reads
+// Viewport->Actor->FovAngle: the scene node built at the three FPlayerSceneNode sites below, the
+// distance-cull bias (UnRenderVisibility.cpp) and the shadow projector bias. Overriding it for the
+// duration of the draw keeps all of them in agreement with one value and needs no render-device change
+// at all (UE2 devices consume the resulting matrix, never the FOV). It is restored on every exit path,
+// so the value script sees is untouched — which matters: PlayerInput.uc computes
+// FOVScale = DesiredFOV * 0.01111 and scales aTurn/aLookUp by it, so writing the actor's FOV
+// permanently would silently rescale the player's aim.
+//
+struct FScopedAutoFov
+{
+	APlayerController* Actor;   // UViewport::Actor (UnPlayer.h:27)
+	FLOAT              Saved;
+	FScopedAutoFov( UViewport* Viewport )
+	:	Actor ( Viewport->Actor )
+	,	Saved ( Viewport->Actor->FovAngle )
+	{
+		GAutoFovFrameBase = Saved;
+		Actor->FovAngle = ufrontEffectiveFov( Saved, Viewport->SizeX, Viewport->SizeY, 1 );
+	}
+	~FScopedAutoFov()
+	{
+		Actor->FovAngle = Saved;
+	}
+};
+
 void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* HitSize )
 {
 	guard(UGameEngine::Draw);
@@ -1840,6 +1988,45 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 		return;
 
 	clock(GStats.DWORDStats( GEngineStats.STATS_Frame_RenderCycles ));
+
+	// ---- Viewport actor check ------------------------------------------------------------------
+	// The eventPlayerCalcView call below is a vtable call, and on wasm a NULL or dead Actor does not
+	// fault on the Location/Rotation reads above (address 0 is readable there), only at the first
+	// virtual call ("indirect call to null"). Log what Viewport->Actor is (devnet) and skip the frame
+	// instead of trapping.
+	{
+		APlayerController* DiagActor = Viewport->Actor;
+		// GetIndexedObject() is the public, bounds-checked way in (GObjObjects itself is private) and
+		// returns NULL for an out-of-range index, so a wild pointer answers "not live" rather than trapping.
+		// The class check matters: once the freed controller's block is recycled the pointer is live again
+		// but is some other actor (a replicated GameReplicationInfo, say), and without it the engine reaches
+		// FindFunctionChecked(PlayerCalcView) and appErrors on it.
+		UBOOL DiagLive = DiagActor
+			&& UObject::GetIndexedObject( (INT)DiagActor->GetIndex() ) == (UObject*)DiagActor
+			&& DiagActor->IsA( APlayerController::StaticClass() );
+		if( !DiagLive )
+		{
+			static INT DiagLogged = 0;
+			if( DiagLogged++ < 20 )
+			{
+				UBOOL Recycled = DiagActor
+					&& UObject::GetIndexedObject( (INT)DiagActor->GetIndex() ) == (UObject*)DiagActor;
+				debugf( NAME_Warning,
+					TEXT("Draw skipped — unusable Viewport->Actor: ptr=0x%08x null=%i live=%i class=%s ")
+					TEXT("GLevel=%s GEntry=%s Pending=%i LevelAction=%i NetMode=%i hit=%i"),
+					(DWORD)(PTRINT)DiagActor, (INT)(DiagActor==NULL), (INT)Recycled,
+					Recycled ? DiagActor->GetClass()->GetName() : TEXT("<dead>"),
+					GLevel  ? GLevel->GetName()  : TEXT("none"),
+					GEntry  ? GEntry->GetName()  : TEXT("none"),
+					(INT)(GPendingLevel!=NULL),
+					(GLevel && GLevel->GetLevelInfo()) ? (INT)GLevel->GetLevelInfo()->LevelAction : -1,
+					(GLevel && GLevel->GetLevelInfo()) ? (INT)GLevel->GetLevelInfo()->NetMode : -1,
+					DiagLogged );
+			}
+			unclock(GStats.DWORDStats( GEngineStats.STATS_Frame_RenderCycles ));
+			return;
+		}
+	}
 
 	// Determine the camera actor, location and rotation.
 	AActor*		CameraActor		= Viewport->Actor;
@@ -1853,6 +2040,10 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 		debugf(TEXT("Warning: NULL CameraActor returned from PlayerCalcView for %s"),Viewport->Actor->GetPathName());
 		CameraActor = Viewport->Actor;
 	}
+
+	// AutoFOV: armed after script has calculated the view (so PlayerCalcView still sees the real FOV) and
+	// after CameraActor is known good. Restored by the destructor on every exit path below.
+	FScopedAutoFov AutoFovScope( Viewport );
 
 	if(Viewport->Actor->XLevel != GLevel)
 		return;
@@ -2116,16 +2307,6 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 
 	unclock(GStats.DWORDStats( GEngineStats.STATS_Frame_RenderCycles ));
 
-    if( QueueScreenShot ) // sjs - label hack
-    {
-        FMemMark Mark(GMem);
-		FColor* Buf = new(GMem,Viewport->SizeX*Viewport->SizeY)FColor;
-		Viewport->RenDev->ReadPixels( Viewport, Buf );
-		appCreateBitmap( TEXT("Shot"), Viewport->SizeX, Viewport->SizeY, (DWORD*) Buf, GFileManager );
-		Mark.Pop();
-        QueueScreenShot = 0;
-    }
-
 	unguard;
 }
 
@@ -2352,6 +2533,7 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	guard(UGameEngine::Tick);
 	INT LocalTickCycles=0;
 	clock(LocalTickCycles);
+	UfrontFpsLogTick( this );	// FpsLogSeconds / FPSLOG; nothing unless asked for
 
     if( DeltaSeconds < 0.0f ) // sjs temp
         appErrorf(TEXT("Negative delta time!"));
@@ -2404,7 +2586,10 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	}
 	//if( GEntry && GEntry!=GLevel )
 	//	GEntry->Tick( LEVELTICK_All, DeltaSeconds );
-	if( Client && Client->Viewports.Num() && Client->Viewports(0)->Actor->GetLevel()!=GLevel )
+	// `Actor` may be NULL: it is cleared when the installed PlayerController is destroyed (UnLevAct.cpp).
+	// Under wasm the null deref would not fault here but trap further on as "index out of bounds".
+	if( Client && Client->Viewports.Num() && Client->Viewports(0)->Actor
+		&& Client->Viewports(0)->Actor->GetLevel()!=GLevel )
 		Client->Viewports(0)->Actor->GetLevel()->Tick( LEVELTICK_All, DeltaSeconds );
 	unclock(GameCycles);
 	unguard;
@@ -2496,6 +2681,11 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 		{
 			// Pending connect failed.
 			guard(PendingFailed);
+#ifdef __EMSCRIPTEN__
+			// A printf, not debugf: the host page's player notices match this exact console line.
+			printf("[WebRTC] TickPending: FAILED — Error='%s'\n", TCHAR_TO_ANSI(*GPendingLevel->Error));
+#endif
+
 			SetProgress( *FString::Printf(TEXT("menu:%s"),*DisconnectMenuClass), LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine")), *GPendingLevel->Error );
 			debugf( NAME_Log, LocalizeError(TEXT("Pending"),TEXT("Engine")), *GPendingLevel->URL.String(), *GPendingLevel->Error );
 			delete GPendingLevel;

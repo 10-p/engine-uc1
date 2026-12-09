@@ -14,7 +14,11 @@ class FOutputDeviceStdout : public FOutputDevice
 public:
 	void Serialize( const TCHAR* V, EName Event )
 	{
+#ifdef NO_UNICODE_OS_SUPPORT
 		printf( "%s\n", V );
+#else
+		printf( "%ls\n", V );
+#endif
 	}
 };
 

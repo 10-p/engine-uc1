@@ -23,7 +23,7 @@
 class XGAME_API AAimedAttachment : public AActor
 {
 public:
-    FVector BaseOffset;
+    FVector BaseOffset GCC_PACK(4);
     FVector AimedOffset;
     FLOAT DownwardBias;
     DECLARE_CLASS(AAimedAttachment,AActor,0,XGame)
@@ -34,7 +34,7 @@ public:
 class XGAME_API USpeciesType : public UObject
 {
 public:
-    FStringNoInit MaleVoice;
+    FStringNoInit MaleVoice GCC_PACK(4);
     FStringNoInit FemaleVoice;
     FStringNoInit GibGroup;
     FStringNoInit MaleRagSkelName;
@@ -99,7 +99,7 @@ struct XGAME_API FPlayerRecord
 class XGAME_API UxUtil : public UObject
 {
 public:
-    class UCachePlayers* CachedPlayerList;
+    class UCachePlayers* CachedPlayerList GCC_PACK(4);
     class UCacheMutators* CachedMutatorList;
     FStringNoInit NoPreference;
     FStringNoInit FavoriteWeapon;
@@ -119,7 +119,7 @@ public:
 class XGAME_API UCacheMutators : public UxUtil
 {
 public:
-    TArrayNoInit<FMutatorRecord> Records;
+    TArrayNoInit<FMutatorRecord> Records GCC_PACK(4);
     DECLARE_CLASS(UCacheMutators,UxUtil,0,XGame)
     NO_DEFAULT_CONSTRUCTOR(UCacheMutators)
 };
@@ -128,7 +128,7 @@ public:
 class XGAME_API UCachePlayers : public UxUtil
 {
 public:
-    TArrayNoInit<FPlayerRecord> Records;
+    TArrayNoInit<FPlayerRecord> Records GCC_PACK(4);
     DECLARE_CLASS(UCachePlayers,UxUtil,0,XGame)
     NO_DEFAULT_CONSTRUCTOR(UCachePlayers)
 };
@@ -137,7 +137,7 @@ public:
 class XGAME_API UDecoText : public UObject
 {
 public:
-    FStringNoInit TextName;
+    FStringNoInit TextName GCC_PACK(4);
     TArrayNoInit<FString> Rows;
     DECLARE_CLASS(UDecoText,UObject,0,XGame)
     NO_DEFAULT_CONSTRUCTOR(UDecoText)

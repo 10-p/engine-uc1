@@ -10,7 +10,6 @@
 -----------------------------------------------------------------------------*/
 
 #if __WINSOCK__
-	typedef INT					__SIZE_T__;
 	typedef INT					SOCKLEN;
 	#define GCC_OPT_INT_CAST
 	#define MSG_NOSIGNAL		0
@@ -27,7 +26,6 @@
 	typedef struct linger		LINGER;
 	typedef struct timeval		TIMEVAL;
 	typedef TCHAR*				LPSTR;
-	typedef SIZE_T				__SIZE_T__;
 	typedef socklen_t			SOCKLEN;
 
 
@@ -50,7 +48,9 @@
 	#define ioctlsocket			ioctl
 	#define WSAGetLastError()	errno
 
-	#define GCC_OPT_INT_CAST	(DWORD*)
+	// Cast the INT length arg to the exact type recvfrom/getsockopt expect (socklen_t*): (DWORD*) is a
+	// pointer-type mismatch on 32-bit ARM (armeabi-v7a). socklen_t* is correct on every ABI.
+	#define GCC_OPT_INT_CAST	(socklen_t*)
 #endif
 
 // IP address macros.
@@ -121,6 +121,18 @@ UBOOL SetNonBlocking( INT Socket );
 UBOOL SetSocketReuseAddr( INT Socket, UBOOL ReUse=1 );
 UBOOL SetSocketLinger( INT Socket );
 UBOOL SetSocketRecvErr( INT Socket );
+
+// The conditions SocketReady waits for and reports: select()'s read, write and exception sets.
+enum ESocketReady
+{
+	SOCKET_Readable		= 1,
+	SOCKET_Writable		= 2,
+	SOCKET_Exception	= 4,
+};
+// Waits up to TimeoutMs for one socket to meet any of the Wanted conditions, as select() on that socket would.
+// Returns the conditions met (0 on time-out) or SOCKET_ERROR.
+INT SocketReady( SOCKET Socket, INT Wanted, INT TimeoutMs );
+
 TCHAR* SocketError( INT Code=-1 );
 UBOOL IpMatches( sockaddr_in& A, sockaddr_in& B );
 void IpGetBytes( in_addr Addr, BYTE& Ip1, BYTE& Ip2, BYTE& Ip3, BYTE& Ip4 );

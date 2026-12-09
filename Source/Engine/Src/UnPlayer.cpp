@@ -35,11 +35,18 @@ void UPlayer::Destroy()
 	unguard;
 }
 
+// TELEPORT <x> <y> <z> / WHEREAMI, cheats (UnCheats.cpp)
+ENGINE_API UBOOL UfrontCheatExec( UEngine* Engine, APlayerController* PC, const TCHAR* Cmd, FOutputDevice& Ar );
+
 UBOOL UPlayer::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	guard(UPlayer::Exec);
 	if ( !Actor )
 		return 0;
+	// Before the scripts, so that TELEPORT with coordinates is ours (CheatManager.Teleport has none and keeps
+	// TELEPORT alone)
+	if( UfrontCheatExec( Actor->GetLevel()->Engine, Actor, Cmd, Ar ) )
+		return 1;
 	if( Actor->GetLevel()->Exec(Cmd,Ar) )
 	{
 		return 1;

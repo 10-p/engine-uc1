@@ -76,7 +76,8 @@ void UEngine::InitAudio()
 		Audio = ConstructObject<UAudioSubsystem>( AudioClass );
 		if( !Audio->Init() )
 		{
-			debugf( NAME_Error, TEXT("Audio initialization failed.") ); // gam
+			// Not an error: the game runs without sound (as when the build has no audio device at all).
+			debugf( NAME_Warning, TEXT("Audio initialization failed -- continuing without sound.") );
 			delete Audio;
 			Audio = NULL;
 		}
@@ -296,6 +297,22 @@ struct FTextureSizeSort
 UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	guard(UEngine::Exec);
+
+	// FLUSHCONFIG: force the config cache out to the filesystem, on demand.
+	//
+	// First, so no handler below can shadow it, and in UEngine because UEngine::Exec is the point
+	// `ue_exec_command` reaches. SaveConfig already ends in GConfig->Flush(0); this is the explicit
+	// "persist now" the host calls before harvesting the files into durable storage (a browser tab is
+	// closed, never shut down).
+	{
+		const TCHAR* FlushStr = Cmd;
+		if( ParseCommand(&FlushStr,TEXT("FLUSHCONFIG")) )
+		{
+			GConfig->Flush( 0 );
+			Ar.Log( TEXT("FLUSHCONFIG: flushed config to disk (ok)") );
+			return 1;
+		}
+	}
 
 	// See if any other subsystems claim the command.
 	if( GSys    && GSys->Exec		(Cmd,Ar) ) return 1;
