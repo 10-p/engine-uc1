@@ -27,6 +27,10 @@ void UPlayer::Destroy()
 	{
 		ULevel* Level = Actor->GetLevel();
 		Actor->Player = NULL;
+		// The player's pawn goes first, so that the controller's Destroyed finds it gone and does not make it die
+		// (TU 0x001456d0).
+		if( Actor->Pawn )
+			Level->DestroyActor( Actor->Pawn, 1 );
 		if( Actor->RendMap != REN_Prefab && Actor->RendMap != REN_PrefabCompiled )		// !!hack - I don't know why this crashes when it's a REN_Prefab
 			Level->DestroyActor( Actor, 1 );
 		Actor = NULL;

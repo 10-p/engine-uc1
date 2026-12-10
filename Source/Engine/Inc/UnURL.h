@@ -42,6 +42,7 @@ public:
 	static FString DefaultPortal;
 	static FString DefaultMapExt;
 	static FString DefaultSaveExt;
+	static FString DefaultConnectionFailed;	// Where a client goes when its server is gone ([URL] ConnectionFailed).
 	static INT DefaultPort;
 
 	// Constructors.

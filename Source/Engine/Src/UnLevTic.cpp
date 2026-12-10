@@ -713,6 +713,22 @@ void AActor::UpdateTimers(FLOAT DeltaSeconds)
 	Network client tick.
 -----------------------------------------------------------------------------*/
 
+// A lost-link menu is a viewport's current or previous menu (TU 0x000c9930).
+static UBOOL UC1LostLinkMenuUp( UClient* Client )
+{
+	for( INT i=0; i<Client->Viewports.Num(); i++ )
+	{
+		UConsole* Console = Cast<UConsole>( Client->Viewports(i)->Console );
+		if( !Console )
+			continue;
+		if( Console->CurMenu && appStricmp( Console->CurMenu->GetClass()->GetName(), TEXT("MenuLostLink") )==0 )
+			return 1;
+		if( Console->PrevMenu && appStricmp( Console->PrevMenu->GetClass()->GetName(), TEXT("MenuLostLink") )==0 )
+			return 1;
+	}
+	return 0;
+}
+
 void ULevel::TickNetClient( FLOAT DeltaSeconds )
 {
 	guard(ULevel::TickNetClient);
@@ -737,17 +753,17 @@ void ULevel::TickNetClient( FLOAT DeltaSeconds )
 	}
 	else if( NetDriver->ServerConnection->State==USOCK_Closed )
 	{
-		// Server disconnected.
-
-		// Determine if it's a map change or disconnect
-
+		// The server is gone: the client travels to the [URL] ConnectionFailed menu level unless a lost-link menu is
+		// up (TU 0x0010a7fe). A travel already under way goes on: the TU skips a Live one (?XTRAVEL), and the Xbox
+		// relaunched for every other one, so it never saw the old connection close.
 		UGameEngine* GE = Cast<UGameEngine>(Engine);
-
-		if (!(GE && GE->GPendingLevel))
-			GE->SetProgress( *FString::Printf(TEXT("menu:%s"),*GE->DisconnectMenuClass), LocalizeError(TEXT("ConnectLost"),TEXT("Engine")), TEXT("") );			
-
 		check(Engine->Client->Viewports.Num());
-		Engine->SetClientTravel( Engine->Client->Viewports(0), TEXT("?closed"), 0, TRAVEL_Absolute );
+		UViewport* Viewport = Engine->Client->Viewports(0);
+		if( !(GE && GE->GPendingLevel) && Viewport->TravelURL==TEXT("") && !UC1LostLinkMenuUp( Engine->Client ) )
+		{
+			debugf( NAME_Log, TEXT("The server closed the connection: travelling to %s"), *FURL::DefaultConnectionFailed );
+			Engine->SetClientTravel( Viewport, *FURL::DefaultConnectionFailed, 0, TRAVEL_Absolute );
+		}
 	}
 	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
 	unguard;
