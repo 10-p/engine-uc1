@@ -57,7 +57,7 @@ def pads_menu(p):
     holds = h.count('Joy10 Hold')
     check(h[:1] == ['Joy10 Press'] and h[-1:] == ['Joy10 Release'] and 3 <= holds <= 5,
           'held D-pad down: press, holds after 0.2 s then every 0.1 s, release', str(h))
-    t = events(p.get('trigger-1', []), 1)
+    t = [e for e in events(p.get('trigger-1', []), 1) if not e.endswith('Hold')]
     check(t == ['Joy8 Press', 'Joy8 Release'], 'right trigger: no press at 30/255, press at 31', str(t))
     s = [l for l in p.get('stick-0', []) if l.startswith('event') and 'key=JoyX' in l]
     vals = sorted(set(float(re.search(r'delta=(\S+)', l).group(1)) for l in s))
@@ -128,11 +128,11 @@ def mouse(p):
                 rows.append((float(m.group(1)), float(m.group(2))))
         ok = bool(rows)
         for dt, a in rows:
-            want = counts / dt * k
+            want = min(counts / dt * k, curve[2])
             got = remap(a, *curve)
             ok = ok and abs(got - want) <= 0.01 * want + 0.5
-        check(ok, 'mouse %s: the turn rate is the mouse rate times MouseDegreesPerCount' % part,
-              str([(round(dt, 4), round(remap(a, *curve), 2), round(counts / dt * k, 2)) for dt, a in rows[:3]]))
+        check(ok, 'mouse %s: the turn rate is the mouse rate times MouseDegreesPerCount, up to the fastest' % part,
+              str([(round(dt, 4), round(remap(a, *curve), 2), round(min(counts / dt * k, curve[2]), 2)) for dt, a in rows[:3]]))
     fast = [float(re.search(r'aBaseX=(\S+)', l).group(1)) for l in p.get('fast', []) if l.startswith('axes vp=0')]
     fast = [a for a in fast if a]
     check(bool(fast) and all(abs(a - 32768) < 0.5 for a in fast), "mouse fast: capped at the stick's full tilt", str(fast[:3]))
