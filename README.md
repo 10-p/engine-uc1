@@ -7,6 +7,7 @@ Requires assets from a retail UT2003 install (the unpatched 2107 release, the ve
 
 * WebAssembly build: the whole engine runs on a browser worker, with WasmFS file access through the host page, WebGL through GL4ES and an `ue_exec_command` console export.
 * SDL2 client driver (`SDL2Drv`): the one viewport on every target (window, GL context, keyboard, mouse, pads, Android touch); in the menus a pad's left stick moves the cursor, its fire controls and A click, and A (with no control under the cursor), B and the D-pad are Enter, Escape and focus moves.
+* Clipboard paste (`SDL2Drv`, `Engine/Inc/UnPaste.h`): Ctrl+V and Shift+Insert (on the web the page's paste event) type the clipboard's text into the console's line or the menu's text field, and only there; on the on-screen keyboard each character goes through its key, so the field's length and allowed characters hold.
 * GL4ES renderer (`GL4ESDrv`): OpenGLDrv over gl4es, on OpenGL ES 2 natively and on WebGL 2 (gl4es's OpenGL ES 3 back end) on the web.
 * OpenGL renderer: the stock `OpenGLDrv` on SDL2, in the same binary as the other renderers.
 * Bicubic lightmaps (OpenGLDrv, GL4ESDrv): the passes that carry a lightmap draw through GLSL programs that read it as a cubic B-spline (`UseBicubicLightmaps` in each device's section, on unless the ini says False).
