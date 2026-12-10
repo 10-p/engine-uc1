@@ -428,7 +428,9 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 	check(Font);
 	FPlane DrawColor = Color.Plane();
 
-	// Process each word until the current line overflows.
+	// Process each word until the current line overflows; every line starts at the CurX the call started with
+	// (TU 0x000d0140).
+	INT StartX = (INT)CurX;
 	XL = YL = 0;
 	do
 	{
@@ -467,7 +469,7 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 		}
 
 		// Update position.
-		CurX  = 0;
+		CurX  = StartX;
 		CurY += CleanYL;
 		YL   += CleanYL;
 		XL    = Max(XL,CleanXL);
