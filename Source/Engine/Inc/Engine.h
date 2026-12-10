@@ -37,6 +37,9 @@ ENGINE_API extern class FMatineeTools		GMatineeTools;
 ENGINE_API extern class UGlobalTempObjects* GGlobalTempObjects;
 ENGINE_API extern class FStatGraph*			GStatGraph;
 ENGINE_API extern class FTempLineBatcher*	GTempLineBatcher;
+// Which of the native classes UEngine::Init has still to load comes next (an index into Pending); NULL: registration order.
+// Called once more with none pending when they are all loaded.
+ENGINE_API extern INT (*GPickNativeClassLoad)( const TArray<UClass*>& Pending );
 
 #define DECLARE_STATIC_UOBJECT( ObjectClass, ObjectName, ExtraJunk ) \
 			static ObjectClass* ObjectName = NULL;	\

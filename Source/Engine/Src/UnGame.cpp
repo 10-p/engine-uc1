@@ -156,10 +156,15 @@ UGameEngine::UGameEngine()
 //
 // Initialize the game engine.
 //
-void UGameEngine::Init()
+// The first part of UC1's engine start (TU 0x000f2c50): the client, its render device, Karma and the Entry level. Its
+// launcher runs it before UGameEngine::Init, while the entry recording is read under linear load; Init runs it
+// when nothing has.
+static UBOOL GGameEnginePreInitDone = 0;
+void UGameEngine::PreInit()
 {
-	guard(UGameEngine::Init);
+	guard(UGameEngine::PreInit);
 	check(sizeof(*this)==GetClass()->GetPropertiesSize());
+	GGameEnginePreInitDone = 1;
 
 	// Call base.
 	UEngine::Init();
@@ -269,6 +274,17 @@ void UGameEngine::Init()
 			printf("[ENGINE-DBG] Entry map loaded OK\n");
 		Exchange( GLevel, GEntry );
 	}
+
+	unguard;
+}
+
+void UGameEngine::Init()
+{
+	guard(UGameEngine::Init);
+	if( !GGameEnginePreInitDone )
+		PreInit();
+
+	FString Error;
 
 	// Create default URL.
 	FURL DefaultURL;

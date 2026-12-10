@@ -88,7 +88,11 @@ Every Linux and Windows preset also builds the command-line tool, headless (no r
 ones (no Editor target is built); it reads `UC.ini` and writes `ucc.log`. `ucc-bin verifyclasses` loads the
 packages with native classes and lists every class whose script size is not its C++ size (`Native class layout:`
 warnings; exit code 1 when there is one), which a 64-bit game would stop on at load. `ucc-bin loadpackages <package>...`
-loads every object of each package, bulk data included, and logs how many it loaded (a load error stops it). SIGTERM (Linux) or the console's
+loads every object of each package, bulk data included, and logs how many it loaded (a load error stops it).
+`uc1-bin -linearreplay=<Map> -linearsrc=<dir> -linearumd=<dir> -linearout=<dir>` replays UC1's linear-load recordings
+(`common.lin`, then `<Map>.lin` from `-linearsrc`) through the engine as the Xbox launcher read them, and writes the
+archive members they hold under `-linearout` with `reads.txt`, `holes.txt` and `summary.txt`; it stops at the first read
+that differs from the shipped member in `-linearumd` (Source/SDLLaunch/Src/LinearReplay.h). SIGTERM (Linux) or the console's
 Ctrl-C (Windows) asks a server to exit cleanly.
 
 The Linux binaries carry the RUNPATH `.` and nothing else (CMake's build RPATH is off): they find `libopenal.so` and

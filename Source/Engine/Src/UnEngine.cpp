@@ -62,6 +62,8 @@ void UEngine::StaticConstructor()
 #undef NAMES_ONLY
 // --- sjs
 
+ENGINE_API INT (*GPickNativeClassLoad)( const TArray<UClass*>& Pending ) = NULL;
+
 //
 // Init audio.
 //
@@ -133,7 +135,28 @@ void UEngine::Init()
 	// Create GGlobalTempObjects
 	GGlobalTempObjects = new UGlobalTempObjects;
 
-	// Ensure all native classes are loaded.
+	// Ensure all native classes are loaded: in the order they were registered, or in the order GPickNativeClassLoad
+	// gives (the linear replay follows the Xbox's, which its recording shows).
+	if( GPickNativeClassLoad )
+	{
+		TArray<UClass*> Pending;
+		for( TObjectIterator<UClass> It ; It ; ++It )
+			if( !It->GetLinker() )
+				Pending.AddItem( *It );
+		while( Pending.Num() )
+		{
+			INT Next = GPickNativeClassLoad( Pending );
+			UClass* Class = Pending(Next);
+			Pending.Remove( Next );
+			if( !Class->GetLinker() )
+				LoadObject<UClass>( Class->GetOuter(), Class->GetName(), NULL, LOAD_Quiet|LOAD_NoWarn, NULL );
+			for( INT i=Pending.Num()-1; i>=0; i-- )
+				if( Pending(i)->GetLinker() )
+					Pending.Remove( i );
+		}
+		GPickNativeClassLoad( Pending );
+	}
+	else
 	for( TObjectIterator<UClass> It ; It ; ++It )
 		if( !It->GetLinker() )
 			LoadObject<UClass>( It->GetOuter(), It->GetName(), NULL, LOAD_Quiet|LOAD_NoWarn, NULL );

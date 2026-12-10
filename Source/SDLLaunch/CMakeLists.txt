@@ -12,6 +12,7 @@ project(SDLLaunch CXX)
 
 set(SRC_FILES
   Src/SDLLaunch.cpp
+  Src/LinearReplay.cpp
 )
 
 if(ANDROID)
@@ -44,6 +45,7 @@ else()
     ${CMAKE_CURRENT_SOURCE_DIR}/Src
     ${CMAKE_SOURCE_DIR}/Source/Engine/Src
     ${CMAKE_SOURCE_DIR}/Thirdparty/OpenAL/Inc
+    ${CMAKE_SOURCE_DIR}/Thirdparty/zlib
   )
   if(UE_HAS_OPENGLDRV)
     target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/Source/OpenGLDrv/Inc/linuxGL)

@@ -211,6 +211,7 @@ FFeedbackContextAnsi Warn;
 // File manager.
 #include "FFileManagerUnix.h"
 FFileManagerUnix FileManager;
+#include "LinearReplay.h"
 
 // Config.
 #include "FConfigCacheIni.h"
@@ -914,7 +915,21 @@ static UEngine* InitEngine()
 		EngineClass = UObject::StaticLoadClass( UEngine::StaticClass(), NULL, TEXT("ini:Engine.Engine.EditorEngine"), NULL, LOAD_NoFail, NULL );
 	}
 	UEngine* Engine = ConstructObject<UEngine>( EngineClass );
+
+	// The launcher's entry phase ends with UGameEngine::PreInit (the client, its render device and Entry);
+	// UGameEngine::Init reads the map's recording.
+	if( GLinearReplay )
+	{
+		if( Cast<UGameEngine>(Engine) )
+			Cast<UGameEngine>(Engine)->PreInit();
+		GLinearReplay->BeginMapPhase();
+	}
 	Engine->Init();
+	if( GLinearReplay )
+	{
+		GLinearReplay->Finish();
+		GIsRequestingExit = 1;
+	}
 	debugf( TEXT("Startup time: %f seconds"), appSeconds()-LoadTime );
 
 	return Engine;
@@ -1139,9 +1154,18 @@ int main(int argc, char **argv)
 	{
 #endif
 
-		// Init core.
+		// Init core. -linearreplay= serves the module archive's members from UC1's linear-load recordings
+		// (LinearReplay.h), loading as UC1's launcher does under linear load: no lazy loads but texture mips.
+		static FFileManagerLinearReplay LinearReplay( &FileManager );
+		FFileManager* InitFileManager = &FileManager;
+		if( LinearReplay.Setup( CmdLine ) )
+		{
+			GLinearReplay = &LinearReplay;
+			GPickNativeClassLoad = LinearReplayPickNativeClass;
+			InitFileManager = &LinearReplay;
+		}
 		GIsClient = GIsGuarded = 1;
-		appInit( GPackage, CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
+		appInit( GPackage, CmdLine, &Malloc, &Log, &Error, &Warn, InitFileManager, FConfigCacheIni::Factory, 1 );
 		if( CmdLineCut )
 			debugf( NAME_Warning, TEXT("The command line is longer than %i characters: the arguments after '%s' were dropped"), ARRAY_COUNT(CmdLine), CmdLine + Max(0, appStrlen(CmdLine) - 40) );
 
@@ -1220,6 +1244,8 @@ extern BYTE GLoadedALAudio; snprintf(&blah, 1, "%d", (int) GLoadedALAudio);
 		GIsEditor     = 0;
 		GIsScriptable = 1;
 		GLazyLoad     = !GIsClient || ParseParam(appCmdLine(),TEXT("LAZY"));
+		if( GLinearReplay )
+			GLazyLoad = 0;
 
 		// Figure out whether to show log or splash screen.
 		UBOOL ShowLog = ParseParam(CmdLine,TEXT("LOG"));

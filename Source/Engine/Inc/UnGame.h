@@ -49,6 +49,7 @@ class ENGINE_API UGameEngine : public UEngine
 	void Destroy();
 
 	// UEngine interface.
+	void PreInit();
 	void Init();
 	void Exit();
 	void Tick( FLOAT DeltaSeconds );
