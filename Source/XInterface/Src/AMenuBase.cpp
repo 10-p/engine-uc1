@@ -326,13 +326,14 @@ void AMenuBase::FixServerList( AMenuBase* Menu )
 }
 
 // The Title Update closes MenuConnectionFailed instead of running its script OnAButton when it was called from the
-// match-making menus; the call's parameters are still evaluated. The rest is UObject::CallFunction (TU 0x00200580).
+// match-making menus; the call's parameters are still evaluated. The rest is UObject::CallFunction (TU 0x00200580;
+// the disc's AMenuBase inherits UObject::CallFunction).
 void AMenuBase::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 {
 	guard(AMenuBase::CallFunction);
 	const FMenuNames& N = MenuNames();
 	UBOOL Skip = 0;
-	if( MenuNamed(this,N.MenuConnectionFailed) && Function->GetFName() == N.OnAButton && PreviousMenu )
+	if( GTitleUpdate && MenuNamed(this,N.MenuConnectionFailed) && Function->GetFName() == N.OnAButton && PreviousMenu )
 	{
 		if( MenuNamed(PreviousMenu,N.MenuMatchMakingMatchDetails) )
 			Skip = 1;

@@ -881,7 +881,8 @@ int APawn::flyReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 	FVector Direction = Dest - Location;
 	FLOAT Movesize = ::Max(200.f, CollisionRadius);
 	FLOAT MoveSizeSquared = Movesize * Movesize;
-	int ticks = 100; 
+	// The Title Update tests 7 steps instead of 101 (TU 0x00133f80; disc 100).
+	int ticks = GTitleUpdate ? 6 : 100; 
 
 	while (stillmoving != TESTMOVE_Stopped ) 
 	{
@@ -944,7 +945,8 @@ int APawn::swimReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 	FVector Direction = Dest - Location;
 	FLOAT Movesize = ::Max(200.f, CollisionRadius);
 	FLOAT MoveSizeSquared = Movesize * Movesize;
-	int ticks = 100; 
+	// The Title Update tests 7 steps instead of 101 (TU 0x00132c00; disc 100).
+	int ticks = GTitleUpdate ? 6 : 100; 
 
 	while ( stillmoving != TESTMOVE_Stopped ) 
 	{
@@ -1036,12 +1038,16 @@ int APawn::walkReachable(FVector Dest, int reachFlags, AActor* GoalActor)
 			Movesize = ::Max(12.f, CollisionRadius);
 	}
 	
-	int ticks = 100; 
+	// The Title Update tests 7 steps instead of 101, and stops once the level has made 50 full moves this tick
+	// (TU 0x0013430e, 0x00134390; disc 0x00131a20).
+	int ticks = GTitleUpdate ? 6 : 100; 
 	FLOAT MoveSizeSquared = Movesize * Movesize;
 	FCheckResult Hit(1.f);
 
 	while ( stillmoving == TESTMOVE_Moved ) 
 	{
+		if( GTitleUpdate && XLevel->NumMoves >= 50 )
+			break;
 		Direction = Dest - Location;
 		if ( ReachedDestination(Direction, GoalActor) ) 
 		{
@@ -1226,7 +1232,9 @@ ETestMoveResult APawn::jumpLanding(FVector testVel, int movePawn)
 			}
 		}
 		ticks++;
-		if ( (Region.ZoneNumber == 0) || (ticks > 35) ) 
+		// The Title Update simulates at most 7 ticks instead of 36, and gives up once the level has made more than
+		// 40 full moves this tick (TU 0x0013085e; disc 0x0012dbd0).
+		if ( (Region.ZoneNumber == 0) || (ticks > (GTitleUpdate ? 6 : 35)) || (GTitleUpdate && XLevel->NumMoves > 40) ) 
 		{
 			GetLevel()->FarMoveActor(this, OriginalPos, 1, 1); //move actor back to starting point
 			landed = 1;

@@ -29,7 +29,7 @@ IMPLEMENT_CLASS(UPendingLevel);
 //
 // Constructor.
 //
-UNetPendingLevel::UNetPendingLevel( UEngine* InEngine, const FURL& InURL )
+UNetPendingLevel::UNetPendingLevel( UEngine* InEngine, const FURL& InURL, const TCHAR* InitialText )
 :	UPendingLevel( InEngine, InURL )
 {
 	guard(UNetPendingLevel::UNetPendingLevel);
@@ -43,8 +43,17 @@ UNetPendingLevel::UNetPendingLevel( UEngine* InEngine, const FURL& InURL )
 	NetDriver = ConstructObject<UNetDriver>( NetDriverClass );
 	if( NetDriver->InitConnect( this, URL, Error ) )
 	{
-		// Send initial message.
-		NetDriver->ServerConnection->Logf( TEXT("HELLO REVISION=0 MINVER=%i VER=%i"), ENGINE_MIN_NET_VERSION, ENGINE_VERSION );
+		// Send initial message: the Title Update's reservation probe asks for the map file and sends its request
+		// (TU 0x00136a50); a map probe only asks for the map file (disc 0x00134160).
+		if( InitialText && *InitialText )
+		{
+			NetDriver->ServerConnection->Logf( TEXT("GETMAPFILE") );
+			NetDriver->ServerConnection->Logf( TEXT("%s"), InitialText );
+		}
+		else if( URL.GetOption(TEXT("GETMAPFILE"),NULL) )
+			NetDriver->ServerConnection->Logf( TEXT("GETMAPFILE") );
+		else
+			NetDriver->ServerConnection->Logf( TEXT("HELLO REVISION=0 MINVER=%i VER=%i"), ENGINE_MIN_NET_VERSION, ENGINE_VERSION );
 		NetDriver->ServerConnection->FlushNet();
 	}
 	else
@@ -119,6 +128,29 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 	else if( ParseCommand(&Text,TEXT("FAILCODE")) )
 	{
 		// TU 0x00135d00: UC1 notifies nothing here (no console ConnectFailure).
+	}
+	else if( ParseCommand(&Text,TEXT("SERVER_FULL")) )
+	{
+		// The Title Update's reservation probe: no slot (TU 0x00135dfb).
+		if( GTitleUpdate )
+			UC1JoinReservationRejected();
+	}
+	else if( ParseCommand(&Text,TEXT("OK_TO_JOIN")) )
+	{
+		// The Title Update's reservation probe: a slot is kept (TU 0x00135e21).
+		if( GTitleUpdate )
+			UC1JoinReservationAccepted();
+	}
+	else if( ParseCommand(&Text,TEXT("MAPFILE")) )
+	{
+		// The map probe's answer goes to Xbox Live matchmaking (disc 0x00133490); with the Title Update a server
+		// that does not say RESERVATION= takes no reservations, so the join goes ahead (TU 0x00135d00).
+		FString File;
+		Parse( Text, TEXT("FILE="), File );
+		Engine->Exec( *FString::Printf( TEXT("XLIVE PROCESS_MAPFILE %s"), *File ), *GLog );
+		INT Reservation = 1;
+		if( GTitleUpdate && !Parse( Text, TEXT("RESERVATION="), Reservation ) )
+			UC1JoinReservationAccepted();
 	}
 	else if( ParseCommand( &Text, TEXT("USES") ) )
 	{

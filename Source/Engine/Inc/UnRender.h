@@ -205,6 +205,10 @@ class ENGINE_API FPlayerSceneNode : public FCameraSceneNode
 {
 public:
 
+	// TEAMS UNBALANCED for UGameEngine::Draw: whether the team counts last taken differ, and the notice's text.
+	UBOOL			TeamsUnbalanced;
+	const TCHAR*	TeamsUnbalancedText;
+
 	// Constructor.
 	FPlayerSceneNode(UViewport* InViewport,FRenderTarget* InRenderTarget,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV);
 

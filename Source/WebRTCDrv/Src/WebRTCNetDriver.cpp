@@ -464,7 +464,7 @@ void UWebRTCNetDriver::PushListenStatus()
 			// What UC1's System Link page shows and joins with is the game's beacon text, the one IpDrv.UdpBeacon
 			// answers a REPORT with natively (GameInfo.GetBeaconText()). It travels in the row's game-type field:
 			// UC1's own guests are the only readers of a uc1 row.
-			FString Beacon = Game->eventGetBeaconText();
+			FString Beacon = UC1TitleUpdateBeaconText( Game, Game->eventGetBeaconText() );
 			if( Beacon.Len() )
 			{
 				GameType = Beacon;

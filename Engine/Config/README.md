@@ -84,3 +84,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 7 | The web set's `[GL4ESDrv.GL4ESRenderDevice] NumAASamples=0` (antialiasing off, as UC1's Title Update; it was 4). |
 | 8 | `[Engine.Engine] AudioDevice=UC1ALAudio.UC1ALAudioSubsystem` (UC1's XACT sound from the cooked banks) and its `[UC1ALAudio.UC1ALAudioSubsystem]` section: the disc's audio values and the port's device keys. |
 | 9 | `[ufront.AutoFOV] UIFit=1`: menus and HUD in a centred 4:3 rectangle of the window (the native, web and Android sets). |
+| 10 | `[Engine.GameEngine] TitleUpdate=True`: the Xbox Live Title Update's behaviour (`False` runs the disc 1.0 game's). |

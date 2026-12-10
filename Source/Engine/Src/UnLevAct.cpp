@@ -616,12 +616,17 @@ APlayerController* ULevel::SpawnPlayActor( UPlayer* Player, ENetRole RemoteRole,
 	if( Conn )
 		PackageMap = Conn->PackageMap;
 
+	// The Title Update chooses a team for a player who asks for none (TU 0x00106899).
+	FURL LoginURL( URL );
+	if( GTitleUpdate )
+		UC1TitleUpdatePickTeam( this, LoginURL );
+
 	// Make the option string.
 	TCHAR Options[1024]=TEXT("");
-	for( INT i=0; i<URL.Op.Num(); i++ )
+	for( INT i=0; i<LoginURL.Op.Num(); i++ )
 	{
 		appStrcat( Options, TEXT("?") );
-		appStrcat( Options, *URL.Op(i) );
+		appStrcat( Options, *LoginURL.Op(i) );
 	}
 
 	// Tell UnrealScript to log in.
@@ -642,6 +647,17 @@ APlayerController* ULevel::SpawnPlayActor( UPlayer* Player, ENetRole RemoteRole,
 	Actor->RemoteRole = RemoteRole;
 	Actor->ShowFlags  = SHOW_Backdrop | SHOW_Actors | SHOW_StaticMeshes | SHOW_Terrain | SHOW_DistanceFog | SHOW_Backdrop | SHOW_PlayerCtrl | SHOW_RealTime | SHOW_Coronas | SHOW_Particles | SHOW_BSP | SHOW_FluidSurfaces | SHOW_Projectors;
 	Actor->RendMap	  = REN_DynLight;
+
+	// The player's join reservation is used up (TU 0x00106b61): its key is the login's gamertag, '_' for ' '.
+	if( GTitleUpdate )
+	{
+		FString Gamertag = URL.GetOption( TEXT("XGAMERTAG="), TEXT("") );
+		for( INT i=0; i<Gamertag.Len(); i++ )
+			if( Gamertag.GetCharArray()(i) == '_' )
+				Gamertag.GetCharArray()(i) = ' ';
+		RemoveReservation( Gamertag );
+	}
+
 	GetLevelInfo()->Game->eventPostLogin( Actor );
 
 	if ( Actor->Pawn )
@@ -887,6 +903,17 @@ UBOOL ULevel::FindSpot(	FVector  Extent, FVector& Location )
 		SingleLineCheck( Hit, NULL, StartLoc + 0.2f * (StartLoc - Location), Location, TRACE_World, Extent );
 		if ( Hit.Actor )
 			Location = Hit.Location;
+		// The Title Update refuses a spot that terrain separates from the start (TU 0x001021c3; disc 0x000ffe70).
+		if( GTitleUpdate )
+		{
+			FCheckResult TerrainHit(1.f);
+			SingleLineCheck( TerrainHit, NULL, Location, StartLoc, TRACE_World, FVector(0.f,0.f,0.f) );
+			if( TerrainHit.Actor && TerrainHit.Actor->IsA(ATerrainInfo::StaticClass()) )
+			{
+				Location = StartLoc;
+				return false;
+			}
+		}
 		return true;
 	}
 	return false;
@@ -1081,6 +1108,7 @@ UBOOL ULevel::MoveActor
 	// Set up.
 
 	GStats.DWORDStats(GEngineStats.STATS_Game_NumMoves)++;
+	NumMoves++;
 	clock(GStats.DWORDStats(GEngineStats.STATS_Game_MoveCycles));
 	FMemMark Mark(GMem);
 	Hit = FCheckResult(1.f);
@@ -1249,6 +1277,13 @@ UBOOL ULevel::MoveActor
 					// if encroachment declined, move back to old location
 					if ( bStillEncroaching && Actor->eventEncroachingOn(Other) )
 					{
+						// With the Title Update a mover destroys a projectile in its way and keeps moving
+						// (TU 0x001033b2; disc 0x0010144c moves back).
+						if( GTitleUpdate && Actor->GetAMover() && Other->GetAProjectile() )
+						{
+							DestroyActor( Other );
+							continue;
+						}
 						Actor->Location -= FinalDelta;
 						Actor->Rotation = OldRotation;
 						if( Actor->bCollideActors && Hash )

@@ -284,6 +284,13 @@ struct ENGINE_API FZoneRenderInfo
 	TArray<AActor*>	AntiPortals;
 };
 
+// A player's slot a server keeps for a join it accepted (the Title Update's ULevel+0x11c0 entry, 0x84 bytes).
+struct FUC1Reservation
+{
+	TCHAR	Gamertag[64];
+	FLOAT	TimeLeft;
+};
+
 //
 // The level object.  Contains the level's actor list, Bsp information, and brush list.
 //
@@ -352,6 +359,12 @@ class ENGINE_API ULevel : public ULevelBase
 	TMap<QWORD, UBOOL>			KDisableTable; 
 #endif
 
+	// Full MoveActor calls in the current tick (the Title Update's ULevel+0x1114; it limits the bots' reach tests).
+	INT NumMoves;
+
+	// The join reservations this server holds (the Title Update's ULevel+0x11c0).
+	TArray<FUC1Reservation> Reservations;
+
 	// Constructor.
 	ULevel( UEngine* InEngine, UBOOL RootOutside );
 
@@ -417,6 +430,12 @@ class ENGINE_API ULevel : public ULevelBase
 	void NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text );
 	void NotifyReceivedFile( UNetConnection* Connection, INT PackageIndex, const TCHAR* Error, UBOOL Skipped );
 	UBOOL NotifySendingFile( UNetConnection* Connection, FGuid GUID );
+
+	// Join reservations.
+	UBOOL AddReservation( const FString& Gamertag, UBOOL bSpectator, UBOOL bInvited );
+	UBOOL IsFullForReservation( UBOOL bSpectator, UBOOL bInvited );
+	void ExpireReservations( FLOAT DeltaSeconds );
+	void RemoveReservation( const FString& Gamertag );
 
 	// Accessors.
 	ABrush* Brush()

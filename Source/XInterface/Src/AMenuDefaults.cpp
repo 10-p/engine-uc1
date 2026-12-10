@@ -480,10 +480,12 @@ static UProperty* FindPropertyByString( UClass* Class, const TCHAR* Name )
 
 // The Title Update raises MenuMatchMakingAvailableMatches' ping timeout from 15 to 120 seconds by patching the
 // float literal of PingingServers.BeginState in memory, and hides the second row of MenuSettingsInput's options in
-// network games (part of TU 0x002009b0).
+// network games (part of TU 0x002009b0; disc 0x001fcbe0 has neither).
 void AMenuBase::ApplyTitleUpdateFixes()
 {
 	guard(AMenuBase::ApplyTitleUpdateFixes);
+	if( !GTitleUpdate )
+		return;
 	const FMenuNames& N = MenuNames();
 	FName ClassName = GetClass()->GetFName();
 	if( ClassName == N.MenuMatchMakingAvailableMatches )

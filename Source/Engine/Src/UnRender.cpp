@@ -1857,6 +1857,8 @@ void FCameraSceneNode::Render(FRenderInterface* RI)
 
 FPlayerSceneNode::FPlayerSceneNode(UViewport* InViewport,FRenderTarget* InRenderTarget,AActor* CameraActor,FVector CameraLocation,FRotator CameraRotation,FLOAT CameraFOV) : FCameraSceneNode(InViewport,InRenderTarget,CameraActor,CameraLocation,CameraRotation,CameraFOV)
 {
+	TeamsUnbalanced = 0;
+	TeamsUnbalancedText = NULL;
 }
 
 //
@@ -2075,6 +2077,8 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 
 			if ( HudScalePtr )
 				*HudScalePtr = SavedHudScale;
+
+			UC1DrawTeamsUnbalanced( this, Viewport );
 		}
 
         if ( Viewport->Canvas->pCanvasUtil ) 
