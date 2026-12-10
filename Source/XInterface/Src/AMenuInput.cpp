@@ -524,7 +524,7 @@ UBOOL AMenuBase::EditBoxRawKey( FMenuEditBox* W, FName PropName, BYTE Key )
 FString AMenuBase::ViewportCommand( const FString& Cmd )
 {
 	FStringOutputDevice Ar;
-	UClient* Client = XLevel->Engine->Client;
+	UClient* Client = XLevel->Engine ? XLevel->Engine->Client : NULL;
 	if( Client && Client->Viewports.Num() )
 		Client->Viewports(0)->Exec( *Cmd, Ar );
 	return Ar;

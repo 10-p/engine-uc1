@@ -223,7 +223,7 @@ void AMenuBase::PlayMenuSound( USound* Sound, FLOAT Volume, FLOAT Pitch )
 	guard(AMenuBase::PlayMenuSound);
 	if( !Sound )
 		return;
-	UClient* Client = XLevel->Engine->Client;
+	UClient* Client = XLevel->Engine ? XLevel->Engine->Client : NULL;
 	FLOAT Radius = Sound->GetRadius()==0.f ? 100.f : Sound->GetRadius();
 	INT Id = GetIndex()*16 + SLOT_Interface*2;
 	if( !Client )
