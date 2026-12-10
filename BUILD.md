@@ -68,11 +68,11 @@ no package database and accepts every package. The native presets read no assets
 | `native` | 32-bit Linux (the default width): SDL2Drv + OpenGLDrv + GL4ESDrv + PixoDrv in one binary, the recovered Karma | `uc1-pixo.bin` |
 | `native64` | 64-bit Linux, the same engine and Karma at LP64; no Pixomatic (32-bit only) | `uc1.bin` |
 | `native-sse` | 32-bit with SSE float math (`UE_FPMATH_SSE`), no Pixomatic: the pointer-width control of the Karma trace gate | `uc1.bin` |
-| `legacy-karma` | `native` with MathEngine's prebuilt i386 archives as the physics (`BUILD_KARMA_REF`): the A/B reference | `ut2003-legacykarma-pixo.bin` |
-| `native-nokarma` | `native` without physics (`USE_KARMA_DECOMP=OFF`) | `ut2003-nokarma-pixo.bin` |
+| `legacy-karma` | `native` with MathEngine's prebuilt i386 archives as the physics (`BUILD_KARMA_REF`): the A/B reference | `uc1-legacykarma-pixo.bin` |
+| `native-nokarma` | `native` without physics (`USE_KARMA_DECOMP=OFF`) | `uc1-nokarma-pixo.bin` |
 | `windows` | 32-bit Windows (MinGW-w64 cross) with Pixomatic and the recovered Karma | `uc1-pixo.exe` + `pixomatic.dll` + `OpenAL32.dll` |
 | `windows64` | 64-bit Windows (LLP64) with the recovered Karma; no Pixomatic | `uc1.exe` + `OpenAL32.dll` |
-| `windows-nokarma` | `windows` without physics | `ut2003-nokarma-pixo.exe` |
+| `windows-nokarma` | `windows` without physics | `uc1-nokarma-pixo.exe` |
 | `wasm` | the web dev build and the shipped `-debug` binary: `-O2 -g`, assertions, exception catching | `SDLLaunch.{js,wasm,data}` |
 | `wasm-debug` | `-O0 -g` (GL4ES stays `-O2`): when the optimiser is the suspect | same |
 | `wasm-perf` | the shipping web build: `-O3 -g0`, no assertions, a side symbol map, `-sEXCEPTION_STACK_TRACES` (a throw nothing catches, an `appError`'s or an `appThrowf`'s, reaches the page named after its type, with the stack from the throw site) | same |
@@ -343,7 +343,7 @@ The MinGW-w64 cross build uses `cmake/toolchain-mingw-w64.cmake` (the presets se
 platform layer there too (LoadLibrary/GetProcAddress with `--export-all-symbols`); the C++ runtime and winpthread
 are linked statically, so the exe needs only system DLLs plus `OpenAL32.dll` (and `pixomatic.dll` on the 32-bit
 preset, a load-time import). A hardware fault, `std::terminate` and `abort` print the image base and raw addresses
-for `addr2line -e ut2003.exe`. `ucc.exe`, the retail UCC's name, imports system DLLs only; it reads its arguments as
+for `addr2line -e uc1.exe`. `ucc.exe`, the retail UCC's name, imports system DLLs only; it reads its arguments as
 `ucc-bin` does (the ones after the commandlet's name), and a SIGINT to the wine process reaches it as Ctrl-C.
 
 ## Android

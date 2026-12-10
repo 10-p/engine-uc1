@@ -17,7 +17,7 @@
         {
             "name": "native64",
             "displayName": "Native Linux x86_64 -- SDL2 + both GL devices, no Pixomatic",
-            "description": "64-bit native build: the same engine and recovered Karma as `native`, at LP64. No Pixomatic (its prebuilts are i386-only on both platforms and there is no source), so -SOFTWARERENDERER does not exist here. 32-bit (`native`) is the default width. Builds in build-native64/ -> ut2003.bin.",
+            "description": "64-bit native build: the same engine and recovered Karma as `native`, at LP64. No Pixomatic (its prebuilts are i386-only on both platforms and there is no source), so -SOFTWARERENDERER does not exist here. 32-bit (`native`) is the default width. Builds in build-native64/ -> uc1.bin.",
             "inherits": "native-base",
             "binaryDir": "${sourceDir}/build-native64",
             "cacheVariables": {
@@ -28,7 +28,7 @@
         {
             "name": "native",
             "displayName": "Native Linux x86 -- SDL2, both GL devices + Pixomatic, one binary",
-            "description": "32-bit native build (the default width): SDL2Drv + OpenGLDrv (desktop GL) + GL4ESDrv (GL->GLES2 translation) + PixoDrv (the Pixomatic software renderer) in one binary; pick at startup with -OPENGLRENDERER / -GL4ESRENDERER / -SOFTWARERENDERER. The recovered Karma (USE_KARMA_DECOMP, the default) gives vehicles and ragdolls; `native-nokarma` is the physics-off control. Builds in build-native/ -> ut2003-pixo.bin.",
+            "description": "32-bit native build (the default width): SDL2Drv + OpenGLDrv (desktop GL) + GL4ESDrv (GL->GLES2 translation) + PixoDrv (the Pixomatic software renderer) in one binary; pick at startup with -OPENGLRENDERER / -GL4ESRENDERER / -SOFTWARERENDERER. The recovered Karma (USE_KARMA_DECOMP, the default) gives vehicles and ragdolls; `native-nokarma` is the physics-off control. Builds in build-native/ -> uc1-pixo.bin.",
             "inherits": "native-base",
             "binaryDir": "${sourceDir}/build-native",
             "cacheVariables": {
@@ -39,7 +39,7 @@
             "name": "legacy-karma",
             "inherits": "native",
             "displayName": "Native Linux x86 -- the reference Karma (MathEngine's shipped archives): the A/B arm",
-            "description": "`native` with BUILD_KARMA_REF instead of USE_KARMA_DECOMP: the same engine and renderers, with MathEngine's prebuilt i386 archives as the physics, the reference the recovered Karma is compared against (in CI too). 32-bit x86 Linux only: the archives are binary-only i386, and configure refuses anything else. Builds in build-legacy-karma/ -> ut2003-legacykarma-pixo.bin, so it can sit beside the recovered binary.",
+            "description": "`native` with BUILD_KARMA_REF instead of USE_KARMA_DECOMP: the same engine and renderers, with MathEngine's prebuilt i386 archives as the physics, the reference the recovered Karma is compared against (in CI too). 32-bit x86 Linux only: the archives are binary-only i386, and configure refuses anything else. Builds in build-legacy-karma/ -> uc1-legacykarma-pixo.bin, so it can sit beside the recovered binary.",
             "binaryDir": "${sourceDir}/build-legacy-karma",
             "cacheVariables": {
                 "USE_KARMA_DECOMP": "OFF",
@@ -49,7 +49,7 @@
         {
             "name": "native-sse",
             "displayName": "Native Linux x86 -- the ktrace control arm (32-bit, SSE float math, no Pixomatic)",
-            "description": "The 32-bit pointer-width control for metoolkit-karma-decomp's decomp/test/ut2004/ktrace_gate.sh: the recovered Karma at -m32 with -msse2 -mfpmath=sse, so the only variable against a 64-bit trace is the pointer width (`native` runs its doubles on x87 at 80-bit). No Pixomatic. Builds in build-native-sse/ -> ut2003.bin.",
+            "description": "The 32-bit pointer-width control for metoolkit-karma-decomp's decomp/test/ut2004/ktrace_gate.sh: the recovered Karma at -m32 with -msse2 -mfpmath=sse, so the only variable against a 64-bit trace is the pointer width (`native` runs its doubles on x87 at 80-bit). No Pixomatic. Builds in build-native-sse/ -> uc1.bin.",
             "inherits": "native-base",
             "binaryDir": "${sourceDir}/build-native-sse",
             "cacheVariables": {
@@ -93,7 +93,7 @@
         {
             "name": "windows64",
             "displayName": "64-bit Windows (MinGW-w64 cross) -- with the recovered Karma",
-            "description": "The x86_64 Windows build. MinGW cannot use MathEngine's archives, so the Windows physics is the recovered Karma (portable C). LLP64 (`long` is 4 bytes, pointers 8), the only target with that combination; validated by the same ktrace as every other target (metoolkit-karma-decomp's decomp/test/ut2004/ktrace_run.sh runs the .exe under wine). USE_PIXOMATIC=OFF overrides the ON inherited from `windows` (Pixomatic is 32-bit only). Builds in build-windows64/ -> ut2003.exe.",
+            "description": "The x86_64 Windows build. MinGW cannot use MathEngine's archives, so the Windows physics is the recovered Karma (portable C). LLP64 (`long` is 4 bytes, pointers 8), the only target with that combination; validated by the same ktrace as every other target (metoolkit-karma-decomp's decomp/test/ut2004/ktrace_run.sh runs the .exe under wine). USE_PIXOMATIC=OFF overrides the ON inherited from `windows` (Pixomatic is 32-bit only). Builds in build-windows64/ -> uc1.exe.",
             "inherits": "windows",
             "binaryDir": "${sourceDir}/build-windows64",
             "cacheVariables": {
@@ -106,7 +106,7 @@
         {
             "name": "windows",
             "displayName": "Windows x86 (MinGW-w64) -- SDL2, both GL devices + Pixomatic",
-            "description": "32-bit Windows build (MinGW-w64 cross from Linux): SDL2 + OpenGLDrv (desktop GL) + GL4ESDrv + PixoDrv, picked at startup with -OPENGLRENDERER / -GL4ESRENDERER / -SOFTWARERENDERER, with the recovered Karma. pixomatic.lib is an import library, so pixomatic.dll is a load-time dependency: it is vendored at Thirdparty/Pixomatic/Bin/pixomatic.dll and staged beside the exe, as OpenAL32.dll is. Builds in build-windows/ -> ut2003-pixo.exe.",
+            "description": "32-bit Windows build (MinGW-w64 cross from Linux): SDL2 + OpenGLDrv (desktop GL) + GL4ESDrv + PixoDrv, picked at startup with -OPENGLRENDERER / -GL4ESRENDERER / -SOFTWARERENDERER, with the recovered Karma. pixomatic.lib is an import library, so pixomatic.dll is a load-time dependency: it is vendored at Thirdparty/Pixomatic/Bin/pixomatic.dll and staged beside the exe, as OpenAL32.dll is. Builds in build-windows/ -> uc1-pixo.exe.",
             "generator": "Unix Makefiles",
             "binaryDir": "${sourceDir}/build-windows",
             "toolchainFile": "${sourceDir}/cmake/toolchain-mingw-w64.cmake",
