@@ -2255,16 +2255,30 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
                 Viewport->Canvas->pCanvasUtil->Flush();
         }
 
-		// UC1 draws a full-screen-only current menu after the HUD (TU 0x000ef9e6). The Xbox also widens a split-screen
-		// viewport to the whole 640x480 frame for that draw; a viewport here always covers its window.
+		// UC1 draws a full-screen-only current menu after the HUD over the whole frame (TU 0x000ef9e6): a split-screen
+		// viewport takes the frame's rectangle for that draw and gets its own back after it.
 		{
 			UConsole* Console = Cast<UConsole>(Viewport->Console);
 			if( Console && Console->CurMenu && Console->CurMenu->bFullscreenOnly )
 			{
+				INT SavedOriginX = Viewport->OriginX, SavedOriginY = Viewport->OriginY;
+				INT SavedSizeX = Viewport->SizeX, SavedSizeY = Viewport->SizeY;
+				INT FrameX, FrameY;
+				Viewport->GetFrameSize( FrameX, FrameY );
+				Viewport->OriginX = Viewport->OriginY = 0;
+				Viewport->SizeX = FrameX;
+				Viewport->SizeY = FrameY;
+				Viewport->RI->SetViewport( 0, 0, FrameX, FrameY );
 				Viewport->Canvas->Update();
 				Console->CurMenu->eventDrawMenu( Viewport->Canvas, 1 );
 				if( Viewport->Canvas->pCanvasUtil )
 					Viewport->Canvas->pCanvasUtil->Flush();
+				Viewport->OriginX = SavedOriginX;
+				Viewport->OriginY = SavedOriginY;
+				Viewport->SizeX = SavedSizeX;
+				Viewport->SizeY = SavedSizeY;
+				Viewport->RI->SetViewport( 0, 0, SavedSizeX, SavedSizeY );
+				Viewport->Canvas->Update();
 			}
 		}
 
