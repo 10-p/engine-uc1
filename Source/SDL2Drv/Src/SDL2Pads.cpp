@@ -680,10 +680,13 @@ UBOOL USDL2Client::PadExec( const TCHAR* Cmd, FOutputDevice& Ar )
         {
             const FUC1Pad& P = Pads->Port[i];
             UViewport* Owner = PadOwner( i );
+            FString Buttons;
+            for( INT b = 0; b < UC1_PAD_BUTTONS; b++ )
+                Buttons += FString::Printf( TEXT("%s%i"), b ? TEXT(",") : TEXT(""), (INT)P.ButtonPosition[b] );
             if( P.Controller )
-                Ar.Logf( TEXT("pad %i: %s, player %s, sticks %.3f %.3f %.3f %.3f"), i, appFromAnsi(Pads->Name[i]),
+                Ar.Logf( TEXT("pad %i: %s, player %s, sticks %.3f %.3f %.3f %.3f, buttons %s"), i, appFromAnsi(Pads->Name[i]),
                     Owner ? *FString::Printf( TEXT("%i"), Owner->SplitIndex ) : TEXT("none"),
-                    P.Left[0], P.Left[1], P.Right[0], P.Right[1] );
+                    P.Left[0], P.Left[1], P.Right[0], P.Right[1], *Buttons );
             else
                 Ar.Logf( TEXT("pad %i: empty"), i );
         }

@@ -198,9 +198,10 @@ UBOOL FSDL2InputTest::Execute( USDL2Client* Client, const TCHAR* Line )
                     debugf( SDL2INPUT, TEXT("virtual pad %i: bad axis command"), Pad );
                     return 0;
                 }
-                // SDL maps a trigger's whole raw range onto the controller's 0..32767.
+                // SDL maps a trigger's whole raw range onto the controller's 0..32767, rounding down: the smallest raw
+                // value that reads as Value.
                 if( A == SDL_CONTROLLER_AXIS_TRIGGERLEFT || A == SDL_CONTROLLER_AXIS_TRIGGERRIGHT )
-                    Value = appRound( -32768.f + Clamp( Value, 0, 32767 ) * (65535.f / 32767.f) );
+                    Value = -32768 + (INT)(( (QWORD)Clamp( Value, 0, 32767 ) * 65535 + 32766 ) / 32767);
                 SDL_JoystickSetVirtualAxis( Virtual[Pad], A, (Sint16)Clamp( Value, -32768, 32767 ) );
             }
             return 1;
