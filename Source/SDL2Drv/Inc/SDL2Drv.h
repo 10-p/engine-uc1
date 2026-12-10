@@ -111,6 +111,7 @@ class USDL2Client : public UClient, public FNotifyHook
     void PlayFeedbackEffect( INT Port, const TCHAR* EffectName );
     void StopFeedbackEffect( INT Port );
     void NotifyLevelLoaded();
+    FString GetRelaunchProfile( INT Port );
 
     // Events (SDL2Viewport.cpp).
     void PumpEvents();

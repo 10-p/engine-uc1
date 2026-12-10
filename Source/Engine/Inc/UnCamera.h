@@ -534,6 +534,14 @@ class ENGINE_API UClient : public UObject
 	// A new level's players are in place (the end of UGameEngine::LoadMap).
 	virtual void NotifyLevelLoaded() {}
 
+	// The profile the Xbox's relaunch command line named for a pad port (PROF<port>=), empty for none.
+	virtual FString GetRelaunchProfile( INT Port )
+	{
+		FString Name;
+		Parse( appCmdLine(), *FString::Printf( TEXT("PROF%d="), Port ), Name );
+		return Name;
+	}
+
     // gam ---
     INT GetTextureLODBias (ELODSet LODSet);
     // --- gam
