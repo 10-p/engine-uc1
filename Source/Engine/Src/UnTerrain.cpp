@@ -1578,24 +1578,48 @@ inline void ATerrainInfo::SetLayerAlpha( FLOAT x, FLOAT y, INT Layer, BYTE Alpha
 	}
 }
 
+// Whether a heightmap texel lies beyond the data of the texture's top mip (a mip the package does not hold): its
+// height reads as 0, with one error per texture.
+static UBOOL HeightmapTexelMissing( UTexture* Map, INT Index, INT Bytes )
+{
+	INT Num = Map->Mips.Num() ? Map->Mips(0).DataArray.Num() : 0;
+	if( Index >= 0 && Index + Bytes <= Num )
+		return 0;
+	static UTexture* Reported = NULL;
+	if( Reported != Map )
+	{
+		Reported = Map;
+		debugf( NAME_Error, TEXT("Terrain heightmap %s holds %i bytes for %ix%i texels: the missing heights are 0"),
+			Map->GetPathName(), Num, Map->USize, Map->VSize );
+	}
+	return 1;
+}
+
 _WORD ATerrainInfo::GetHeightmap( INT x, INT y )
 {
+	INT Index = x+y*TerrainMap->USize;
 	switch( TerrainMap->Format )
 	{
 	case TEXF_G16:
-		return *(_WORD *)(&TerrainMap->Mips(0).DataArray((x+y*TerrainMap->USize)*2)); 
+		if( HeightmapTexelMissing( TerrainMap, Index*2, 2 ) )
+			return 0;
+		return *(_WORD *)(&TerrainMap->Mips(0).DataArray(Index*2)); 
 	case TEXF_P8:
-		return (_WORD)256 * (_WORD)TerrainMap->Mips(0).DataArray(x+y*TerrainMap->USize); 
+		if( HeightmapTexelMissing( TerrainMap, Index, 1 ) )
+			return 0;
+		return (_WORD)256 * (_WORD)TerrainMap->Mips(0).DataArray(Index); 
 	}
 	return 0;
 }
 
 void ATerrainInfo::SetHeightmap( INT x, INT y, _WORD w )
 {
+	INT Index = x+y*TerrainMap->USize;
 	switch( TerrainMap->Format )
 	{
 	case TEXF_G16:
-		*(_WORD *)(&TerrainMap->Mips(0).DataArray((x+y*TerrainMap->USize)*2)) = w;
+		if( !HeightmapTexelMissing( TerrainMap, Index*2, 2 ) )
+			*(_WORD *)(&TerrainMap->Mips(0).DataArray(Index*2)) = w;
 		break;
 	}
 }
