@@ -70,18 +70,6 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FURL& U )
 }
 
 /*-----------------------------------------------------------------------------
-	Internal.
------------------------------------------------------------------------------*/
-
-static UBOOL ValidNetChar( const TCHAR* c )
-{
-	if( appStrchr(c,' ') )
-		return 0;
-	else
-		return 1;
-}
-
-/*-----------------------------------------------------------------------------
 	Constructors.
 -----------------------------------------------------------------------------*/
 
@@ -170,12 +158,7 @@ FURL::FURL( FURL* Base, const TCHAR* TextURL, ETravelType Type )
 				NextOptionChar = *t;
 				*t++ = 0;
 			}
-			if( !ValidNetChar( s ) )
-			{
-				*this = FURL();
-				Valid = 0;
-				return;
-			}
+			// UC1 takes an option with spaces (a quoted MENUARGS=), TU 0x001c461d.
 			if( OptionChar=='?' )
 				AddOption( s );
 			else
@@ -342,13 +325,8 @@ FURL::FURL( FURL* Base, const TCHAR* TextURL, ETravelType Type )
 		Map = URL;
 	}
 	
-	// Validate everything.
-	if
-	(	!ValidNetChar(*Protocol  )
-	||	!ValidNetChar(*Host      )
-	//||	!ValidNetChar(*Map       )
-	||	!ValidNetChar(*Portal    )
-	||	(!FarHost && !FarMap && !Op.Num()) )
+	// Validate everything: UC1 checks no part for spaces (TU 0x001c4e36).
+	if( !FarHost && !FarMap && !Op.Num() )
 	{
 		*this = FURL();
 		Valid = 0;

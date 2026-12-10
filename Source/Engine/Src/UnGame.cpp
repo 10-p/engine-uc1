@@ -35,17 +35,29 @@ static UBOOL UC1MenuOpen( UViewport* Viewport )
 	return Console && Console->CurMenu;
 }
 
-// A URL's Menu= option opens that menu through the viewport's console (UC1's menu system), with MENUARGS= as its
-// arguments, unless a menu is open already.
-static void UC1OpenURLMenu( UViewport* Viewport, const FURL& URL, const TCHAR* MenuClassName )
+// A URL's MENU= or MENUARGS= option as UC1 reads it, with Parse on each option: a quoted value loses its quotes, an
+// unquoted one ends at a space (TU 0x000f3360, 0x000f4fd0, 0x000f7cb3).
+static FString UC1URLMenuOption( const FURL& URL, const TCHAR* Match )
 {
-	if ( appStrlen(MenuClassName) && !UC1MenuOpen(Viewport) && Cast<UConsole>(Viewport->Console) )
+	FString Value;
+	for( INT i=0; i<URL.Op.Num(); i++ )
+		if( Parse( *URL.Op(i), Match, Value ) )
+			break;
+	return Value;
+}
+
+// A URL's MENU= option opens that menu through the viewport's console (UC1's menu system), with MENUARGS= as its
+// arguments, unless a menu is open already.
+static void UC1OpenURLMenu( UViewport* Viewport, const FURL& URL )
+{
+	FString MenuClassName = UC1URLMenuOption( URL, TEXT("MENU=") );
+	if ( MenuClassName.Len() && !UC1MenuOpen(Viewport) && Cast<UConsole>(Viewport->Console) )
 	{
-		UClass* MenuClass = UObject::StaticLoadClass( AMenu::StaticClass(), NULL, MenuClassName, NULL, LOAD_NoWarn, NULL );
+		UClass* MenuClass = UObject::StaticLoadClass( AMenu::StaticClass(), NULL, *MenuClassName, NULL, LOAD_NoWarn, NULL );
 		if( MenuClass )
-			Cast<UConsole>(Viewport->Console)->eventMenuOpen( MenuClass, URL.GetOption(TEXT("MENUARGS="),TEXT("")) );
+			Cast<UConsole>(Viewport->Console)->eventMenuOpen( MenuClass, UC1URLMenuOption( URL, TEXT("MENUARGS=") ) );
 		else
-			debugf( NAME_Warning, TEXT("Menu class %s not found"), MenuClassName );
+			debugf( NAME_Warning, TEXT("Menu class %s not found"), *MenuClassName );
 	}
 }
 
@@ -479,7 +491,7 @@ void UGameEngine::PostInit( const FURL& URL )
 
 		// The first map was browsed before this viewport existed: open its Menu= option now, as the map load
 		// does for the viewports it finds.
-		UC1OpenURLMenu( Viewport, GLevel->URL, GLevel->URL.GetOption(TEXT("Menu="),TEXT("")) );
+		UC1OpenURLMenu( Viewport, GLevel->URL );
 
 		// UC1's boot screens and movies, before the first frame (the Xbox played them before the engine started).
 		if( GMoviePlayback )
@@ -635,6 +647,78 @@ static UBOOL UC1ExecXLive( const TCHAR* Str, FOutputDevice& Ar )
 	return 1;
 }
 
+//
+// UC1's DISCONNECT (TU 0x000f4623) and REALLYDISCONNECT (TU 0x000f4409, without the split-screen guest's leave):
+// the game ends and the client travels to the menu level, opening the menu the game was started from
+// (GameEngine's DisconnectMenuClass/DisconnectMenuArgs defaults, used once) or else the [URL] LocalMap one.
+//
+static void UC1Disconnect( UGameEngine* Engine, UBOOL GuestLeavesSplit, FOutputDevice& Ar )
+{
+	guard(UC1Disconnect);
+	UClient* Client = Engine->Client;
+	if( GIsEditor || !Client || !Client->Viewports.Num() )
+	{
+		FString Error;
+		if( !Engine->Browse( FURL(&Engine->LastURL,*FURL::DefaultLocalMap,TRAVEL_Absolute), NULL, Error ) && Error!=TEXT("") )
+			Ar.Logf( TEXT("Disconnect failed: %s"), *Error );
+		return;
+	}
+	if( GIsSoaking )
+		UObject::StaticExec( TEXT("OBJ LIST"), *GLog );
+
+	// A split-screen guest leaves the split screen, and the game goes on unless every player is leaving.
+	UViewport* Current = Client->LastCurrent;
+	if( GuestLeavesSplit && Client->Viewports.Num() > 1 && Current && Current->Actor && Current->Actor->bIsGuest )
+	{
+		Client->Exec( TEXT("DISABLESPLIT"), *GLog );
+		INT Leaving = 0;
+		for( INT i=0; i<Client->Viewports.Num(); i++ )
+			if( Client->Viewports(i)->SplitState != 0 )
+				Leaving++;
+		if( Leaving != Client->Viewports.Num() )
+		{
+			UNetConnection* Server = Engine->GLevel && Engine->GLevel->NetDriver ? Engine->GLevel->NetDriver->ServerConnection : NULL;
+			if( Server && Server->Channels[0] )
+			{
+				Server->Logf( TEXT("DISABLESPLIT GAMEPAD=%d"), Current->Actor->NetSplitID );
+				Server->FlushNet();
+			}
+			Client->LastCurrent = NULL;
+			return;
+		}
+	}
+
+	UGameEngine* Defaults = (UGameEngine*)Engine->GetClass()->GetDefaultObject();
+	FString MenuURL;
+	if( Defaults->DisconnectMenuClass.Len() == 0 )
+		MenuURL = FURL::DefaultLocalMap;
+	else
+	{
+		MenuURL = FString::Printf( TEXT("MenuLevel?Menu=%s?MENUARGS=\"%s\""), *Defaults->DisconnectMenuClass, *Defaults->DisconnectMenuArgs );
+		Defaults->DisconnectMenuClass.Empty();
+		Defaults->DisconnectMenuArgs.Empty();
+		Defaults->SaveConfig();
+	}
+
+	ULevelBase* Levels[2] = { Engine->GLevel, Engine->GPendingLevel };
+	for( INT i=0; i<2; i++ )
+	{
+		UNetDriver* Driver = Levels[i] ? Levels[i]->NetDriver : NULL;
+		if( Driver && Driver->ServerConnection && Driver->ServerConnection->Channels[0] )
+		{
+			Driver->ServerConnection->Channels[0]->Close();
+			Driver->ServerConnection->FlushNet();
+		}
+	}
+	if( Engine->GPendingLevel )
+		delete Engine->GPendingLevel;
+	Engine->GPendingLevel = NULL;
+
+	Engine->Exec( TEXT("XLIVE DISCONNECT"), *GLog );
+	Engine->SetClientTravel( Client->Viewports(0), *MenuURL, 0, TRAVEL_Absolute );
+	unguard;
+}
+
 UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	guard(UGameEngine::Exec);
@@ -661,7 +745,15 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		return 1;
 	}
 	if( ParseCommand( &Str, TEXT("REALLYDISCONNECT") ) )
-		return Exec( TEXT("DISCONNECT"), Ar );
+	{
+		UC1Disconnect( this, 0, Ar );
+		return 1;
+	}
+	if( ParseCommand( &Str, TEXT("DISCONNECT") ) )
+	{
+		UC1Disconnect( this, 1, Ar );
+		return 1;
+	}
 	// The client verb of the single-player ladder's end (TU 0x0002af6e).
 	if( ParseCommand( &Str, TEXT("PLAYENDVIDEO") ) )
 	{
@@ -730,51 +822,6 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	else if( (GIsServer && !GIsClient) && ParseCommand( &Str, TEXT("SAY") ) )
 	{
 		GLevel->GetLevelInfo()->Game->eventBroadcast(NULL, Str, NAME_None);
-		return 1;
-	}
-	else if( ParseCommand(&Str, TEXT("DISCONNECT")) )
-	{
-		FString Error;
-
-        // gam ---		
-//        FString FailedURL = TEXT("?failed");
-		FString FailedURL = TEXT("?disconnect");		
-        
-        while( appIsSpace( *Str ) )
-            Str++;
-            
-        if( *Str )
-        {
-            FailedURL += TEXT("?");
-            FailedURL += Str;
-        }
-        
-		if( GIsSoaking )
-		    UObject::StaticExec( TEXT("OBJ LIST"), *GLog );
-		
-		if( Client && Client->Viewports.Num() )
-		{
-#ifdef _XBOX
-            Client->Exec( TEXT("E3-WRITEPLAYER") ); // sjs - E3
-#endif
-			if( GLevel && GLevel->NetDriver && GLevel->NetDriver->ServerConnection && GLevel->NetDriver->ServerConnection->Channels[0] )
-			{
-				GLevel->NetDriver->ServerConnection->Channels[0]->Close();
-				GLevel->NetDriver->ServerConnection->FlushNet();
-			}
-			if( GPendingLevel && GPendingLevel->NetDriver && GPendingLevel->NetDriver->ServerConnection && GPendingLevel->NetDriver->ServerConnection->Channels[0] )
-			{
-				GPendingLevel->NetDriver->ServerConnection->Channels[0]->Close();
-				GPendingLevel->NetDriver->ServerConnection->FlushNet();
-			}
-			SetClientTravel( Client->Viewports(0), *FailedURL, 0, TRAVEL_Absolute );
-		}
-		else
-        {
-		    if( !Browse( FURL(&LastURL,*FailedURL,TRAVEL_Absolute), NULL, Error ) && Error!=TEXT("") )
-			    Ar.Logf( TEXT("Disconnect failed: %s"), *Error );
-        }
-		// --- gam
 		return 1;
 	}
 	else if( ParseCommand(&Str, TEXT("RECONNECT")) )
@@ -976,7 +1023,7 @@ void UGameEngine::CancelPending()
 //
 // Match Viewports to actors.
 //
-static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& URL, const TCHAR* MenuClassName )
+static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& URL, UBOOL OpenMenu )
 {
 	guard(MatchViewportsToActors);
 
@@ -1002,7 +1049,8 @@ static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& 
 			Viewport->GetName(), PlayerController->GetName(), (DWORD)(PTRINT)PlayerController,
 			PlayerController->GetClass()->GetName(), Level->GetName() );
 
-		UC1OpenURLMenu( Viewport, Level->URL, MenuClassName );
+		if( OpenMenu )
+			UC1OpenURLMenu( Viewport, URL );
 
 	}
 	unguardf(( TEXT("(%s)"), *Level->URL.Map ));
@@ -1099,10 +1147,10 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 
 			if ( !URL.HasOption(TEXT("closed")) || !GPendingLevel )
 			{
-					MatchViewportsToActors( Client, GLevel, URL, URL.GetOption(TEXT("Menu="),TEXT("")) );
+					MatchViewportsToActors( Client, GLevel, URL, 1 );
 			}
 			else
-			    MatchViewportsToActors( Client, GLevel, URL, TEXT("") );
+			    MatchViewportsToActors( Client, GLevel, URL, 0 );
 
 			// --- gam
 
@@ -2081,7 +2129,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	if( Client )
 	{
 		// Match Viewports to actors.
-		MatchViewportsToActors( Client, GLevel->IsServer() ? GLevel : GEntry, URL, URL.GetOption(TEXT("Menu="),TEXT("")) );
+		MatchViewportsToActors( Client, GLevel->IsServer() ? GLevel : GEntry, URL, 1 );
 		for( INT i=0; i<Client->Viewports.Num(); i++ )
 			if( Cast<UConsole>(Client->Viewports(i)->Console) )
 				Cast<UConsole>(Client->Viewports(i)->Console)->eventPostLevelChange();
