@@ -683,6 +683,35 @@ ENGINE_API extern FLOAT GAutoFovFrameBase;
 // and nothing may persist the factor into the player's config.
 ENGINE_API FLOAT ufrontHudScaleFactor( INT SizeX, INT SizeY );
 
+// UIFit: UC1's menus and HUD in a centred 4:3 part of the window while the 3D view fills it ([ufront.AutoFOV]
+// UIFit=1; 0 stretches them over the whole viewport).
+//
+// The 2D frame is the largest 4:3 rectangle centred in the window, and a viewport's 2D rectangle is its share of
+// that frame (a split-screen player's rectangle scaled with it), so the frame looks like UC1's 640x480 screen and
+// its split screens. Only the OpenGL devices place a viewport by its origin, so the others stay stretched.
+//
+// ufrontUiFitRect gives the viewport's 2D rectangle relative to its own origin, and the 2D frame's size; it
+// returns 0 when UIFit is off or the rectangle is the whole viewport.
+ENGINE_API UBOOL ufrontUiFitRect( UViewport* Viewport, INT& X, INT& Y, INT& W, INT& H, INT* FrameW = NULL, INT* FrameH = NULL );
+
+// For its scope the viewport's rectangle is its 2D rectangle: the render interface's viewport and the canvas
+// follow it, as they follow a split-screen player's rectangle. Nested scopes do nothing.
+class ENGINE_API FUiFitScope
+{
+public:
+	FUiFitScope( UViewport* InViewport );
+	~FUiFitScope();
+private:
+	UViewport* Viewport;
+	UBOOL      Active;
+	FLOAT      SavedClipX, SavedClipY;
+	INT        SavedSizeX, SavedSizeY;
+};
+
+// Inside an FUiFitScope: swaps the viewport's rectangle between its 2D rectangle and the whole viewport (the render
+// interface's viewport follows; the canvas does not). Called in pairs around the 3D drawing of a 2D pass.
+ENGINE_API void ufrontUiFitSwap( UViewport* Viewport );
+
 #endif // UFRONT_AUTOFOV_H
 
 #if SUPPORTS_PRAGMA_PACK

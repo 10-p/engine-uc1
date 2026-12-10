@@ -742,6 +742,12 @@ static void MenuViewportOffset( UViewport* Viewport, FLOAT& X, FLOAT& Y )
 {
 	X = Viewport ? Viewport->MenuOffsetX : 0.f;
 	Y = Viewport ? Viewport->MenuOffsetY : 0.f;
+	// The offset is a share of the viewport's size, so in a UIFit 2D rectangle it scales with that rectangle.
+	if( Viewport && Viewport->bUiFit && Viewport->UiFullSizeX > 0 && Viewport->UiFullSizeY > 0 )
+	{
+		X *= (FLOAT)Viewport->SizeX / Viewport->UiFullSizeX;
+		Y *= (FLOAT)Viewport->SizeY / Viewport->UiFullSizeY;
+	}
 }
 
 // Lays out and draws the menu, then applies a deferred focus and warps the mouse to it (TU 0x00206600).

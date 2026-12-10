@@ -775,10 +775,16 @@ void UCanvas::DrawActor( AActor* Actor, UBOOL WireFrame, UBOOL ClearZ, FLOAT Dis
 	OldRendMap = Viewport->Actor->RendMap;
 	if( WireFrame )
 		Viewport->Actor->RendMap = REN_Wire;
+	// Inside a UIFit 2D pass the actor is drawn over the whole viewport, as the world is.
+	UBOOL UiFit = Viewport->bUiFit;
+	if( UiFit )
+		ufrontUiFitSwap( Viewport );
 	if( ClearZ )
 		Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f,0);
     if (Actor) //amb
 	    FActorSceneNode(Viewport,&Viewport->RenderTarget,Actor,CameraActor,CameraLocation,CameraRotation,DisplayFOV).Render(Viewport->RI);
+	if( UiFit )
+		ufrontUiFitSwap( Viewport );
 	Viewport->Actor->RendMap = OldRendMap;
 //	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
 //	clock(GScriptCycles);
@@ -990,10 +996,30 @@ void UCanvas::execWorldToScreen( FFrame& Stack, RESULT_DECL ) // sjs
 
 	CameraActor->eventPlayerCalcView(ViewActor, CameraLocation, CameraRotation);
 
+	// Inside a UIFit 2D pass the point is projected over the whole viewport and given on the 2D rectangle's canvas.
+	INT FitX = 0, FitY = 0;
+	if( View->bUiFit )
+	{
+		FitX = View->OriginX - View->UiFullOriginX;
+		FitY = View->OriginY - View->UiFullOriginY;
+		Exchange( View->OriginX, View->UiFullOriginX );
+		Exchange( View->OriginY, View->UiFullOriginY );
+		Exchange( View->SizeX, View->UiFullSizeX );
+		Exchange( View->SizeY, View->UiFullSizeY );
+	}
+
 	FCameraSceneNode	SceneNode(View,&View->RenderTarget,ViewActor, CameraLocation, CameraRotation, CameraActor->FovAngle);
 	FCanvasUtil			CanvasUtil(&View->RenderTarget,View->RI);
 
-	*(FVector*)Result = CanvasUtil.ScreenToCanvas.TransformFVector(SceneNode.Project(Location));
+	*(FVector*)Result = CanvasUtil.ScreenToCanvas.TransformFVector(SceneNode.Project(Location)) - FVector(FitX,FitY,0);
+
+	if( View->bUiFit )
+	{
+		Exchange( View->OriginX, View->UiFullOriginX );
+		Exchange( View->OriginY, View->UiFullOriginY );
+		Exchange( View->SizeX, View->UiFullSizeX );
+		Exchange( View->SizeY, View->UiFullSizeY );
+	}
 	unguard;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execWorldToScreen );

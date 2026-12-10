@@ -81,3 +81,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 5 | The keyboard and mouse bindings in `DefUser.ini`; `[SDL2Drv.SDL2Client]`'s pad, mouse and split-screen keys (`PadCursorSeconds` and `PadWalkTilt` gone) and `[SDL2Drv.MenuPadKeys]`. |
 | 6 | UT2003's PC keys in `DefUser.ini`: F1 ShowScores, F2 ShowPersonalStats, End CenterView, the mouse wheel down for the next weapon and up for the previous one. |
 | 7 | The web set's `[GL4ESDrv.GL4ESRenderDevice] NumAASamples=0` (antialiasing off, as UC1's Title Update; it was 4). |
+| 8 | `[ufront.AutoFOV] UIFit=1`: menus and HUD in a centred 4:3 rectangle of the window (the native, web and Android sets). |

@@ -133,6 +133,8 @@ UViewport::UViewport() : RenderTarget(this)
 	MenuOffsetX				= 0.f;
 	MenuOffsetY				= 0.f;
 	SplitState				= 0;
+	bUiFit					= 0;
+	UiFullOriginX = UiFullOriginY = UiFullSizeX = UiFullSizeY = 0;
 
 	// Create canvas.
 	UClass* CanvasClass = StaticLoadClass( UCanvas::StaticClass(), NULL, TEXT("ini:Engine.Engine.Canvas"), NULL, LOAD_NoFail, NULL );
