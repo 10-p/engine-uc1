@@ -32,6 +32,20 @@ static UBOOL UC1MenuOpen( UViewport* Viewport )
 	return Console && Console->CurMenu;
 }
 
+// A URL's Menu= option opens that menu through the viewport's console (UC1's menu system), with MENUARGS= as its
+// arguments, unless a menu is open already.
+static void UC1OpenURLMenu( UViewport* Viewport, const FURL& URL, const TCHAR* MenuClassName )
+{
+	if ( appStrlen(MenuClassName) && !UC1MenuOpen(Viewport) && Cast<UConsole>(Viewport->Console) )
+	{
+		UClass* MenuClass = UObject::StaticLoadClass( AMenu::StaticClass(), NULL, MenuClassName, NULL, LOAD_NoWarn, NULL );
+		if( MenuClass )
+			Cast<UConsole>(Viewport->Console)->eventMenuOpen( MenuClass, URL.GetOption(TEXT("MENUARGS="),TEXT("")) );
+		else
+			debugf( NAME_Warning, TEXT("Menu class %s not found"), MenuClassName );
+	}
+}
+
 // gam ---
 void UGameEngine::PaintProgress( FLOAT Progress )
 {
@@ -358,6 +372,10 @@ void UGameEngine::Init()
 		Viewport->Input->Init( Viewport );
 		Viewport->OpenWindow( 0, 0, (INT) INDEX_NONE, (INT) INDEX_NONE, (INT) INDEX_NONE, (INT) INDEX_NONE );
 		GLevel->DetailChange( Viewport->RenDev->HighDetailActors );
+
+		// The first map was browsed before this viewport existed: open its Menu= option now, as the map load
+		// does for the viewports it finds.
+		UC1OpenURLMenu( Viewport, GLevel->URL, GLevel->URL.GetOption(TEXT("Menu="),TEXT("")) );
 
 	}
 	
@@ -855,15 +873,7 @@ static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& 
 			Viewport->GetName(), PlayerController->GetName(), (DWORD)(PTRINT)PlayerController,
 			PlayerController->GetClass()->GetName(), Level->GetName() );
 
-		// The URL's Menu= option opens that menu through the console (UC1's menu system).
-		if ( appStrlen(MenuClassName) && !UC1MenuOpen(Viewport) && Cast<UConsole>(Viewport->Console) )
-		{
-			UClass* MenuClass = UObject::StaticLoadClass( AMenu::StaticClass(), NULL, MenuClassName, NULL, LOAD_NoWarn, NULL );
-			if( MenuClass )
-				Cast<UConsole>(Viewport->Console)->eventMenuOpen( MenuClass, Level->URL.GetOption(TEXT("MENUARGS="),TEXT("")) );
-			else
-				debugf( NAME_Warning, TEXT("Menu class %s not found"), MenuClassName );
-		}
+		UC1OpenURLMenu( Viewport, Level->URL, MenuClassName );
 
 	}
 	unguardf(( TEXT("(%s)"), *Level->URL.Map ));

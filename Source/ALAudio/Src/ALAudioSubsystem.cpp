@@ -618,7 +618,13 @@ void UALAudioSubsystem::RegisterSound(USound* Sound)
 
 			// Load the data.
 			Sound->GetData().Load(); // gam
-			check(Sound->GetData().Num()>0); // gam
+			if( Sound->GetData().Num()==0 )
+			{
+				// UC1's sounds hold no wave data: the Xbox plays them as XACT cues (RegisterSound looks the cue up).
+				UC1_NOT_PORTED( 0x00049c30, TEXT("XACT sound cues (UC1's sounds have no wave data for ALAudio)") );
+				Sound->SetHandle(0);
+				return;
+			}
 	
 			FWaveModInfo WaveInfo;
 			WaveInfo.ReadWaveInfo(Sound->GetData()); // gam
