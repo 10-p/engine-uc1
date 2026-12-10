@@ -98,7 +98,8 @@ void FGL4ESRenderInterface::PopState()
 		SetCullMode( CurrentState->CullMode );
 
 	if(
-		OldState.ViewportX != CurrentState->ViewportX
+		OldState.OtherRenderTarget != CurrentState->OtherRenderTarget
+	||	OldState.ViewportX != CurrentState->ViewportX
 	||  OldState.ViewportY != CurrentState->ViewportY
 	||  OldState.ViewportWidth  != CurrentState->ViewportWidth
 	||  OldState.ViewportHeight != CurrentState->ViewportHeight

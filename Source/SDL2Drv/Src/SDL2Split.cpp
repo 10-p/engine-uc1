@@ -126,6 +126,8 @@ UViewport* USDL2Client::OpenNewViewport( FURL& URL )
     USDL2Viewport* V = (USDL2Viewport*)NewViewport( NAME_None );
     V->SubViewport = 1;
     V->RenDev = Main->RenDev;
+    // UViewport's constructor gives it the interaction master's console, the first player's: its own comes below.
+    V->Console = NULL;
     if( !GE || !GE->GLevel || GE->GLevel->GetLevelInfo()->NetMode == NM_Client )
         return V;
 
@@ -163,7 +165,7 @@ void USDL2Client::RemoveLeavingViewports()
     guard(USDL2Client::RemoveLeavingViewports);
     if( Viewports.Num() <= 1 )
         return;
-    for( INT i = 0; i < Viewports.Num(); i++ )
+    for( INT i = 0; i < Viewports.Num() && Viewports.Num() > 1; i++ )
     {
         USDL2Viewport* V = (USDL2Viewport*)Viewports(i);
         const UBOOL Remove =
@@ -191,6 +193,8 @@ void USDL2Client::RemoveLeavingViewports()
             if( InteractionMaster )
                 InteractionMaster->eventRemoveInteraction( V->Console );
         }
+        if( LastCurrent == V )
+            LastCurrent = NULL;
         delete V;
         if( i == 0 && Viewports.Num() )
         {

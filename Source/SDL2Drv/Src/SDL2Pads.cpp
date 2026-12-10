@@ -325,7 +325,8 @@ void USDL2Client::PadAdded( INT DeviceIndex )
 }
 
 //
-// A pad went: its port's handle closes (XInputClose). Its button positions stay, as on the Xbox.
+// A pad went: its port's handle closes (XInputClose). On the Xbox the port keeps its button positions and the pad's
+// return releases them; here the keyboard's player may play on without the pad, so what it held is released now.
 //
 void USDL2Client::PadRemoved( INT InstanceID )
 {
@@ -336,6 +337,16 @@ void USDL2Client::PadRemoved( INT InstanceID )
         if( Pads->Port[i].Controller && Pads->Port[i].InstanceID == InstanceID )
         {
             debugf( NAME_Log, TEXT("SDL2 pads: pad %i disconnected: %s"), i, appFromAnsi(Pads->Name[i]) );
+            FUC1Pad& Pad = Pads->Port[i];
+            UViewport* Owner = PadOwner( i );
+            for( INT b = 0; b < UC1_PAD_BUTTONS; b++ )
+                if( Pad.ButtonPosition[b] > UC1_PAD_THRESHOLD )
+                {
+                    Pad.ButtonPosition[b] = 0;
+                    if( Owner && Owner->Input )
+                        Engine->InputEvent( Owner, (EInputKey)(UC1_IK_Joy1 + b), IST_Release );
+                }
+            Pad.RepeatKey = UC1_IK_None;
             SDL_GameControllerClose( Pads->Port[i].Controller );
             Pads->Port[i].Controller = NULL;
             Pads->Port[i].InstanceID = -1;
