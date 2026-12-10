@@ -1,13 +1,15 @@
 /*=============================================================================
     SDL2InputTest.h: the input test channel (-INPUTTEST=<file> on the command line).
 
-    A test harness appends command lines to <file>; the client runs them as they arrive, at the start of its tick.
+    A test harness appends command lines to <file>; the client runs them as they arrive, at the start of its tick
+    (while a boot screen or a movie is up, at each of its input updates).
     Pad commands drive virtual game controllers made with SDL's virtual joystick API (each takes the first free pad
     port as a real pad does), so everything from SDL's game controller onwards is the real path; every key event,
     axis and rumble change the pads cause is logged (SDL2Input lines). Commands:
       pad [<n>] attach | pad [<n>] detach      <n> = virtual pad 0..3 (default 0)
       pad [<n>] button <sdl button name> <0|1>  a b x y back guide start leftstick rightstick leftshoulder
-                                                rightshoulder dpup dpdown dpleft dpright
+                                                rightshoulder dpup dpdown dpleft dpright; <name>+<name>...
+                                                changes them together, in one input update
       pad [<n>] axis <sdl axis name> <value>    leftx lefty rightx righty: -32768..32767 (y down is +);
                                                 lefttrigger righttrigger: 0..32767
       mouse <dx> <dy>                           one relative mouse motion of the window (y down is +)
