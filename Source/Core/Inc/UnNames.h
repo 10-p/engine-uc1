@@ -310,6 +310,8 @@ REGISTER_NAME( 862, MenuScrollArea )
 
 REGISTER_NAME( 910, Long )
 REGISTER_NAME( 911, ShitBag )
+REGISTER_NAME( 912, LanguageChange )	// UC1: Object's language-change event.
+REGISTER_NAME( 913, NoPropertySort )	// UC1: class keyword that keeps declaration order.
 // --- gam
 
 /*-----------------------------------------------------------------------------

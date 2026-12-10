@@ -4500,7 +4500,7 @@ static UMaterial* ApplyOverlayMaterial(UMaterial* skelMaterial, UMaterial* overl
 			overlayFinalBlendObj->ZWrite = false;
 			overlayFinalBlendObj->ZTest = true;
 			overlayFinalBlendObj->AlphaTest = false;
-			overlayFinalBlendObj->TwoSided = skelTexture->bTwoSided;
+			overlayFinalBlendObj->TwoSided = false; // UC1 textures have no bTwoSided
 			overlayFinalBlendObj->AlphaRef = false;
 			return overlayFinalBlendObj;
 		}

@@ -8,6 +8,8 @@
 IMPLEMENT_CLASS(AHudBase);
 
 //native simulated function DrawSpriteWidget (Canvas C, out SpriteWidget W);
+// TU 0x001fe080: a transparent tint draws nothing; the HUD canvas scales about (HudCanvasCenterX, HudCanvasCenterY),
+// and bNeverScalePos places the widget at its raw screen fraction.
 void AHudBase::execDrawSpriteWidget( FFrame& Stack, RESULT_DECL )
 {
 	guard(AHudBase::execDrawSpriteWidget);
@@ -17,7 +19,7 @@ void AHudBase::execDrawSpriteWidget( FFrame& Stack, RESULT_DECL )
 
 	P_FINISH;
 
-    if( !W || !W->WidgetTexture )
+    if( !W || !W->WidgetTexture || !W->Tints[TeamIndex].A )
 		return;
 
     float TotalScaleX, TotalScaleY;
@@ -45,8 +47,16 @@ void AHudBase::execDrawSpriteWidget( FFrame& Stack, RESULT_DECL )
     ScreenOffsetX = W->OffsetX * TotalScaleX;
     ScreenOffsetY = W->OffsetY * TotalScaleY;
 
-    ScreenX = (W->PosX * HudCanvasScale * pCanvas->SizeX) + (((1.0f - HudCanvasScale) * 0.5f) * pCanvas->SizeX);
-    ScreenY = (W->PosY * HudCanvasScale * pCanvas->SizeY) + (((1.0f - HudCanvasScale) * 0.5f) * pCanvas->SizeY);
+    if( W->bNeverScalePos )
+    {
+        ScreenX = W->PosX * pCanvas->SizeX;
+        ScreenY = W->PosY * pCanvas->SizeY;
+    }
+    else
+    {
+        ScreenX = (W->PosX * HudCanvasScale * pCanvas->SizeX) + ((1.0f - HudCanvasScale) * HudCanvasCenterX * pCanvas->SizeX);
+        ScreenY = (W->PosY * HudCanvasScale * pCanvas->SizeY) + ((1.0f - HudCanvasScale) * HudCanvasCenterY * pCanvas->SizeY);
+    }
 
     ScreenX += ScreenOffsetX;
     ScreenY += ScreenOffsetY;
@@ -115,6 +125,7 @@ void AHudBase::execDrawSpriteWidget( FFrame& Stack, RESULT_DECL )
 }
 
 //native simulated function DrawNumericWidget (Canvas C, out NumericWidget W, out DigitSet D);
+// TU 0x001fe460: the HUD canvas scales about (HudCanvasCenterX, HudCanvasCenterY).
 void AHudBase::execDrawNumericWidget( FFrame& Stack, RESULT_DECL )
 {
 	guard(AHudBase::execDrawNumericWidget);
@@ -247,8 +258,8 @@ void AHudBase::execDrawNumericWidget( FFrame& Stack, RESULT_DECL )
     ScreenOffsetX = W->OffsetX * TotalScaleX;
     ScreenOffsetY = W->OffsetY * TotalScaleY;
 
-    ScreenX = (W->PosX * HudCanvasScale * pCanvas->SizeX) + (((1.0f - HudCanvasScale) * 0.5f) * pCanvas->SizeX);
-    ScreenY = (W->PosY * HudCanvasScale * pCanvas->SizeY) + (((1.0f - HudCanvasScale) * 0.5f) * pCanvas->SizeY);
+    ScreenX = (W->PosX * HudCanvasScale * pCanvas->SizeX) + ((1.0f - HudCanvasScale) * HudCanvasCenterX * pCanvas->SizeX);
+    ScreenY = (W->PosY * HudCanvasScale * pCanvas->SizeY) + ((1.0f - HudCanvasScale) * HudCanvasCenterY * pCanvas->SizeY);
 
     ScreenX += ScreenOffsetX;
     ScreenY += ScreenOffsetY;

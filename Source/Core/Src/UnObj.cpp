@@ -1369,10 +1369,15 @@ void UObject::Register()
 //
 // Handle language change.
 //
+// TU 0x00072fa0: a localized class reloads its text and receives the script event LanguageChange.
 void UObject::LanguageChange()
 {
 	guard(UObject::LanguageChange);
-	LoadLocalized();
+	if( GetClass()->ClassFlags & CLASS_Localized )
+	{
+		LoadLocalized();
+		ProcessEvent( FindFunctionChecked(NAME_LanguageChange), NULL );
+	}
 	unguard;
 }
 

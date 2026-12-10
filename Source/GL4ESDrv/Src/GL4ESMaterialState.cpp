@@ -1828,7 +1828,7 @@ UBOOL FGL4ESRenderInterface::SetSimpleMaterial( UMaterial* InMaterial, FGL4ESMod
 			InModifierInfo.AlphaTest	= 1;
 			InModifierInfo.AlphaRef		= 127;
 			if( !InModifierInfo.ModifyColor )
-				InModifierInfo.TwoSided	= Texture->bTwoSided;
+				InModifierInfo.TwoSided	= 0; // UC1 textures have no bTwoSided
 		}
 		else
 		if( Texture->bAlphaTexture )
@@ -1840,12 +1840,12 @@ UBOOL FGL4ESRenderInterface::SetSimpleMaterial( UMaterial* InMaterial, FGL4ESMod
 			InModifierInfo.AlphaTest	= 1;
 			InModifierInfo.AlphaRef		= 0;
 			if( !InModifierInfo.ModifyColor )
-				InModifierInfo.TwoSided	= Texture->bTwoSided;
+				InModifierInfo.TwoSided	= 0; // UC1 textures have no bTwoSided
 		}
 		else
 		{
 			if( !InModifierInfo.ModifyColor )
-				InModifierInfo.TwoSided	= Texture->bTwoSided;
+				InModifierInfo.TwoSided	= 0; // UC1 textures have no bTwoSided
 		}
 
 		DetailMaterial = Texture->Detail;

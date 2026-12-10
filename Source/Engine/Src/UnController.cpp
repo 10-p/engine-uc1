@@ -385,8 +385,7 @@ void AController::execPickTarget( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT(MaxRange);
 	P_GET_UBOOL_OPTX(bAnyTeam,0);
 	P_FINISH;
-	// TU 0x000dbe90 selects the target with a different aim test (the Xbox's auto-aim).
-	UC1_NOT_PORTED( 0x000dbe90, TEXT("AController::execPickTarget's UC1 aim test (UT2003's runs)") );
+	// TU 0x000dbe90: UT2003's selection, with bAnyTeam lifting the team filter.
 	APawn *pick = NULL;
 	FLOAT VerticalAim = *bestAim * 3.f - 2.f;
 	FCheckResult Hit(1.f);
