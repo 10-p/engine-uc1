@@ -6,7 +6,14 @@ project(XInterface CXX)
 
 set(SRC_FILES
   "Src/AHudBase.cpp"
-  "Src/UnMenuBase.cpp"
+  "Src/AMenuBase.cpp"
+  "Src/AMenuDefaults.cpp"
+  "Src/AMenuDraw.cpp"
+  "Src/AMenuInput.cpp"
+  "Src/AMenuTick.cpp"
+  "Src/AMenuTravel.cpp"
+  "Src/AMenuVirtualKeyboard.cpp"
+  "Src/APreCacheGame.cpp"
   "Src/XInterface.cpp"
 )
 
