@@ -16,4 +16,5 @@ void RegisterNamesXInterface();
 XINTERFACE_API void CalcPivotCoords( EDrawPivot DrawPivot, FLOAT& ScreenX, FLOAT& ScreenY, FLOAT ScreenDX, FLOAT ScreenDY );
 XINTERFACE_API bool MemoryIsZero( const void* Memory, size_t Size );
 
-#define P_GET_WIDGET_REF(typ,var) GPropAddr=0; Stack.Step( Stack.Object, NULL ); checkSlow( GPropObject ); GPropObject->NetDirty(GProperty); typ* var = (typ *)GPropAddr;
+// A widget parameter read in place: the natives keep and change the script variable itself.
+#define P_GET_WIDGET_REF(typ,var) GPropAddr=0; Stack.Step( Stack.Object, NULL ); if( GPropObject ) GPropObject->NetDirty(GProperty); typ* var = (typ *)GPropAddr;

@@ -594,7 +594,7 @@ public:
         ProcessEvent(FindFunctionChecked(XINTERFACE_PostEditChange),NULL);
     }
     DECLARE_CLASS(AMenuBase,AMenu,0|CLASS_Transient,XInterface)
-    NO_DEFAULT_CONSTRUCTOR(AMenuBase)
+    #include "AMenuBase.h"
 };
 
 #define UCONST_EnumButtonSpacing 0.06f
