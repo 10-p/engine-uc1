@@ -85,7 +85,8 @@ static UBOOL ArcWildcard( const TCHAR* Pattern, const TCHAR* String )
 
 FFileManagerLinearReplay::FFileManagerLinearReplay( FFileManager* InFM )
 :	FM( InFM ), Active( 0 ), Phase( 0 ), StreamPos( 0 ), StreamEnd( 0 ), ReadsLog( NULL ),
-	RunItem( INDEX_NONE ), RunPos( 0 ), RunEnd( 0 ), RunStream( 0 ), LazyLoads( 0 )
+	RunItem( INDEX_NONE ), RunPos( 0 ), RunEnd( 0 ), RunStream( 0 ), LazyLoads( 0 ), LastLazyItem( INDEX_NONE ), LastLazyAt( 0 ),
+	ShippedDiffers( 0 ), UncheckedFrom( 0 ), UncheckedTo( 0 )
 {}
 
 UBOOL FFileManagerLinearReplay::Setup( const TCHAR* CmdLine )
@@ -244,8 +245,9 @@ void FFileManagerLinearReplay::ReadEnvelope()
 void FFileManagerLinearReplay::CloseStream()
 {
 	FlushRun();
-	new(PhaseReport)FString( FString::Printf( TEXT("phase %i: %s consumed %i of %i bytes%s; %i lazy arrays loaded where the recording has them"), Phase, *StreamName, StreamPos, StreamEnd,
-		StreamPos==StreamEnd ? TEXT("") : TEXT(" (NOT ALL)"), LazyLoads ) );
+	new(PhaseReport)FString( FString::Printf( TEXT("phase %i: %s consumed %i of %i bytes%s; %i lazy arrays loaded where the recording has them, %i of them with data the shipped member changed"), Phase, *StreamName, StreamPos, StreamEnd,
+		StreamPos==StreamEnd ? TEXT("") : TEXT(" (NOT ALL)"), LazyLoads, ShippedDiffers ) );
+	ShippedDiffers = 0;
 	LazyLoads = 0;
 	debugf( TEXT("Linear replay: %s consumed %i of %i bytes"), *StreamName, StreamPos, StreamEnd );
 }
@@ -373,7 +375,8 @@ void FFileManagerLinearReplay::Read( INT Item, INT Pos, BYTE* Dest, INT Length, 
 	// Where the recording holds something else than this read: a lazy array the Xbox loaded here (a texture's mips
 	// when it drew or precached it). Load those the recording shows first.
 	LoadShipped( Item );
-	while( StreamPos < StreamEnd && Images(Item).Shipped.Num() && Images(Item).Shipped(Pos) != Stream(StreamPos) && LoadLazyFromStream() );
+	while( StreamPos < StreamEnd && !(StreamPos >= UncheckedFrom && StreamPos < UncheckedTo) && Images(Item).Shipped.Num()
+		&& Images(Item).Shipped(Pos) != Stream(StreamPos) && LoadLazyFromStream() );
 
 	if( StreamPos == StreamEnd && Phase == 2 )
 	{
@@ -404,7 +407,7 @@ void FFileManagerLinearReplay::Read( INT Item, INT Pos, BYTE* Dest, INT Length, 
 	for( INT i=0; i<Length; i++ )
 	{
 		INT P = Pos + i;
-		if( Image.Shipped.Num() && Image.Shipped(P) != Src[i] )
+		if( Image.Shipped.Num() && Image.Shipped(P) != Src[i] && !(StreamPos + i >= UncheckedFrom && StreamPos + i < UncheckedTo) )
 			Fail( Item, P, StreamPos + i, Image.Shipped(P), Src[i], TEXT("the recording differs from the shipped member"), Reader );
 		if( Image.Written(P) && Image.Data(P) != Src[i] )
 			Fail( Item, P, StreamPos + i, Image.Data(P), Src[i], TEXT("a re-read differs from the first read"), Reader );
@@ -569,12 +572,39 @@ struct FLazyPeek : public FLazyLoader
 	static INT Pos( FLazyLoader* L ) { return ((FLazyPeek*)L)->SavedPos; }
 };
 
-// The unloaded lazy array whose shipped bytes the recording reads next, loaded; 0 when none matches.
+// The length of a byte array serialised at Data(At): its compact count and the bytes; 0 when it does not fit.
+static INT ByteArrayLength( const TArray<BYTE>& Data, INT At )
+{
+	INT p = At, V = 0, Shift = 6;
+	if( p >= Data.Num() )
+		return 0;
+	BYTE B = Data(p++);
+	V = B & 0x3f;
+	UBOOL More = (B & 0x40) != 0;
+	while( More && p < Data.Num() && Shift < 32 )
+	{
+		B = Data(p++);
+		V |= (B & 0x7f) << Shift;
+		Shift += 7;
+		More = (B & 0x80) != 0;
+	}
+	if( V < 0 || p + V > Data.Num() )
+		return 0;
+	return p - At + V;
+}
+
+// The unloaded lazy array the recording reads next, loaded; 0 when none matches. Every lazy array of UC1's
+// packages that the recordings hold is a byte array (texture mips), so a candidate matches when its whole count and
+// data are the recording's next bytes; between equal candidates (empty mips) the one in the member and nearest after
+// the last lazy array loaded wins, as a texture's mips are loaded together.
 UBOOL FFileManagerLinearReplay::LoadLazyFromStream()
 {
 	guard(FFileManagerLinearReplay::LoadLazyFromStream);
+	// By content first; then by structure alone, for a shipped member whose data differs from the recording's.
+	for( INT ByStructure=0; ByStructure<2; ByStructure++ )
+	{
 	FLazyLoader* Best = NULL;
-	INT BestLength = 0;
+	INT BestLength = 0, BestItem = INDEX_NONE, BestAt = 0, BestDistance = MAXINT;
 	TArray<UObject*> Loaders = UObject::GetLoaderList();
 	for( INT i=0; i<Loaders.Num(); i++ )
 	{
@@ -598,20 +628,52 @@ UBOOL FFileManagerLinearReplay::LoadLazyFromStream()
 			LoadShipped( Item );
 			const TArray<BYTE>& Shipped = Images(Item).Shipped;
 			INT Length = 0;
-			while( At + Length < Shipped.Num() && StreamPos + Length < StreamEnd && Shipped(At + Length)==Stream(StreamPos + Length) && Length < 0x40000 )
-				Length++;
-			if( Length > BestLength )
+			if( Shipped.Num() && !ByStructure )
+			{
+				Length = ByteArrayLength( Shipped, At );
+				if( !Length || StreamPos + Length > StreamEnd || appMemcmp( &Shipped(At), &Stream(StreamPos), Length ) )
+					continue;
+			}
+			else
+			{
+				// The array's end is the SeekPos read just before it: the recording's next bytes must be a count that
+				// ends there (a member the archive did not ship, or one whose recorded data the shipped one changed).
+				FImage& Image = Images(Item);
+				if( At < 4 || !Image.Touched || !Image.Written(At-4) || !Image.Written(At-1) )
+					continue;
+				INT SeekPos = *(INT*)&Image.Data(At-4);
+				Length = ByteArrayLength( Stream, StreamPos );
+				if( !Length || Length != SeekPos - At || StreamPos + Length > StreamEnd )
+					continue;
+			}
+			INT Distance = (Item == LastLazyItem && At >= LastLazyAt) ? At - LastLazyAt : MAXINT - 1;
+			if( Length > BestLength || (Length == BestLength && Distance < BestDistance) )
 			{
 				Best = Lazy;
 				BestLength = Length;
+				BestItem = Item;
+				BestAt = At;
+				BestDistance = Distance;
 			}
 		}
 	}
-	if( !Best || BestLength < 8 )
-		return 0;
+	if( !Best )
+		continue;
 	LazyLoads++;
+	LastLazyItem = BestItem;
+	LastLazyAt = BestAt;
+	if( ByStructure && Images(BestItem).Shipped.Num() )
+	{
+		// The recording's data stands: it is what the archive the Xbox read held.
+		ShippedDiffers++;
+		debugf( TEXT("Linear replay: %s's lazy array at %i (%i bytes) differs from the shipped member; the recording's is kept"), *Items(BestItem).Name, BestAt, BestLength );
+		UncheckedFrom = StreamPos;
+		UncheckedTo = StreamPos + BestLength;
+	}
 	Best->Load();
 	return 1;
+	}
+	return 0;
 	unguard;
 }
 

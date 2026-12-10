@@ -106,6 +106,9 @@ public:
 	TArray<FString> PhaseReport;
 	TArray<FReader*> Readers;		// The live member readers (a linker's loader, a lazy array's archive).
 	INT            LazyLoads;
+	INT            LastLazyItem, LastLazyAt;	// The last lazy array loaded from the recording.
+	INT            ShippedDiffers;				// Lazy arrays whose recorded data the shipped member changed.
+	INT            UncheckedFrom, UncheckedTo;	// The recording's range such an array occupies.
 
 private:
 	void OpenEntry();
