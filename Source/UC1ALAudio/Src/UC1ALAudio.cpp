@@ -6,7 +6,7 @@
 	wave with the code the device uses and checks it against the index (frames,
 	channels, rate), resolves every cue to its waves and opens every music file.
 	Parameters (optional):
-	  PACKAGES=1   also load every ../Sounds/*.uax and look each Sound object's cue up
+	  PACKAGES=1   also load every .uax package of ../Sounds and look each Sound object's cue up
 	               as RegisterSound does (upper-cased path name, then the language's
 	               suffix first): a line per sound with no cue
 =============================================================================*/

@@ -134,7 +134,7 @@ struct FUC1AudioState
 	UBOOL					bDevice;
 	ALCdevice*				Device;
 	ALCcontext*				Context;
-	UBOOL					bEFX, bEAXReverb;
+	UBOOL					bEFX, bEAXReverb, bLoopPoints;
 	ALuint					Slot, Effect;
 	TArray<FUC1Voice>		Voices;
 	FUC1MusicSlot			Music[UC1_MUSIC_HANDLES];
@@ -170,7 +170,7 @@ struct FUC1AudioState
 	UBOOL					bDeferMusic;
 	TMap<FString,FUC1CueStats> Stats;
 
-	FUC1AudioState() : bDevice(0), Device(NULL), Context(NULL), bEFX(0), bEAXReverb(0), Slot(0), Effect(0), T0(0.0),
+	FUC1AudioState() : bDevice(0), Device(NULL), Context(NULL), bEFX(0), bEAXReverb(0), bLoopPoints(0), Slot(0), Effect(0), T0(0.0),
 		Bank(NULL), DecodedBytes(0), DecodedPeak(0), DecodedWaves(0), Evicted(0), Viewport(NULL), LastRealtime(0),
 		OldListener(NULL), bListenerSet(0), NextInstId(1), AudioStats(0), bDeferMusic(0)
 	{
@@ -462,6 +462,12 @@ static ALuint EnsureBuffer( FUC1AudioState* S, FUC2WaveBank* Bank, FUC2Wave* W, 
 	GAL.alGetError();
 	GAL.alGenBuffers( 1, &Target );
 	GAL.alBufferData( Target, UC2ALFormat(Channels), Pcm.Num() ? &Pcm(0) : NULL, Pcm.Num()*sizeof(SWORD), Rate );
+	// A loop region shorter than the wave: a looping cue repeats only it.
+	if( S->bLoopPoints && W->LoopLength>0 && (W->LoopStart>0 || W->LoopStart+W->LoopLength<Frames) )
+	{
+		ALint Points[2] = { W->LoopStart, Min( W->LoopStart+W->LoopLength, Frames ) };
+		GAL.alBufferiv( Target, AL_LOOP_POINTS_SOFT, Points );
+	}
 	if( GAL.alGetError()!=AL_NO_ERROR )
 	{
 		LogOnce( S, FString(TEXT("buf:")) + W->Name, FString::Printf( TEXT("%s: OpenAL refused the buffer of %s"), *Bank->File, *W->Name ) );
@@ -1060,6 +1066,7 @@ UBOOL UUC1ALAudioSubsystem::Init()
 	S->T0 = appSeconds();
 	GAL.alDistanceModel( AL_NONE );		// DirectSound's distance law is computed in UpdateVoice
 	GAL.alDopplerFactor( 0.f );
+	S->bLoopPoints = GAL.alIsExtensionPresent( "AL_SOFT_loop_points" );
 
 	// The voice pool and the four music sources.
 	INT Want = Clamp( MaxVoices, 8, 255 );
@@ -2110,6 +2117,26 @@ UBOOL UUC1ALAudioSubsystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 			for( INT i=0; i<UC1_MUSIC_HANDLES; i++ )
 				if( S->Music[i].Cue>=0 )
 					Ar.Logf( TEXT("UC1Audio:   music handle %d: %s%s"), i, *S->Bank->Cues(S->Music[i].Cue).Name, S->Music[i].Sound>=0 ? TEXT(" playing") : TEXT("") );
+			return 1;
+		}
+		if( ParseCommand( &Str, TEXT("PLAYAT") ) )
+		{
+			// UC1AUDIO PLAYAT <sound> [<right> <up> <forward> [<radius>]]: the sound through PlaySound with no actor,
+			// at that offset (Unreal units) in the first viewport's camera space, or 2D without one (tests).
+			FString SoundName = ParseToken( Str, 0 );
+			USound* Sound = SoundName.Len() ? LoadObject<USound>( NULL, *SoundName, NULL, LOAD_NoWarn, NULL ) : NULL;
+			if( !Sound )
+			{
+				Ar.Logf( TEXT("UC1Audio: no sound %s"), *SoundName );
+				return 1;
+			}
+			FString Right = ParseToken( Str, 0 ), Up = ParseToken( Str, 0 ), Forward = ParseToken( Str, 0 ), Radius = ParseToken( Str, 0 );
+			UBOOL b3D = Forward.Len()>0;
+			FVector Location = b3D ? S->ListenerWorldToCamera[0].Inverse().TransformFVector( FVector( appAtof(*Right), appAtof(*Up), appAtof(*Forward) ) )
+				: S->LastPosition[0];
+			UBOOL bPlayed = PlaySound( NULL, SLOT_None*2, Sound, Location, 1.f, Radius.Len() ? appAtof(*Radius) : Sound->GetRadius(), 1.f,
+				b3D ? 0 : SF_No3D, 0.f, 0.f, 0 );
+			Ar.Logf( TEXT("UC1Audio: %s %s"), Sound->GetPathName(), bPlayed ? TEXT("plays") : TEXT("does not play") );
 			return 1;
 		}
 		if( ParseCommand( &Str, TEXT("PLAY") ) )
