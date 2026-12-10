@@ -37,6 +37,7 @@ enum
 #define UC1_DECODED_BUDGET		(96<<20)
 
 #define UC1_METRES_PER_UNIT		0.01875f	// Unreal units to DirectSound's metres (TU 0x00049d80)
+#define UC1_DOPPLER_MAX_SPEED	23622.047f	// a listener faster than this leaves the cues' velocities as they are (TU 0x0004b63b)
 #define UC1_OCCLUSION_FACTOR	0.35f		// an occluded source's radius factor (TU 0x00049d80)
 #define UC1_RADIUS_MULTIPLIER	10.f		// a sound is heard up to ten times its radius (TU 0x0040d434)
 #define UC1_LISTENER_ROLLOFF	0.5f		// IDirectSound_SetRolloffFactor(0.5) in SetViewport (TU 0x0004c070)
@@ -106,6 +107,7 @@ struct FUC1Source
 	FLOAT		BufferMB;
 	FVector		Position;
 	FLOAT		MinDistance;
+	FVector		Velocity;		// the 3D velocity UC1 gave the cue (OpenAL axes, metres per second)
 };
 
 // A music cue (PlayMusic): its wave streamed from its own file.
@@ -650,6 +652,8 @@ static void UpdateVoice( FUC1AudioState* S, FUC1CueInst& Inst, INT TrackIndex, D
 	GAL.alSourcef( V.Source, AL_GAIN, MBToGain( MB ) );
 	GAL.alSourcef( V.Source, AL_PITCH, Clamp( appPow( 2.f, (Snd.Pitch + P.VarPitch + EventsValue( T, P, EV_SetPitch, Elapsed ))/1200.f ), 0.01f, 16.f ) );
 	GAL.alSource3f( V.Source, AL_POSITION, Pos.X, Pos.Y, Pos.Z );
+	FVector Vel = Inst.b3D && Inst.Source>=0 && Inst.Source<S->Sources.Num() ? S->Sources(Inst.Source).Velocity : FVector(0,0,0);
+	GAL.alSource3f( V.Source, AL_VELOCITY, Vel.X, Vel.Y, Vel.Z );
 }
 
 static void StartTrack( FUC1AudioState* S, FUC1CueInst& Inst, INT TrackIndex, DOUBLE Now )
@@ -1047,7 +1051,9 @@ UBOOL UUC1ALAudioSubsystem::Init()
 	UC2ALWatchAppBackground( S->Device, 1 );
 	S->T0 = appSeconds();
 	GAL.alDistanceModel( AL_NONE );		// DirectSound's distance law is computed in UpdateVoice
-	GAL.alDopplerFactor( 0.f );
+	// DirectSound's Doppler: factor 1 (the listener's default and every sound's 3D record) and OpenAL's speed of sound,
+	// DirectSound's; the listener stays still (TU 0x0004d060) and Update gives each 3D cue a velocity.
+	GAL.alDopplerFactor( 1.f );
 	S->bLoopPoints = GAL.alIsExtensionPresent( "AL_SOFT_loop_points" );
 
 	// The voice pool and the four music sources.
@@ -1457,6 +1463,7 @@ UBOOL UUC1ALAudioSubsystem::PlaySound( AActor* Actor, INT Id, USound* Sound, FVe
 	Src.FadeMode		= FadeInTime>0.f ? FADE_In : FADE_None;
 	Src.Volume			= (Flags & SF_Music) ? MusicVolume : Volume;
 	Src.Started			= 1;
+	Src.Velocity		= FVector(0,0,0);	// a new cue starts still (DirectSound's default)
 	Src.Paused			= 0;
 	Src.ViewportIndex	= v;
 	Src.BufferMB		= CalcVolumeMB( Src.FadeMode==FADE_In ? 0.f : Src.Volume );
@@ -2031,6 +2038,14 @@ void UUC1ALAudioSubsystem::Update( FSceneNode* SceneNode )
 		}
 		Src.Priority = SoundPriority( Viewport, Src.Location, Src.Volume, Src.ZoneRadius, Src.Flags );
 		PlaceSource( S, Src );
+		// TU 0x0004b5b7: a 3D cue's velocity is the listener's minus its actor's, in world axes with X negated (not
+		// turned like its position), in metres per second, mapped to OpenAL's axes as the position is; it stays as
+		// it is while the listener moves faster than UC1_DOPPLER_MAX_SPEED.
+		if( !(Src.Flags & SF_No3D) && S->ListenerVelocity[v].Size() < UC1_DOPPLER_MAX_SPEED )
+		{
+			FVector Rel = S->ListenerVelocity[v] - (Src.Actor ? Src.Actor->Velocity : FVector(0,0,0));
+			Src.Velocity = FVector( -Rel.X, Rel.Y, -Rel.Z ) * UC1_METRES_PER_UNIT;
+		}
 		FUC1CueInst* Inst = Src.Inst ? FindInst( S, Src.Inst ) : NULL;
 		if( Inst )
 			for( INT t=0; t<Inst->Tracks.Num(); t++ )
