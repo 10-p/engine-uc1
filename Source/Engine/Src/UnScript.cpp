@@ -688,15 +688,13 @@ void AActor::execLinkMesh( FFrame& Stack, RESULT_DECL )
 	P_GET_UBOOL_OPTX( bKeepAnim, 0);
 	P_FINISH;	
 
+	// TU 0x00175c80: with bKeepAnim the new skeletal mesh's instance for this actor takes the new mesh. That instance
+	// is a new one (MeshGetInstance, TU 0x00118ca0, replaces an instance of another mesh): the animation is not kept.
 	if ( Mesh != NewMesh )
 	{
-		if( NewMesh && NewMesh->IsA(USkeletalMesh::StaticClass()) )
-		{
-			//#Skel - Other subclasses need specific setmesh to update meshinstances properly.
-			if( bKeepAnim )
-				((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetMesh( NewMesh ); 
-		}
 		Mesh = NewMesh;
+		if( NewMesh && NewMesh->IsA(USkeletalMesh::StaticClass()) && bKeepAnim )
+			((USkeletalMeshInstance*)NewMesh->MeshGetInstance(this))->SetMesh( NewMesh );
 		// UC1's LinkMesh (TU 0x00175c80) leaves the head's bone scale alone: UC1's Pawn has no HeadScale default
 		// (0), which SetHeadScale would apply to the 'head' bone.
 	}

@@ -877,7 +877,9 @@ void UxUtil::execFindPlayerRecord( FFrame& Stack, RESULT_DECL )
 
 // Keeps the number of distinct characters a level loads within Info.MaxLoadedPlayerRecords. A record not loaded yet
 // outside a profile game is either added to Info.LoadedPlayerRecords or, when the slots are full or must stay free for
-// the species not loaded yet, given the look of the closest loaded record (the cached record changes).
+// the species not loaded yet, given the look of the closest loaded record (the first at the smallest distance; the
+// cached record changes). The TU returns the empty record for an empty cache only and reads any other index
+// unchecked; here every index out of range gets it.
 // TU 0x002174f0
 void UxUtil::execCheckLoadLimits( FFrame& Stack, RESULT_DECL )
 {
@@ -889,7 +891,7 @@ void UxUtil::execCheckLoadLimits( FFrame& Stack, RESULT_DECL )
 
     UCachePlayers* Cache = GetPlayerCache();
 
-    if( !Cache->Records.IsValidIndex(Index) )
+    if( !Cache->Records.IsValidIndex(Index) )	// TU 0x002175bc
     {
         CopyRecord( (FPlayerRecord*)Result, (FPlayerRecord*)NULL );
         return;
@@ -919,6 +921,7 @@ void UxUtil::execCheckLoadLimits( FFrame& Stack, RESULT_DECL )
             }
         }
 
+        // TU 0x002176fe
         if( Info->NumLoadedPlayerRecords == Info->MaxLoadedPlayerRecords )
         {
             SubstitutePlayerRecord( Record, Cache->Records(Closest) );
@@ -943,6 +946,7 @@ void UxUtil::execCheckLoadLimits( FFrame& Stack, RESULT_DECL )
                 }
             }
 
+            // TU 0x002177c5
             if( !bAllSpeciesLoaded && bSpeciesLoaded && Info->MaxLoadedPlayerRecords - Info->NumLoadedPlayerRecords <= MissingSpecies )
             {
                 SubstitutePlayerRecord( Record, Cache->Records(Closest) );
