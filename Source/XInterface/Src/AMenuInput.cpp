@@ -188,7 +188,7 @@ void AMenuBase::ScanCandidates( UStruct* Struct, BYTE* Base, INT Dir, FMenuActiv
 				if( Best == E )
 				{
 					BestProp = *It;
-					if( IsMenuClass( *It, N.MenuCheckBox ) )
+					if( IsMenuClass( (void*)E, N.MenuCheckBox ) )
 						BestCheckBox = E;
 				}
 			}
@@ -466,6 +466,11 @@ void AMenuBase::EditBoxSelect( FMenuEditBox* W, FName PropName )
 	unguard;
 }
 
+// The Xbox C runtime's character classes for the 8-bit keys an edit box receives (its wide-character table).
+static UBOOL MenuIsSpace( TCHAR c ) { return (c >= 0x09 && c <= 0x0d) || c == 0x20 || c == 0xa0; }
+static UBOOL MenuIsDigit( TCHAR c ) { return (c >= '0' && c <= '9') || c == 0xb2 || c == 0xb3 || c == 0xb9; }
+static UBOOL MenuIsAlpha( TCHAR c ) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0xc0 && c <= 0xff && c != 0xd7 && c != 0xf7); }
+
 // A typed character: backspace or an accepted character; true for every printable character (TU 0x00208690).
 UBOOL AMenuBase::EditBoxChar( FMenuEditBox* W, BYTE Key )
 {
@@ -474,18 +479,19 @@ UBOOL AMenuBase::EditBoxChar( FMenuEditBox* W, BYTE Key )
 		return 0;
 	if( c == 8 )
 	{
-		if( W->Blurred.Text.Len() >= 1 )
-			W->Blurred.Text = W->Blurred.Text.Left( W->Blurred.Text.Len() - 1 );
+		if( W->Blurred.Text.Len() < 1 )
+			return 1;
+		W->Blurred.Text = W->Blurred.Text.Left( W->Blurred.Text.Len() - 1 );
 	}
 	else
 	{
 		if( W->MaxLength != 0 && W->Blurred.Text.Len() >= W->MaxLength )
 			return 1;
-		if( W->bNoSpaces && appIsSpace( c ) )
+		if( W->bNoSpaces && MenuIsSpace( c ) )
 			return 1;
-		if( W->FilterMode == FM_Alpha && appIsDigit( c ) )
+		if( W->FilterMode == FM_Alpha && MenuIsDigit( c ) )
 			return 1;
-		if( W->FilterMode == FM_Numeric && appIsAlpha( c ) )
+		if( W->FilterMode == FM_Numeric && MenuIsAlpha( c ) )
 			return 1;
 		W->Blurred.Text += FString::Printf( TEXT("%c"), c );
 	}
@@ -889,6 +895,8 @@ void AMenuBase::execHandleInputMouseDown( FFrame& Stack, RESULT_DECL )
 {
 	guard(AMenuBase::execHandleInputMouseDown);
 	P_FINISH;
+	if( !bAcceptInput )
+		return;
 	const FMenuNames& N = MenuNames();
 	UBOOL bDouble = ClickTime < DoubleClickTime && LastClickWidget() == FocusWidget();
 	if( !bDouble )
@@ -899,7 +907,9 @@ void AMenuBase::execHandleInputMouseDown( FFrame& Stack, RESULT_DECL )
 	MouseRepeatDelayCurrent = MouseRepeatDelayInitial;
 	ClickWidget = (PTRINT)W;
 	Select( W, FocusStruct() );
-	if( FocusWidget() == W && bDouble )
+	// The double click goes to the widget focused after the click.
+	W = FocusWidget();
+	if( W && bDouble )
 		DispatchCallback( W->OnDoubleClick, N.OnDoubleClick, FocusStruct() ? FocusStruct()->GetFName() : NAME_None, W->ContextID );
 	if( IsMenuClass( FocusStruct(), N.MenuScrollBar ) || IsMenuClass( FocusStruct(), N.MenuBindingBox ) )
 		MouseRepeatDelayCurrent = 0.f;
@@ -911,8 +921,10 @@ void AMenuBase::execHandleInputMouseUp( FFrame& Stack, RESULT_DECL )
 {
 	guard(AMenuBase::execHandleInputMouseUp);
 	P_FINISH;
+	if( !bAcceptInput )
+		return;
 	FMenuActiveWidget* W = FocusWidget();
-	if( W && IsMenuClass( FocusStruct(), MenuNames().MenuScrollBar ) && ((FMenuScrollBar*)W)->bSelected )
+	if( W && FocusStruct() && IsMenuClass( FocusStruct(), MenuNames().MenuScrollBar ) && ((FMenuScrollBar*)W)->bSelected )
 		Select( W, FocusStruct() );
 	MouseRepeatDelayCurrent = 0.f;
 	unguardexec;

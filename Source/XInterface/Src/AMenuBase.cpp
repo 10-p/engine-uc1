@@ -326,15 +326,14 @@ void AMenuBase::FixServerList( AMenuBase* Menu )
 }
 
 // The Title Update closes MenuConnectionFailed instead of running its script OnAButton when it was called from the
-// match-making menus; the rest is UObject::CallFunction (TU 0x00200580).
+// match-making menus; the call's parameters are still evaluated. The rest is UObject::CallFunction (TU 0x00200580).
 void AMenuBase::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 {
 	guard(AMenuBase::CallFunction);
 	const FMenuNames& N = MenuNames();
-	if( MenuNamed(this,N.MenuConnectionFailed) && Function->GetFName() == N.OnAButton && PreviousMenu
-	&&	Function->NumParms == 0 )
+	UBOOL Skip = 0;
+	if( MenuNamed(this,N.MenuConnectionFailed) && Function->GetFName() == N.OnAButton && PreviousMenu )
 	{
-		UBOOL Skip = 0;
 		if( MenuNamed(PreviousMenu,N.MenuMatchMakingMatchDetails) )
 			Skip = 1;
 		else if( MenuNamed(PreviousMenu,N.MenuMatchMakingAvailableMatches) )
@@ -344,14 +343,43 @@ void AMenuBase::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 			Skip = 1;
 		}
 		if( Skip )
-		{
 			CloseMenu();
-			// OnAButton has no parameters: step over EX_EndFunctionParms as the call would.
-			P_FINISH;
-			return;
+	}
+	if( !Skip || Function->iNative || (Function->FunctionFlags & FUNC_Native) )
+	{
+		Super::CallFunction( Stack, Result, Function );
+		return;
+	}
+	// A skipped script function: evaluate its parameters as the call would, without running it.
+	if( Function->PropertiesSize == 0 )
+	{
+		Stack.Code++;
+		return;
+	}
+	BYTE* Frame = (BYTE*)appAlloca( Function->PropertiesSize );
+	appMemzero( Frame, Function->PropertiesSize );
+	struct { UProperty* Property; BYTE* PropAddr; } Outs[MAX_FUNC_PARMS], *Out = Outs;
+	for( UProperty* Property=(UProperty*)Function->Children; *Stack.Code!=EX_EndFunctionParms; Property=(UProperty*)Property->Next )
+	{
+		GPropAddr = NULL;
+		GPropObject = NULL;
+		Stack.Step( Stack.Object, Frame + Property->Offset );
+		if( (Property->PropertyFlags & CPF_OutParm) && GPropAddr )
+		{
+			Out->PropAddr = GPropAddr;
+			Out->Property = Property;
+			Out++;
+			if( GPropObject )
+				GPropObject->NetDirty( GProperty );
 		}
 	}
-	Super::CallFunction( Stack, Result, Function );
+	Stack.Code++;
+	if( *Stack.Code == EX_DebugInfo )
+		Stack.Step( Stack.Object, NULL );
+	while( --Out >= Outs )
+		Out->Property->CopyCompleteValue( Out->PropAddr, Frame + Out->Property->Offset );
+	for( UProperty* Destruct=Function->ConstructorLink; Destruct; Destruct=Destruct->ConstructorLinkNext )
+		Destruct->DestroyValue( Frame + Destruct->Offset );
 	unguard;
 }
 

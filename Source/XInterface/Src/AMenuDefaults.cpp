@@ -242,11 +242,11 @@ static UProperty* FindStructField( UStruct* Struct, FName Name )
 	return NULL;
 }
 
-// Copies From into the zero members of To, element by element.
-static void CopySubWidget( UProperty* From, UProperty* To, INT Count, BYTE* Base )
+// Copies From into the zero members of To, element by element, as the property Prop.
+static void CopySubWidget( UProperty* Prop, UProperty* From, UProperty* To, INT Count, BYTE* Base )
 {
 	for( INT i=0; i<Count; i++ )
-		CopyIfZero( From, Base + To->Offset + i*From->ElementSize, Base + From->Offset + i*From->ElementSize );
+		CopyIfZero( Prop, Base + To->Offset + i*From->ElementSize, Base + From->Offset + i*From->ElementSize );
 }
 
 // Fills a widget's states from each other, Blurred -> Focused, Blurred -> SelectedBlurred, SelectedBlurred ->
@@ -269,18 +269,18 @@ static void CopySubWidgetsIn( UProperty* Prop, BYTE* Base )
 	if( Blurred )
 	{
 		if( Focused )
-			CopySubWidget( Blurred, Focused, Focused->ArrayDim, Base );
+			CopySubWidget( Blurred, Blurred, Focused, Focused->ArrayDim, Base );
 		if( SelectedBlurred )
-			CopySubWidget( Blurred, SelectedBlurred, Blurred->ArrayDim, Base );
+			CopySubWidget( SelectedBlurred, Blurred, SelectedBlurred, Blurred->ArrayDim, Base );
 	}
 	if( SelectedFocused && SelectedBlurred )
-		CopySubWidget( SelectedBlurred, SelectedFocused, SelectedFocused->ArrayDim, Base );
+		CopySubWidget( SelectedBlurred, SelectedBlurred, SelectedFocused, SelectedFocused->ArrayDim, Base );
 	if( !BackgroundBlurred || BackgroundFocused )
 	{
 		if( BackgroundBlurred )
-			CopySubWidget( BackgroundBlurred, BackgroundFocused, BackgroundFocused->ArrayDim, Base );
+			CopySubWidget( BackgroundBlurred, BackgroundBlurred, BackgroundFocused, BackgroundFocused->ArrayDim, Base );
 		if( BackgroundFocused && BackgroundSelected )
-			CopySubWidget( BackgroundFocused, BackgroundSelected, BackgroundSelected->ArrayDim, Base );
+			CopySubWidget( BackgroundFocused, BackgroundFocused, BackgroundSelected, BackgroundSelected->ArrayDim, Base );
 	}
 	for( TFieldIterator<UProperty> It(S); It; ++It )
 		for( INT i=0; i<It->ArrayDim; i++ )
@@ -350,7 +350,7 @@ void AMenuBase::ApplyStylesAndDefaults( UStruct* Struct, BYTE* Base )
 static void FillSpriteDefaults( FMenuSprite* S )
 {
 	if( !S->WidgetTexture )
-		S->WidgetTexture = (UMaterial*)UObject::StaticFindObject( UMaterial::StaticClass(), ANY_PACKAGE, TEXT("DefaultTexture") );
+		S->WidgetTexture = (UMaterial*)UObject::StaticFindObject( UTexture::StaticClass(), ANY_PACKAGE, TEXT("DefaultTexture") );
 	if( S->ScaleX == 0.f )
 		S->ScaleX = 1.f;
 	if( S->ScaleY == 0.f )
@@ -469,10 +469,10 @@ void AMenuBase::FillDefaults( UStruct* Struct, BYTE* Base )
 	Title Update fixes and Spawned.
 -----------------------------------------------------------------------------*/
 
-// A property of a class found by name, case-insensitively (TU 0x00200910).
+// A struct property of a class found by name, case-insensitively (TU 0x00200910).
 static UProperty* FindPropertyByString( UClass* Class, const TCHAR* Name )
 {
-	for( TFieldIterator<UProperty> It(Class); It; ++It )
+	for( TFieldIterator<UStructProperty> It(Class); It; ++It )
 		if( appStricmp( It->GetName(), Name ) == 0 )
 			return *It;
 	return NULL;
@@ -496,9 +496,10 @@ void AMenuBase::ApplyTitleUpdateFixes()
 				BeginState = *It;
 				break;
 			}
-		// The Xbox writes F0 42 over the high half of 15.0f (00 00 70 41) at bytes 0x54..0x55.
-		if( BeginState && BeginState->Script.Num() > 0x55 && BeginState->Script(0x51) == EX_FloatConst
-		&&	*(FLOAT*)&BeginState->Script(0x52) == 15.f )
+		// The Xbox writes F0 42 over the high half of 15.0f (00 00 70 41) at bytes 0x54..0x55; every later spawn
+		// finds 120.0f there already.
+		FLOAT* Literal = BeginState && BeginState->Script.Num() > 0x55 && BeginState->Script(0x51) == EX_FloatConst ? (FLOAT*)&BeginState->Script(0x52) : NULL;
+		if( Literal && (*Literal == 15.f || *Literal == 120.f) )
 		{
 			BeginState->Script(0x54) = 0xf0;
 			BeginState->Script(0x55) = 0x42;

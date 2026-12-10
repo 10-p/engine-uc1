@@ -77,16 +77,16 @@ static void DrawTileStretched( UCanvas* C, UMaterial* Material, const FLOAT* Box
 	}
 }
 
-// An additive box over normalised bounds, for the DrawRenderBounds and DrawScrollAreas debug modes
-// (TU 0x00205680 tail, 0x00204600).
+// An additive box over normalised bounds, for the DrawRenderBounds and DrawScrollAreas debug modes; the boxes of
+// widgets drawn by type are not scaled by ResScale (TU 0x00205680 tail, 0x00205a20 tail, 0x00204600).
 void AMenuBase::DrawDebugBox( UCanvas* C, FLOAT X1, FLOAT Y1, FLOAT X2, FLOAT Y2, UBOOL bResScale )
 {
-	FLOAT SX = C->ClipX * ResScaleX, SY = C->ClipY * ResScaleY;
+	FLOAT SX = bResScale ? C->ClipX * ResScaleX : C->ClipX, SY = bResScale ? C->ClipY * ResScaleY : C->ClipY;
 	C->CurX = X1 * SX;
 	C->CurY = Y1 * SY;
 	C->Color = FColor(255,255,255,128);
 	C->Style = STY_Additive;
-	UMaterial* Texture = (UMaterial*)StaticFindObject( UMaterial::StaticClass(), ANY_PACKAGE, TEXT("DefaultTexture") );
+	UMaterial* Texture = (UMaterial*)StaticFindObject( UTexture::StaticClass(), ANY_PACKAGE, TEXT("DefaultTexture") );
 	C->DrawTile( Texture, C->OrgX + C->CurX, C->OrgY + C->CurY, (X2 - X1) * SX, (Y2 - Y1) * SY, 0, 0, 128, 128, C->Z, C->Color.Plane(), FPlane(0,0,0,0) );
 }
 
@@ -378,10 +378,12 @@ void AMenuBase::DrawMenuDecoText( UCanvas* C, FMenuDecoText* D )
 	FLOAT X = C->ClipX * D->PosX;
 	FLOAT Y = C->ClipY * D->PosY;
 	INT First = Max( 0, D->CurrentRow - D->RowCount + 1 );
-	TCHAR Row[257];
-	for( INT r=First; r<D->CurrentRow && r<D->Text->Rows.Num(); r++ )
+	// Rows are copied with appStrncpy (0x002042d0): at most 255 characters, and the typed row up to CurrentColumn.
+	TCHAR Row[256];
+	INT r;
+	for( r=First; r<D->CurrentRow; r++ )
 	{
-		appStrncpy( Row, *D->Text->Rows(r), 257 );
+		appStrncpy( Row, *D->Text->Rows(r), 256 );
 		if( D->bCapitalizeText )
 			for( TCHAR* c=Row; *c; c++ )
 				*c = appToUpper( *c );
@@ -390,11 +392,10 @@ void AMenuBase::DrawMenuDecoText( UCanvas* C, FMenuDecoText* D )
 		C->ClippedPrint( Font, SX, SY, 0, Row );
 		Y += CH;
 	}
-	if( D->CurrentRow >= D->Text->Rows.Num() )
+	if( r >= D->Text->Rows.Num() )
 		return;
-	const FString& Current = D->Text->Rows(D->CurrentRow);
-	INT Count = Min( D->CurrentColumn + 1, 256 );
-	appStrncpy( Row, *Current, Min( Count, Current.Len() ) + 1 );
+	const FString& Current = D->Text->Rows(r);
+	appStrncpy( Row, *Current, Min( D->CurrentColumn + 1, 256 ) );
 	if( D->bCapitalizeText )
 		for( TCHAR* c=Row; *c; c++ )
 			*c = appToUpper( *c );
@@ -404,10 +405,10 @@ void AMenuBase::DrawMenuDecoText( UCanvas* C, FMenuDecoText* D )
 	INT XL = 0, YL = 0;
 	C->ClippedStrLen( Font, SX, SY, XL, YL, Row );
 	FLOAT CursorX = X + XL;
-	if( Current.Len() - 1 <= D->CurrentColumn )
+	if( Current.Len() != 0 && D->CurrentColumn >= Current.Len() )
 		CursorX += CW * D->CursorOffset;
 	if( D->bShowCursor && WhiteTexture )
-		C->DrawTile( WhiteTexture, C->OrgX + CursorX, C->OrgY + Y, CW * D->CursorScale, CH * D->CursorScale, 0, 0, 1, 1, C->Z, D->DrawColor.Plane(), FPlane(0,0,0,0) );
+		C->DrawTile( WhiteTexture, CursorX, Y, CW * D->CursorScale, CH * D->CursorScale, 0, 0, 1, 1, C->Z, D->DrawColor.Plane(), FPlane(0,0,0,0) );
 }
 
 /*-----------------------------------------------------------------------------
@@ -590,7 +591,7 @@ void AMenuBase::DrawMenuLayer( UCanvas* C, FMenuLayer* L )
 	}
 	if( !L->Layer )
 	{
-		UClass* LayerClass = Cast<UClass>( StaticLoadObject( UClass::StaticClass(), NULL, *L->MenuClassName, NULL, LOAD_NoWarn, NULL ) );
+		UClass* LayerClass = Cast<UClass>( StaticLoadObject( UClass::StaticClass(), NULL, *L->MenuClassName, NULL, 0, NULL ) );
 		if( !LayerClass )
 		{
 			L->bHidden = 1;
@@ -619,7 +620,7 @@ void AMenuBase::DrawMenuActor( UCanvas* C, FMenuActor* A )
 		C->SetScreenLight( i, A->Lights(i).Position, A->Lights(i).Color, A->Lights(i).Radius );
 	for( ; i<8; i++ )
 		C->SetScreenLight( i, FVector(0,0,0), FColor(0,0,0,0), 0.f );
-	C->DrawActor( A->Actor, 0, 1, A->FOV );
+	C->DrawScreenActor( A->Actor, 0, 1, A->FOV );
 }
 
 /*-----------------------------------------------------------------------------
@@ -627,7 +628,7 @@ void AMenuBase::DrawMenuActor( UCanvas* C, FMenuActor* A )
 -----------------------------------------------------------------------------*/
 
 // The normalised bounds a renderer drew become the widget's ActiveArea (TU 0x00205680 tail).
-void AMenuBase::FinishActiveArea( UCanvas* C, FMenuActiveWidget* W, FRenderBounds& B )
+void AMenuBase::FinishActiveArea( UCanvas* C, FMenuActiveWidget* W, FRenderBounds& B, UBOOL bResScale )
 {
 	W->ActiveArea.X1 = B.X1;
 	W->ActiveArea.Y1 = B.Y1;
@@ -636,7 +637,7 @@ void AMenuBase::FinishActiveArea( UCanvas* C, FMenuActiveWidget* W, FRenderBound
 	W->ActiveArea.PosX = (W->ActiveArea.X2 + W->ActiveArea.X1) * 0.5f;
 	W->ActiveArea.PosY = (W->ActiveArea.Y2 + W->ActiveArea.Y1) * 0.5f;
 	if( DrawRenderBounds )
-		DrawDebugBox( C, B.X1, B.Y1, B.X2, B.Y2, 1 );
+		DrawDebugBox( C, B.X1, B.Y1, B.X2, B.Y2, bResScale );
 }
 
 // Draws a widget of one of UC1's own struct types; false for any other (TU 0x00205680).
@@ -662,7 +663,7 @@ UBOOL AMenuBase::DrawWidgetByName( UCanvas* C, FMenuWidgetBase* W, FName StructN
 	else if( StructName == N.MenuBindingBox )	DrawBindingBox( C, (FMenuBindingBox*)W, B );
 	else
 		return 0;
-	FinishActiveArea( C, (FMenuActiveWidget*)W, B );
+	FinishActiveArea( C, (FMenuActiveWidget*)W, B, 1 );
 	return 1;
 }
 
@@ -675,11 +676,10 @@ void AMenuBase::DrawWidgetByType( UCanvas* C, FMenuWidgetBase* W, UStructPropert
 	if( IsMenuClass( Prop, N.MenuSprite ) )				{ DrawMenuSprite( C, (FMenuSprite*)W, B ); return; }
 	if( IsMenuClass( Prop, N.MenuText ) )				{ DrawMenuText( C, (FMenuText*)W, B ); return; }
 	if( IsMenuClass( Prop, N.MenuDecoText ) )			{ DrawMenuDecoText( C, (FMenuDecoText*)W ); return; }
+	// Edit boxes and enums derive from MenuButtonText and are drawn as text buttons here.
 	if( IsMenuClass( Prop, N.MenuBindingBox ) )			DrawBindingBox( C, (FMenuBindingBox*)W, B );
 	else if( IsMenuClass( Prop, N.MenuButtonSprite ) )	DrawButtonSprite( C, (FMenuButtonSprite*)W, B );
-	else if( IsMenuClass( Prop, N.MenuButtonText ) && !IsMenuClass( Prop, N.MenuButtonEnum ) )
-		DrawButtonText( C, (FMenuButtonText*)W, B );
-	else if( IsMenuClass( Prop, N.MenuButtonEnum ) )	DrawButtonEnum( C, (FMenuButtonEnum*)W, B );
+	else if( IsMenuClass( Prop, N.MenuButtonText ) )	DrawButtonText( C, (FMenuButtonText*)W, B );
 	else if( IsMenuClass( Prop, N.MenuCheckBoxSprite ) )	DrawCheckBoxSprite( C, (FMenuCheckBoxSprite*)W, B );
 	else if( IsMenuClass( Prop, N.MenuCheckBoxText ) )	DrawCheckBoxText( C, (FMenuCheckBoxText*)W, B );
 	else if( IsMenuClass( Prop, N.MenuStringList ) )	{ DrawStringList( C, (FMenuStringList*)W ); return; }
@@ -687,7 +687,7 @@ void AMenuBase::DrawWidgetByType( UCanvas* C, FMenuWidgetBase* W, UStructPropert
 	else if( IsMenuClass( Prop, N.MenuActor ) )			{ DrawMenuActor( C, (FMenuActor*)W ); return; }
 	else
 		return;
-	FinishActiveArea( C, (FMenuActiveWidget*)W, B );
+	FinishActiveArea( C, (FMenuActiveWidget*)W, B, 0 );
 }
 
 // Draws the widgets of one pass, base classes first; returns whether a widget waits for a later pass

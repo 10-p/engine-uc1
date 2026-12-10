@@ -54,7 +54,7 @@
 	UBOOL DrawPass( UCanvas* C, UStruct* Struct, BYTE* Base, INT Pass );
 	UBOOL DrawWidgetByName( UCanvas* C, FMenuWidgetBase* W, FName StructName );
 	void DrawWidgetByType( UCanvas* C, FMenuWidgetBase* W, UStructProperty* Prop );
-	void FinishActiveArea( UCanvas* C, FMenuActiveWidget* W, FRenderBounds& B );
+	void FinishActiveArea( UCanvas* C, FMenuActiveWidget* W, FRenderBounds& B, UBOOL bResScale );
 	void DrawDebugBox( UCanvas* C, FLOAT X1, FLOAT Y1, FLOAT X2, FLOAT Y2, UBOOL bResScale );
 	UBOOL ShowAsFocused( FMenuActiveWidget* W );
 	void DrawMenuSprite( UCanvas* C, FMenuSprite* S, FRenderBounds& B );
