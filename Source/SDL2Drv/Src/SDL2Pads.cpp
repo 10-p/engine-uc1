@@ -672,7 +672,7 @@ UBOOL USDL2Client::PadExec( const TCHAR* Cmd, FOutputDevice& Ar )
             }
             TickRumble();
         }
-        return 0;
+        return 1;
     }
     else if( ParseCommand( &Str, TEXT("PADS") ) )
     {

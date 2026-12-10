@@ -1,0 +1,47 @@
+# The pads in UC1's menu level, where the level merges the four pads into the one viewport: each pad's events reach
+# it and take its pad index, the repeat of a held button, a stick past 0.4 and back, the rumble table.
+#   tools/dev/inputtest/run.sh <run-tree> pads-menu.scen <out-dir> 'MenuLevel?Menu=XInterfaceCommon.MenuPreBeginMain' -windowed
+#   tools/dev/inputtest/check.py pads-menu <out-dir>/game.log
+waitlog LoadMap: MenuLevel
+sleep 4
+log mark attach
+pad 0 attach
+sleep 0.5
+pad 1 attach
+sleep 0.5
+log mark press-a-0
+pad 0 button a 1
+sleep 0.15
+pad 0 button a 0
+sleep 0.3
+log mark press-b-1
+pad 1 button b 1
+sleep 0.15
+pad 1 button b 0
+sleep 0.3
+log mark hold-down-0
+pad 0 button dpdown 1
+sleep 0.65
+pad 0 button dpdown 0
+sleep 0.3
+log mark trigger-1
+pad 1 axis righttrigger 3855
+sleep 0.2
+pad 1 axis righttrigger 3984
+sleep 0.2
+pad 1 axis righttrigger 0
+sleep 0.3
+log mark stick-0
+pad 0 axis leftx 12780
+sleep 0.2
+pad 0 axis leftx 16384
+sleep 0.2
+pad 0 axis leftx 0
+sleep 0.3
+log mark rumble
+rumble 0 Damage
+sleep 0.5
+log mark keys
+exec KEYBINDING Joy8
+exec KEYBINDING W
+log mark end

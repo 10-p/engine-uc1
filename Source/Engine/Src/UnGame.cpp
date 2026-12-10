@@ -1158,10 +1158,14 @@ void UGameEngine::NotifyLevelChange()
 		for( INT x = 0 ; x < Client->Viewports.Num() ; x++ )
 			Client->Viewports(x)->bRenderCinematics = 0;
 
-	// gam ---
-    if( Client && Client->Viewports.Num() && Client->Viewports(0)->Console )
-		CastChecked<UConsole>(Client->Viewports(0)->Console)->eventPreLevelChange();
-    // --- gam
+	// Every player's console, then the client, which stops the pads' rumble (TU 0x000ef080).
+    if( Client )
+	{
+		for( INT i=0; i<Client->Viewports.Num(); i++ )
+			if( Client->Viewports(i)->Console )
+				CastChecked<UConsole>(Client->Viewports(i)->Console)->eventPreLevelChange();
+		Client->Exec( TEXT("NOTIFY_LEVEL_CHANGE"), *GLog );
+	}
 
     // sjs ---
     if ( Audio )
