@@ -1985,6 +1985,14 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	unguard;
 #endif
 
+	// UC1 sends PostLinearize to every actor of a loaded level (UGameEngine::LoadMap, TU 0x000f9640; after a linear
+	// load, TU 0x000f36d0), before its players log in: on a console a team game makes its teams there.
+	guard(PostLinearize);
+	for( INT i=0; i<GLevel->Actors.Num(); i++ )
+		if( GLevel->Actors(i) && !GLevel->Actors(i)->bDeleteMe )
+			GLevel->Actors(i)->eventPostLinearize();
+	unguard;
+
 	// Client init.
 	guard(ClientInit);
 	if( Client )
