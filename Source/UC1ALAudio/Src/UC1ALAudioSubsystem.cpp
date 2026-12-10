@@ -1174,8 +1174,10 @@ void UUC1ALAudioSubsystem::Destroy()
 		}
 		if( CueLog && !FName::SafeSuppressed(NAME_DevSound) )
 			Exec( TEXT("UC1AUDIO STATS") );
+		// The cue handles go with the cue table (a group's or procedural sound's handle is its member's).
 		for( TObjectIterator<USound> It; It; ++It )
-			It->SetHandle( 0 );
+			if( It->GetClass()==USound::StaticClass() )
+				It->SetHandle( 0 );
 		for( INT i=0; i<S->WaveBanks.Num(); i++ )
 			delete S->WaveBanks(i);
 		delete S->Bank;
