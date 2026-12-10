@@ -87,7 +87,8 @@ Every Linux and Windows preset also builds the command-line tool, headless (no r
 (`./ucc-bin server "DM-Antalus?game=XGame.xDeathMatch" -port=7777`) and the commandlets but `make` and the editor
 ones (no Editor target is built); it reads `UC.ini` and writes `ucc.log`. `ucc-bin verifyclasses` loads the
 packages with native classes and lists every class whose script size is not its C++ size (`Native class layout:`
-warnings; exit code 1 when there is one), which a 64-bit game would stop on at load. SIGTERM (Linux) or the console's
+warnings; exit code 1 when there is one), which a 64-bit game would stop on at load. `ucc-bin loadpackages <package>...`
+loads every object of each package, bulk data included, and logs how many it loaded (a load error stops it). SIGTERM (Linux) or the console's
 Ctrl-C (Windows) asks a server to exit cleanly.
 
 The Linux binaries carry the RUNPATH `.` and nothing else (CMake's build RPATH is off): they find `libopenal.so` and

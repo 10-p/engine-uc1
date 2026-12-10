@@ -342,6 +342,24 @@ printf("INTEL_ORDER32() test %s.\n", x == 0x1000000 ? "succeeded" : "failed");
 			Warn.Logf( TEXT("%i native classes checked: %s"), GLayoutChecked, GLayoutMismatches ? TEXT("layout mismatches found (the \"Native class layout\" warnings)") : TEXT("all layouts match") );
 			ErrorLevel = GLayoutMismatches ? 1 : 0;
 		}
+		else if( Token==TEXT("LOADPACKAGES") )
+		{
+			// `ucc loadpackages <package>...` loads every object of each package, bulk data included, as the game would.
+			GIsEditor = 0;
+			FString Name;
+			const TCHAR* Parms = appCmdLine();
+			while( ParseToken( Parms, Name, 0 ) )
+			{
+				if( Name.Left(1)==TEXT("-") )
+					continue;
+				UObject* Package = UObject::LoadPackage( NULL, *Name, LOAD_NoFail );
+				INT Count = 0;
+				for( TObjectIterator<UObject> It; It; ++It )
+					if( It->IsIn( Package ) )
+						Count++;
+				Warn.Logf( TEXT("%s: %i objects loaded"), *Name, Count );
+			}
+		}
 		else if( Token==TEXT("HELP") )
 		{
 			ShowBanner( Warn );
