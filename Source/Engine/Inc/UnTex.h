@@ -77,7 +77,8 @@ enum ELODSet
 	LODSET_Interface   = 5,
 	LODSET_RenderMap   = 6,
 	LODSET_Lightmap    = 7,
-	LODSET_MAX         = 8,
+	LODSET_PlayerFace  = 8,	// UC1: player faces
+	LODSET_MAX         = 9,
 };
 // --- gam
 

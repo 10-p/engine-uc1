@@ -499,6 +499,19 @@ void UGameEngine::SetProgress( const TCHAR* CmdStr,  const TCHAR* Str1, const TC
 	    return;
 	APlayerController* Actor = Client->Viewports(0)->Actor;
 
+	// UC1 shows the progress in the console's current menu when it has SetProgress(string, string), e.g.
+	// VignetteConnecting (TU 0x000f0f90).
+	UConsole* Console = Actor->Player ? Cast<UConsole>(Actor->Player->Console) : NULL;
+	UFunction* MenuSetProgress = Console && Console->CurMenu ? Console->CurMenu->FindFunction( FName(TEXT("SetProgress")) ) : NULL;
+	if( MenuSetProgress )
+	{
+		struct { FString Str1, Str2; } Parms;
+		Parms.Str1 = Str1;
+		Parms.Str2 = Str2;
+		Console->CurMenu->ProcessEvent( MenuSetProgress, &Parms );
+		return;
+	}
+
 	if( Seconds < 0 )
 	    Seconds = ((APlayerController*)((APlayerController::StaticClass())->GetDefaultObject()))->ProgressTimeOut;
 
