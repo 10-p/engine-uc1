@@ -251,6 +251,11 @@ UBOOL FSDL2InputTest::Execute( USDL2Client* Client, const TCHAR* Line )
             Main->Exec( Cmd, *GLog );
         return 1;
     }
+    else if( ParseCommand(&Cmd,TEXT("RUMBLESTOP")) )
+    {
+        Client->StopFeedbackEffect( appAtoi( Cmd ) );
+        return 1;
+    }
     else if( ParseCommand(&Cmd,TEXT("RUMBLE")) )
     {
         FString Port;

@@ -107,10 +107,53 @@ def split(p):
     check(len(sp) == 2 and sp[1][4] > 0, 'FULLSCREENVIEWPORT -1: the split layout again', str(sp))
 
 
+def remap(v, scale, exp, ratemax):
+    v /= 32768.0
+    neg = v < 0
+    v = abs(v)
+    out = v * scale + v ** exp
+    return (-out if neg else out) * ratemax / (1 + scale)
+
+
+def mouse(p):
+    # The shipped look curve ([Engine.XBoxPlayerInput] HScale 0, HExponent 1, HLookRateMax 1500, V* 0/1/750), the
+    # default view (DefaultFOV 85) and MouseDegreesPerCount 0.06: Remap(axis) = rate * 0.06 * 65536/360 / (0.32 * 85).
+    k = 0.06 * 65536 / 360 / (0.32 * 85)
+    for part, axis, curve, counts in (('slow', 'aBaseX', (0, 1, 1500), 3), ('up', 'aBaseZ', (0, 1, 750), 6)):
+        lines = p.get(part, [])
+        rows = []
+        for l in lines:
+            m = re.match(r'axes vp=0 dt=(\S+) .*%s=(\S+)' % axis, l)
+            if m and float(m.group(2)):
+                rows.append((float(m.group(1)), float(m.group(2))))
+        ok = bool(rows)
+        for dt, a in rows:
+            want = counts / dt * k
+            got = remap(a, *curve)
+            ok = ok and abs(got - want) <= 0.01 * want + 0.5
+        check(ok, 'mouse %s: the turn rate is the mouse rate times MouseDegreesPerCount' % part,
+              str([(round(dt, 4), round(remap(a, *curve), 2), round(counts / dt * k, 2)) for dt, a in rows[:3]]))
+    fast = [float(re.search(r'aBaseX=(\S+)', l).group(1)) for l in p.get('fast', []) if l.startswith('axes vp=0')]
+    fast = [a for a in fast if a]
+    check(bool(fast) and all(abs(a - 32768) < 0.5 for a in fast), "mouse fast: capped at the stick's full tilt", str(fast[:3]))
+
+
+def rumble(p):
+    def motors(part):
+        return [tuple(int(x) for x in m.groups()) for m in
+                (re.match(r'motors port=0 left=(\d+) right=(\d+)', l) for l in p.get(part, [])) if m]
+    for part, on in (('damage', (65535, 65535)), ('lightning', (65535, 32767)), ('unknown', (32767, 32767))):
+        m = motors(part)
+        check(m[:1] == [on] and m[-1:] == [(0, 0)], 'rumble %s: %s, then off when its time ends' % (part, on), str(m))
+    n = motors('noise')
+    check(n[:1] == [(13107, 13107)] and (0, 0) not in n, 'rumble ShieldNoise: 0.2 until stopped', str(n[:3]))
+    check(motors('stop')[-1:] == [(0, 0)], 'rumble stop', str(motors('stop')))
+
+
 def main():
     scen, log = sys.argv[1], sys.argv[2]
     p = parts(log)
-    {'pads-menu': pads_menu, 'split': split}[scen](p)
+    {'pads-menu': pads_menu, 'split': split, 'mouse': mouse, 'rumble': rumble}[scen](p)
     print('%d failed' % len(FAILED))
     sys.exit(1 if FAILED else 0)
 

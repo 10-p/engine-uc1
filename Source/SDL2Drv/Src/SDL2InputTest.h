@@ -14,6 +14,7 @@
       key <key name> <0|1>                      a keyboard key of the window (SDL's scancode name, e.g. W, Space)
       exec <console command>                    run on the first viewport
       rumble <port> <effect>                    the pad rumble table's effect on a port
+      rumblestop <port>                         stops a port's rumble
       viewports <tag>                           one "SDL2Input: vp <tag> ..." line per viewport (rectangle, pad, state)
       watch <ticks> <tag>                       one "SDL2Input: watch <tag> <i> ..." line per client tick (view, pawn)
       log <text>                                a marker line
