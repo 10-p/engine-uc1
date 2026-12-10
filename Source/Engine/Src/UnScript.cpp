@@ -697,11 +697,8 @@ void AActor::execLinkMesh( FFrame& Stack, RESULT_DECL )
 				((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->SetMesh( NewMesh ); 
 		}
 		Mesh = NewMesh;
-
-		// FIXME temp hack - make this a script event
-		APawn *P = Cast<APawn>(this);
-		if ( P && (P->HeadScale != 1.f) )
-			P->eventSetHeadScale(P->HeadScale);
+		// UC1's LinkMesh (TU 0x00175c80) leaves the head's bone scale alone: UC1's Pawn has no HeadScale default
+		// (0), which SetHeadScale would apply to the 'head' bone.
 	}
 	unguardexecSlow;
 }

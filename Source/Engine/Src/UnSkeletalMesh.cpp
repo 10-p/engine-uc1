@@ -3572,8 +3572,10 @@ void USkeletalMeshInstance::GetFrame
 
 	USkeletalMesh& Mesh = *(USkeletalMesh*)GetMesh();
 	USkeletalMesh& OwnerMesh = ( AnimOwner->Mesh && AnimOwner->Mesh->IsA(USkeletalMesh::StaticClass()) ) ? *(USkeletalMesh*)(AnimOwner->Mesh) : Mesh;
-	USkeletalMeshInstance* OwnerInstance = (USkeletalMeshInstance*) OwnerMesh.MeshGetInstance( AnimOwner );	
 	UBOOL bOwnerDrivenAnim = (AnimOwner != Owner); // If true, we're animating from the Owner. 
+	// UC1's GetFrame (TU 0x0018a9b0) takes the pose state from this instance; looking the actor's instance up
+	// through a mesh LinkMesh has since changed would replace and delete this one.
+	USkeletalMeshInstance* OwnerInstance = bOwnerDrivenAnim ? (USkeletalMeshInstance*) OwnerMesh.MeshGetInstance( AnimOwner ) : this;
 	
 	// GetFrame satisfied as long as Owner of a bAnimByOwner-mesh is up-to-date.
 	FLOAT CurrentAnimFrame = OwnerInstance->Blends.Num() ? OwnerInstance->Blends(0).AnimFrame : -1.0f;
