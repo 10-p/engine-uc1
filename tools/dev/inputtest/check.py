@@ -64,8 +64,8 @@ def pads_menu(p):
     check(0.5 in vals and not any(0 < v < 0.4 for v in vals), 'merge: the stick is sent at 0.5, not under 0.4', str(vals))
     r = p.get('rumble', [])
     check(any('rumble port=0 effect=Damage strength=1.00,1.00 time=0.20,0.20' in l for l in r), 'rumble: Damage')
-    check(any(re.match(r'motors port=0 left=65535 right=65535', l) for l in r)
-          and any(re.match(r'motors port=0 left=0 right=0', l) for l in r), 'rumble: motors on, then off')
+    # The first menu hides the level, and UC1 keeps the motors off under such a menu.
+    check(not any(re.match(r'motors port=0 left=65535', l) for l in r), 'rumble: off under a menu that hides the level')
 
 
 def main():
