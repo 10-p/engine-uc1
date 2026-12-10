@@ -1130,6 +1130,8 @@ USystem::USystem()
 ,	CacheExt	( E_NoInit )
 ,	Paths		( E_NoInit )
 ,	Suppress	( E_NoInit )
+// A saved package's summary carries the licensee version its tables are written in, as on Windows (UnVcWin32.cpp).
+,	LicenseeMode ( 1 )
 {}
 void USystem::StaticConstructor()
 {
