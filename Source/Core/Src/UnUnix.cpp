@@ -1942,23 +1942,24 @@ CORE_API DWORD appGetTime( const TCHAR* Filename )
 //
 CORE_API DOUBLE appSecondsSlow()
 {
-	static DOUBLE InitialTime = 0.0;
-	static DOUBLE TimeCounter = 0.0;
-	DOUBLE NewTime;
-	struct timeval TimeOfDay;
-
-	gettimeofday( &TimeOfDay, NULL );
-
-	// Initialize.
-	if( InitialTime == 0.0 )
-		 InitialTime = TimeOfDay.tv_sec + TimeOfDay.tv_usec / 1000000.0;
-
-	// Accumulate difference to prevent wraparound.
-	NewTime = TimeOfDay.tv_sec + TimeOfDay.tv_usec / 1000000.0;
-	TimeCounter += NewTime - InitialTime;
-	InitialTime = NewTime;
-
-	return TimeCounter;
+	// Seconds since the first call, from whole nanoseconds of the monotonic clock (the wall clock where there is
+	// none), so a later call never returns less. The result goes through a stored double, so the x87 returns it
+	// without excess precision and two equal readings compare equal.
+	static SQWORD Base = -1;
+	SQWORD Now;
+#if defined(CLOCK_MONOTONIC) && !defined(_WIN32)
+	struct timespec Ts;
+	clock_gettime( CLOCK_MONOTONIC, &Ts );
+	Now = (SQWORD)Ts.tv_sec * 1000000000 + Ts.tv_nsec;
+#else
+	struct timeval Tv;
+	gettimeofday( &Tv, NULL );
+	Now = ((SQWORD)Tv.tv_sec * 1000000 + Tv.tv_usec) * 1000;
+#endif
+	if( Base < 0 )
+		Base = Now;
+	volatile DOUBLE Seconds = (DOUBLE)(Now - Base) / 1000000000.0;
+	return Seconds;
 }
 
 
