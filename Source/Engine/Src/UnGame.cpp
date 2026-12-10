@@ -190,11 +190,26 @@ UGameEngine::UGameEngine()
 // launcher runs it before UGameEngine::Init, while the entry recording is read under linear load; Init runs it
 // when nothing has.
 static UBOOL GGameEnginePreInitDone = 0;
+
+// From PreInit to PostInit: the levels loaded then are UC1's linear load, whose PostLinearize PostInit sends.
+static UBOOL GGameEngineStarting = 0;
+
+// UC1's PostLinearize to every actor of a level (TU 0x000f36d0, 0x000f9640).
+static void SendPostLinearize( ULevel* Level )
+{
+	guard(SendPostLinearize);
+	for( INT i=0; i<Level->Actors.Num(); i++ )
+		if( Level->Actors(i) )
+			Level->Actors(i)->eventPostLinearize();
+	unguard;
+}
+
 void UGameEngine::PreInit()
 {
 	guard(UGameEngine::PreInit);
 	check(sizeof(*this)==GetClass()->GetPropertiesSize());
 	GGameEnginePreInitDone = 1;
+	GGameEngineStarting = 1;
 
 	UC1ReadTitleUpdateSwitch();
 
@@ -313,6 +328,7 @@ void UGameEngine::PreInit()
 void UGameEngine::Init()
 {
 	guard(UGameEngine::Init);
+	UBOOL LauncherPhases = GGameEnginePreInitDone;
 	if( !GGameEnginePreInitDone )
 		PreInit();
 
@@ -399,6 +415,33 @@ void UGameEngine::Init()
 		InitAudio();
 		if( Audio )
 			Audio->SetViewport( Viewport );
+	}
+
+	// UC1's launcher closes the map's linear-load recording between Init and PostInit, and the linear replay ends
+	// there; Init ends with PostInit unless the launcher ran PreInit.
+	if( !LauncherPhases )
+		PostInit( URL );
+
+	// gam ---
+	debugf( NAME_Init, TEXT("Game engine initialized") );
+
+	unguard;
+}
+
+//
+// The second part of UC1's engine start (TU 0x000f3360, UGameEngine's slot 27): every actor of the level gets
+// PostLinearize (TU 0x000f36d0), where a team game makes its teams, and then the first viewport's player spawns.
+//
+void UGameEngine::PostInit( const FURL& URL )
+{
+	guard(UGameEngine::PostInit);
+	GGameEngineStarting = 0;
+	if( GLevel )
+		SendPostLinearize( GLevel );
+
+	if( Client && Client->Viewports.Num() )
+	{
+		UViewport* Viewport = Client->Viewports(0);
 
 		// Spawn play actor.
 		FString Error;
@@ -427,9 +470,6 @@ void UGameEngine::Init()
 		UC1OpenURLMenu( Viewport, GLevel->URL, GLevel->URL.GetOption(TEXT("Menu="),TEXT("")) );
 
 	}
-	
-	// gam ---
-	debugf( NAME_Init, TEXT("Game engine initialized") );
 
 	unguard;
 }
@@ -2009,13 +2049,11 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 
 	UC1TitleUpdateLevelLoaded( GLevel );
 
-	// UC1 sends PostLinearize to every actor of a loaded level (UGameEngine::LoadMap, TU 0x000f9640; after a linear
-	// load, TU 0x000f36d0), before its players log in: on a console a team game makes its teams there.
-	guard(PostLinearize);
-	for( INT i=0; i<GLevel->Actors.Num(); i++ )
-		if( GLevel->Actors(i) && !GLevel->Actors(i)->bDeleteMe )
-			GLevel->Actors(i)->eventPostLinearize();
-	unguard;
+	// PostLinearize before the players log in (a team game on a console makes its teams there), as UC1's PostInit sends
+	// it after its relaunch for every level (TU 0x000f36d0). At the engine's start LoadMap leaves it to PostInit, as
+	// UC1's does under linear load (TU 0x000f9617).
+	if( !GGameEngineStarting )
+		SendPostLinearize( GLevel );
 
 	// Client init.
 	guard(ClientInit);

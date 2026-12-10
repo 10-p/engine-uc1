@@ -918,7 +918,8 @@ static UEngine* InitEngine()
 	UEngine* Engine = ConstructObject<UEngine>( EngineClass );
 
 	// The launcher's entry phase ends with UGameEngine::PreInit (the client, its render device and Entry);
-	// UGameEngine::Init reads the map's recording.
+	// UGameEngine::Init reads the map's recording, which ends when Init returns (UC1's launcher then runs
+	// UGameEngine::PostInit, which reads from the archive).
 	if( GLinearReplay )
 	{
 		if( Cast<UGameEngine>(Engine) )
@@ -928,6 +929,7 @@ static UEngine* InitEngine()
 	Engine->Init();
 	if( GLinearReplay )
 	{
+		GLinearReplay->EndInit();
 		GLinearReplay->Finish();
 		GIsRequestingExit = 1;
 	}

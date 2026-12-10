@@ -297,6 +297,17 @@ void FFileManagerLinearReplay::BeginMapPhase()
 	unguard;
 }
 
+// UGameEngine::Init has returned, where UC1's launcher closes the map's recording: what the recording still holds are
+// the lazy arrays the Xbox loaded last (texture mips), loaded here before the stream closes.
+void FFileManagerLinearReplay::EndInit()
+{
+	guard(FFileManagerLinearReplay::EndInit);
+	while( Phase == 2 && StreamPos < StreamEnd && LoadLazyFromStream() );
+	if( Phase == 2 && StreamPos == StreamEnd )
+		new(PhaseReport)FString( TEXT("phase 2: the recording is all read when UGameEngine::Init returns; the Xbox read on from the archive") );
+	unguard;
+}
+
 void FFileManagerLinearReplay::LoadShipped( INT Item )
 {
 	FImage& Image = Images(Item);

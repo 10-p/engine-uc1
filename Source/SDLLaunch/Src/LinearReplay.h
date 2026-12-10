@@ -39,8 +39,10 @@ public:
 	// Reads the -linear* options; 0 when the command line asks for no replay.
 	UBOOL Setup( const TCHAR* CmdLine );
 
-	// Phases: the entry stream opens with the file manager (appInit), the map stream before UGameEngine::Init.
+	// Phases: the entry stream opens with the file manager (appInit), the map stream before UGameEngine::Init, and
+	// EndInit ends it when Init returns.
 	void BeginMapPhase();
+	void EndInit();
 	void Finish();
 	void Abort( const TCHAR* Message );
 
