@@ -8,6 +8,12 @@ Revision history:
 =============================================================================*/
 
 #include "UnIpDrv.h"
+#ifdef __EMSCRIPTEN__
+#include "UdpLinkWeb.h"
+
+// The web's System Link (UdpLinkWeb.h). Filled in by WebRTCDrv when it is linked in.
+FUdpLinkWebHooks* GUdpLinkWebHooks = NULL;
+#endif
 
 /*-----------------------------------------------------------------------------
 	AUdpLink implementation.
@@ -32,6 +38,10 @@ AUdpLink::AUdpLink()
 void AUdpLink::PostScriptDestroyed()
 {
 	guard(AUdpLink::PostScriptDestroyed);
+#ifdef __EMSCRIPTEN__
+	if( GUdpLinkWebHooks )
+		GUdpLinkWebHooks->Unbind( this );
+#endif
 	if( GetSocket() != INVALID_SOCKET )
 		closesocket(GetSocket());
 	Super::PostScriptDestroyed();
@@ -47,14 +57,25 @@ void AUdpLink::execBindPort( FFrame& Stack, RESULT_DECL )
 	P_GET_INT_OPTX(InPort,0);
 	P_GET_UBOOL_OPTX(bUseNextAvailable,0);
 	P_FINISH;
+#ifdef __EMSCRIPTEN__
+	// A browser has no UDP socket. With WebRTCDrv's System Link present the bind is answered by it: the port asked
+	// for (or a made-up free one), and SendText and Tick are served from it (UdpLinkWeb.h). Without it the bind
+	// fails, as the scripts expect when no port is free.
+	if( GUdpLinkWebHooks )
+	{
+		static INT GNextWebPort = 40000;
+		INT Bound = InPort ? InPort : GNextWebPort++;
+		Port = Bound;
+		GUdpLinkWebHooks->Bind( this, Bound );
+		*(INT*)Result = Bound;
+		return;
+	}
+	debugf( NAME_DevNet, TEXT("AUdpLink::BindPort: skipped on the web (no BSD sockets)") );
+	*(INT*)Result = 0;
+	return;
+#endif
 	if( GIpDrvInitialized )
 	{
-#ifdef __EMSCRIPTEN__
-		// BSD sockets don't exist on the web. Return 0 (failure) so the calling script handles it.
-		debugf( NAME_DevNet, TEXT("AUdpLink::BindPort: skipped on the web (no BSD sockets)") );
-		*(INT*)Result = 0;
-		return;
-#endif
 		if( GetSocket()==INVALID_SOCKET )
 		{
 			Socket = socket( AF_INET, SOCK_DGRAM, IPPROTO_UDP );
@@ -113,6 +134,15 @@ void AUdpLink::execSendText( FFrame& Stack, RESULT_DECL )
 	P_GET_STRUCT(FIpAddr,IpAddr);
 	P_GET_STR(Str);
 	P_FINISH;
+#ifdef __EMSCRIPTEN__
+	// The datagram goes to the web's System Link (it answers the REPORT broadcast).
+	if( GUdpLinkWebHooks )
+	{
+		GUdpLinkWebHooks->Send( this, IpAddr.Addr, IpAddr.Port, *Str );
+		*(DWORD*)Result = 1;
+		return;
+	}
+#endif
 	if( GetSocket() != INVALID_SOCKET )
 	{
 		sockaddr_in Addr;
@@ -170,6 +200,31 @@ UBOOL AUdpLink::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 {
 	guard(AUdpLink::Tick);
 	UBOOL Result = Super::Tick( DeltaTime, TickType );
+#ifdef __EMSCRIPTEN__
+	// The System Link's datagrams reach the script through the link's own receive events, as a received packet
+	// would (RMODE_Event: UC1's beacon scripts use nothing else).
+	if( GUdpLinkWebHooks )
+	{
+		DWORD FromAddr = 0;
+		INT FromPort = 0;
+		FString Text;
+		while( GUdpLinkWebHooks->NextReply( this, &FromAddr, &FromPort, Text ) )
+		{
+			if( ReceiveMode != RMODE_Event )
+				continue;
+			FIpAddr Addr;
+			Addr.Addr = FromAddr;
+			Addr.Port = FromPort;
+			if( LinkMode == MODE_Line )
+				eventReceivedLine( Addr, Text );
+			else if( LinkMode == MODE_Binary )
+				eventReceivedBinary( Addr, Text.Len(), (BYTE*)appToAnsi(*Text) );
+			else
+				eventReceivedText( Addr, Text );
+		}
+		return Result;
+	}
+#endif
 	if( GetSocket() != INVALID_SOCKET )
 	{
 		if( ReceiveMode == RMODE_Event )

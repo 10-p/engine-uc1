@@ -160,6 +160,13 @@ the CMake that links it. Three arms:
   without WebGL 2 gets no render device (`Could not create WebGL 2 context on the worker`). Each frame yields to the
   worker's event loop until the display's next frame (`-TIMERFRAMES`: from timers, e.g. for a benchmark).
 - Files go through WasmFS with a JS-implemented backend that forwards every file operation to the host.
+- The network driver is `WebRTCDrv.WebRTCNetDriver` (the launcher switches an ini's `IpDrv.TcpNetDriver` to it): a
+  listen server registers `uc1-<room>_<server slug>-srv` with the frontend's broker and pushes its status, its System
+  Link beacon (`GameInfo.GetBeaconText()`) included. A browser has no UDP, so an `AUdpLink` binds no socket there:
+  `Source/WebRTCDrv/Src/WebRTCLan.cpp` answers UC1's System Link page (`XInterfaceMP.MenuLanGames` over
+  `IpDrv.ClientBeaconReceiver`) through IpDrv's hook table (`Source/IpDrv/Inc/UdpLinkWeb.h`): each `REPORT` gets
+  `IpDrv.UdpBeacon`'s answer for every server of the room the frontend's discovery lists, from an address 10.199.0.N
+  that the driver's `InitConnect` turns back into the server's key when the page joins (`[WebRTC-LAN]` lines).
 - `meta.json` records the ABI version, the git sha, the emcc version and every fetched dependency as
   `<repo>@<branch|tag>` (`local:<path>` for a local override; `cmake/ArtifactDeps.cmake`).
 - The link raises Emscripten's client-array temp buffer (`MAX_TEMP_BUFFER_SIZE`) to 16 MB and verifies the patch.
@@ -197,8 +204,8 @@ render device with OpenGLDrv then GL4ESDrv, the audio device with ALAudio (or `U
 `IpDrv.TcpNetDriver` becomes `WebRTCDrv.WebRTCNetDriver`. `-NoReplaceViewport` and `-NoReplaceRenderDevice` turn
 the first two replacements off.
 
-- `[<Device>] NumAASamples` (OpenGLDrv, GL4ESDrv; 0 = off): MSAA sample count. The native ini ships 0, the web ini
-  4. On the web it decides the WebGL `antialias` flag only. An ini without the key is read through the old
+- `[<Device>] NumAASamples` (OpenGLDrv, GL4ESDrv; 0 = off): MSAA sample count. Every ini ships 0
+  (UC1's Title Update leaves antialiasing off); an ini without the key gets 4. On the web it decides the WebGL `antialias` flag only. An ini without the key is read through the old
   `MultisampleBuffers`/`MultisampleSamples` pair.
 - DXT textures (GL4ESDrv) go to the GPU as they are where it has S3TC. Where it has not, gl4es transcodes them at
   upload to ASTC 4x4 (decoded at 8-bit precision where the GPU offers it) or ETC2, and only with neither decodes them

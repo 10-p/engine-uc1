@@ -187,8 +187,10 @@ FClassNetCache* UPackageMap::GetClassNetCache( UClass* Class )
 			{
 				if( It->ConditionIndex==INDEX_NONE )
 					It->ConditionIndex = Result->GetFromField(P->RepOwner)->ConditionIndex;
-				if( !(P->GetOwnerClass()->ClassFlags & CLASS_NativeReplication) )
-					Result->RepProperties.AddItem(&*It);
+				// Every replicated property, those of the classes the packages flag nativereplication too: no
+				// GetOptimizedRepList replicates a property in this engine, and UActorChannel::ReplicateActor evaluates
+				// each one's condition from its class's script replication block.
+				Result->RepProperties.AddItem(&*It);
 			}
 		}}
 	}

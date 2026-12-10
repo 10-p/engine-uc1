@@ -67,6 +67,8 @@ class UWebRTCNetDriver : public UNetDriver
 	UBOOL   bDetached;
 	// Pipes the level told us to ignore (not refuse), re-offered on a later tick. See TickDispatch().
 	TArray<INT> ParkedAccepts;
+	DOUBLE  LastStatusPush;
+	FString LastBeacon;       // Listen server: the System Link beacon text last pushed (logged when it changes).
 
 	// Constructor.
 	void StaticConstructor();
@@ -85,7 +87,18 @@ class UWebRTCNetDriver : public UNetDriver
 	// Substitute usable values for the CPF_Config properties an ini without a [WebRTCDrv.WebRTCNetDriver]
 	// section (a retail one) leaves at zero, and log what was substituted.
 	void NormalizeConfigDefaults( const TCHAR* Context );
+	// Listen server: the status (name, map, players, System Link beacon) the glue answers browsing peers with.
+	void PushListenStatus();
 };
+
+/*-----------------------------------------------------------------------------
+	UC1's System Link on the web (Src/WebRTCLan.cpp).
+-----------------------------------------------------------------------------*/
+
+// Fill in IpDrv's AUdpLink hooks (IpDrv/Inc/UdpLinkWeb.h); done with the class registration.
+void WebRTCLan_Install();
+// The room key a System Link address (10.199.0.N) stands for, or "" if it is not one.
+FString WebRTCLan_RoomForHost( const TCHAR* Host );
 
 #endif
 

@@ -8,15 +8,13 @@
 #include "UnNet.h"
 #include "WebRTCDrv.h"
 
-// Room lookup for a join that came from the server browser (WebRTCDiscovery.cpp).
-extern FString WebRTCDiscovery_RoomForHost( const TCHAR* Host );
-
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
-// Engine pointer (set in SDLLaunch.cpp after InitEngine). Used to reach the
-// current GameInfo for the listen-server status push.
-extern UEngine* GEngineForExec;
 #endif
+
+// The peer-id namespace of this game: the frontend's targets/uc1/target.json network.peerPrefix. The glue
+// registers a listen server as <prefix>-<room>_<serverSlug>-srv (packages/glue/src/webrtc/join-key.js).
+#define WEBRTC_PEER_PREFIX		"uc1"
 
 /*-----------------------------------------------------------------------------
 	Declarations.
@@ -76,17 +74,16 @@ UBOOL UWebRTCNetDriver::InitConnect( FNetworkNotify* InNotify, FURL& ConnectURL,
 	RoomName = ConnectURL.Host;
 	bIsListenServer = 0;
 
-	// ...unless the join came from the server browser, in which case Host is the synthetic address the
-	// discovery rows carry (10.199.0.N) rather than the room. It has to be an address: the stock join
-	// builds `unreal://<IP>:<Port>` and FURL only sees a host in a dotted token (a bare room name would
-	// be parsed as a map). See WebRTCDiscovery.cpp.
+	// ...unless the join came from the System Link page, whose row carries the address its beacon came from
+	// (10.199.0.N, WebRTCLan.cpp) rather than the room: the page travels to "<IP>:<Port>/<Map>?...", and FURL
+	// only sees a host in a dotted token.
 	if( RoomName.Len() )
 	{
-		FString FromBrowser = WebRTCDiscovery_RoomForHost( *RoomName );
-		if( FromBrowser.Len() )
+		FString FromLan = WebRTCLan_RoomForHost( *RoomName );
+		if( FromLan.Len() )
 		{
-			debugf( NAME_DevNet, TEXT("[WebRTC] InitConnect: browser address %s -> room '%s'"), *RoomName, *FromBrowser );
-			RoomName = FromBrowser;
+			debugf( NAME_DevNet, TEXT("[WebRTC] InitConnect: System Link address %s -> room '%s'"), *RoomName, *FromLan );
+			RoomName = FromLan;
 		}
 	}
 	if( !RoomName.Len() )
@@ -96,7 +93,7 @@ UBOOL UWebRTCNetDriver::InitConnect( FNetworkNotify* InNotify, FURL& ConnectURL,
 	}
 
 	// Construct server peer ID from room name.
-	FString ServerPeerId = FString::Printf( TEXT("ut2k3-%s-srv"), *RoomName );
+	FString ServerPeerId = FString::Printf( TEXT("%s-%s-srv"), TEXT(WEBRTC_PEER_PREFIX), *RoomName );
 
 	// Connect to the server peer via WebRTC.
 	debugf( NAME_DevNet, TEXT("[WebRTC] InitConnect: Connecting to room '%s' (server peer '%s')"), *RoomName, *ServerPeerId );
@@ -151,6 +148,7 @@ UBOOL UWebRTCNetDriver::InitListen( FNetworkNotify* InNotify, FURL& LocalURL, FS
 	// status push falls back to GameReplicationInfo.ServerName when this is empty.
 	ServerName = LocalURL.GetOption( TEXT("ServerName="), TEXT("") );
 	bIsListenServer = 1;
+	LastStatusPush = 0.0;
 
 	// When the URL does not name the server, ask our own config. A room holds several servers, and the
 	// transport identifies one as `<room>_<slug of the server name>`, so the name is half of the address
@@ -420,59 +418,67 @@ void UWebRTCNetDriver::TickDispatch( FLOAT DeltaTime )
 	}
 
 #ifdef __EMSCRIPTEN__
-	// Listen server: publish current status (name/map/players/gametype) so the JS
-	// status responder can answer browser-discovery pings. Throttled to ~1s. The
-	// name comes from ?ServerName=, else GameReplicationInfo.ServerName, else a
-	// default; map/players/gametype come from the live GameInfo.
 	if( bIsListenServer )
-	{
-		static DOUBLE GLastStatusPush = 0.0;
-		DOUBLE Now = appSeconds();
-		if( Now - GLastStatusPush > 1.0 )
-		{
-			GLastStatusPush = Now;
-			FString SName = ServerName, MapName = TEXT("?"), GType = TEXT("");
-			INT Players = 0, MaxPl = 0;
-			UGameEngine* GE = Cast<UGameEngine>( GEngineForExec );
-			if( GE && GE->GLevel )
-			{
-				if( GE->GLevel->URL.Map.Len() )
-					MapName = GE->GLevel->URL.Map;
-				ALevelInfo* LI = GE->GLevel->GetLevelInfo();
-				AGameInfo* GI = LI ? LI->Game : NULL;
-				if( GI )
-				{
-					Players = GI->NumPlayers;
-					MaxPl   = GI->MaxPlayers;
-					GType   = GI->GameName;
-					if( !SName.Len() && GI->GameReplicationInfo )
-						SName = GI->GameReplicationInfo->ServerName;
-				}
-			}
-			if( !SName.Len() )
-				SName = TEXT("UT2003 Server");
-			ue_net_set_listen_status( TCHAR_TO_ANSI(*SName), TCHAR_TO_ANSI(*MapName), Players, MaxPl, TCHAR_TO_ANSI(*GType) );
-		}
-	}
+		PushListenStatus();
 
-	// Yield to the worker's event loop while a connection is being established: the WebRTC handshake
-	// (SDP offer/answer, ICE candidates) needs several event-loop turns, and a heavy frame would
-	// otherwise starve them past the connection timeout.
-	if( !ServerConnection && ClientConnections.Num() == 0 && RoomName.Len() )
-	{
-		// Listen server waiting for clients
+	// Yield to the worker's event loop while the client's pipe is being established: the WebRTC handshake
+	// (SDP offer/answer, ICE candidates) needs several event-loop turns. Gated on the pipe state, not the UE2
+	// connection State: the connection stays USOCK_Pending through the download and the join (until
+	// HandleClientPlayer), and sleeping then would throttle the download.
+	if( GetServerConnection() && GetServerConnection()->WebRTCConnId >= 0 &&
+	    ue_net_get_connection_state( GetServerConnection()->WebRTCConnId ) != UE_NET_STATE_OPEN )
 		emscripten_sleep(100);
-	}
-	else if( GetServerConnection() &&
-	         ue_net_get_connection_state( GetServerConnection()->WebRTCConnId ) != UE_NET_STATE_OPEN )
-	{
-		// Client waiting for the transport pipe. Gated on the pipe state, not the UE2 connection
-		// State: the connection stays USOCK_Pending through the download + join (until
-		// HandleClientPlayer), and sleeping 100 ms a tick then would throttle the download.
-		emscripten_sleep(100);
-	}
 #endif
 
+	unguard;
+}
+
+//
+// Listen server: publish name, map, players and the System Link beacon about once a second; the glue answers the
+// status pings of browsing peers with it (their System Link rows, WebRTCLan.cpp).
+//
+void UWebRTCNetDriver::PushListenStatus()
+{
+	guard(UWebRTCNetDriver::PushListenStatus);
+	DOUBLE Now = appSeconds();
+	if( Now - LastStatusPush < 1.0 )
+		return;
+	LastStatusPush = Now;
+
+	FString Name = ServerName, MapName = TEXT("?"), GameType;
+	INT Players = 0, MaxPlayers = 0;
+	ULevel* Level = Notify ? Notify->NotifyGetLevel() : NULL;
+	if( Level )
+	{
+		if( Level->URL.Map.Len() )
+			MapName = Level->URL.Map;
+		ALevelInfo* Info = Level->GetLevelInfo();
+		AGameInfo* Game = Info ? Info->Game : NULL;
+		if( Game )
+		{
+			Players = Game->NumPlayers;
+			MaxPlayers = Game->MaxPlayers;
+			GameType = Game->GetClass()->GetPathName();
+			if( !Name.Len() && Game->GameReplicationInfo )
+				Name = Game->GameReplicationInfo->ServerName;
+			// What UC1's System Link page shows and joins with is the game's beacon text, the one IpDrv.UdpBeacon
+			// answers a REPORT with natively (GameInfo.GetBeaconText()). It travels in the row's game-type field:
+			// UC1's own guests are the only readers of a uc1 row.
+			FString Beacon = Game->eventGetBeaconText();
+			if( Beacon.Len() )
+			{
+				GameType = Beacon;
+				if( Beacon != LastBeacon )
+				{
+					LastBeacon = Beacon;
+					debugf( NAME_DevNet, TEXT("[WebRTC] listen status: System Link beacon '%s'"), *Beacon );
+				}
+			}
+		}
+	}
+	if( !Name.Len() )
+		Name = TEXT("UC Server");
+	ue_net_set_listen_status( TCHAR_TO_ANSI(*Name), TCHAR_TO_ANSI(*MapName), Players, MaxPlayers, TCHAR_TO_ANSI(*GameType) );
 	unguard;
 }
 

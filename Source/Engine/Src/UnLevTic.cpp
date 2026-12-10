@@ -970,8 +970,10 @@ INT ULevel::ServerTickClient( UNetConnection* Connection, FLOAT DeltaSeconds )
 				else
 				{
 					Actor->NetTag                 = NetTag;
+					// One statement per step (TU 0x00109910): an index and its increment in one expression are unsequenced.
 					PriorityList  [ConsiderCount] = FActorPriority( ViewPos, ViewDir, Connection, Actor );
-					PriorityActors[ConsiderCount] = PriorityList + ConsiderCount++;
+					PriorityActors[ConsiderCount] = PriorityList + ConsiderCount;
+					ConsiderCount++;
 				}
 			}
 			LastTime += 0.023f;
@@ -1004,7 +1006,8 @@ INT ULevel::ServerTickClient( UNetConnection* Connection, FLOAT DeltaSeconds )
 						{
 							Actor->NetTag                 = NetTag;
 							PriorityList  [ConsiderCount] = FActorPriority( ViewPos, ViewDir, Connection, Actor );
-							PriorityActors[ConsiderCount] = PriorityList + ConsiderCount++;
+							PriorityActors[ConsiderCount] = PriorityList + ConsiderCount;
+							ConsiderCount++;
 						}
 					}
 					LastTime += 0.023f;
