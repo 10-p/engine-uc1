@@ -1484,12 +1484,10 @@ CORE_API const TCHAR* LocalizeGeneral( const ANSICHAR* Key, const TCHAR* Package
 #endif
 
 // gam ---
+// UC1 runs as the console game everywhere: its IsOnConsole() is always true (TU 0x00055120).
 CORE_API UBOOL appIsOnConsole()
 {
-    if( appStricmp( UObject::GetLanguage(), TEXT("uce") ) == 0 ) // Unreal Championship English
-        return( 1 );
-    
-    return( 0 );
+    return( 1 );
 }
 // --- gam
 

@@ -13,9 +13,7 @@
 
 #include "SDL2Drv.h"
 #include "SDL2InputTest.h"
-#if defined(__EMSCRIPTEN__)
-#include <emscripten/em_asm.h>   // WebPadPressed (a pad's first press)
-#endif
+#include "UC1Pad.h"
 
 #if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
 #include <math.h>
@@ -302,163 +300,6 @@ Java_com_ut2003_android_GameActivity_nativeTouchButton( JNIEnv*, jclass, jint Bu
 #endif // __ANDROID__
 
 /*-----------------------------------------------------------------------------
-    Game pads, the same on every target: one pad (the first connected, hot-plug),
-    the shared button map, the sticks and triggers read from the pad's state every
-    tick and sent as rates. [SDL2Drv.SDL2Client] UseJoystick (on by default) turns
-    pads off and on. On Android the touch overlay's move stick is a separate channel.
------------------------------------------------------------------------------*/
-
-static const FLOAT GPadDeadzone     = 0.12f;  // stick deadzone (engine ini also deadzones)
-static const BYTE  GPadWalkBit      = 0x40;   // the move stick's bit of the player's bRun (UpdateInput)
-static const FLOAT GPadTriggerPress = 0.35f;  // trigger press threshold
-
-// SDL_CONTROLLER_BUTTON_* -> EInputKey. The actions are DefUser.ini's [Engine.Input] defaults (remappable); the layout
-// is the one every UE1/UE2 target shares: the triggers and bumpers fire, the D-pad changes weapon and inventory
-// item, the left stick moves.
-static const BYTE GPadButtonMap[SDL_CONTROLLER_BUTTON_MAX] =
-{
-    /* A             */ IK_Joy2,    // Jump
-    /* B             */ IK_Joy4,    // Duck
-    /* X             */ IK_Joy5,    // InventoryActivate (use the selected item)
-    /* Y             */ IK_Joy6,    // Walking (held)
-    /* BACK          */ IK_Joy7,    // ScoreToggle (the scoreboard while held)
-    /* GUIDE         */ IK_None,
-    /* START         */ IK_Escape,  // menu
-    /* LEFTSTICK     */ IK_Joy8,    // Duck
-    /* RIGHTSTICK    */ IK_Joy9,    // Use (enter a vehicle)
-    /* LEFTSHOULDER  */ IK_Joy11,   // AltFire
-    /* RIGHTSHOULDER */ IK_Joy12,   // Fire
-    /* DPAD_UP       */ IK_Joy13,   // InventoryPrevious
-    /* DPAD_DOWN     */ IK_Joy15,   // InventoryNext
-    /* DPAD_LEFT     */ IK_Joy16,   // PrevWeapon
-    /* DPAD_RIGHT    */ IK_Joy14,   // NextWeapon
-};
-
-// The sticks are a rate, not a per-frame step. Each tick a held stick goes to its [Engine.Input] binding as an IST_Axis
-// event, and UInput's "Axis ... SpeedBase=" branch adds `Delta * SpeedBase * Scale` per event, where Scale is a
-// constant here ((1-DeadZone)/(0.5-DeadZone): the binding's Speed is never the stick's, only DirectAxis appends one);
-// ReadInput then turns the per-tick sum into a rate (x 20/dt). A raw stick value would therefore turn with the frame
-// rate; sent as `stick * Factor * DeltaSeconds`, the rate is the stick's and nothing else's:
-//   look (JoyV / JoySlider1: SpeedBase 2, DeadZone 0.4, Scale 6): aBaseX = 240 * Factor * stick; the yaw rate is
-//     32 * aTurn units/s, so 5.7 -> 43,776 units/s = 240 deg/s at full tilt; pitch alike.
-//   move (JoyX / JoyY: SpeedBase 300, DeadZone 0.1, Scale 2.25): aBaseY = 13,500 * Factor * stick, so 0.444 -> 6000 at
-//     full tilt, the keyboard's MoveForward (Speed=+300 held: 300 x 20).
-static const FLOAT GPadLookFactor = 5.7f;
-static const FLOAT GPadMoveFactor = 0.444f;
-
-// While the pad has a menu's cursor the fire controls click: primary fire (right trigger and bumper), alt fire (left).
-static const BYTE GPadMenuClick[2] = { IK_LeftMouse, IK_RightMouse };
-
-// While the pad has a menu's cursor these buttons act as keys (IK_None: the button keeps its game key): A is Enter for
-// the focused control (over a control under the shown cursor it clicks instead), B is Escape (back), and the D-pad is
-// the arrow keys (one no control uses moves the focus).
-static const BYTE GPadMenuButtonMap[SDL_CONTROLLER_BUTTON_MAX] =
-{
-    /* A             */ IK_Enter,
-    /* B             */ IK_Escape,
-    /* X             */ IK_None,
-    /* Y             */ IK_None,
-    /* BACK          */ IK_None,
-    /* GUIDE         */ IK_None,
-    /* START         */ IK_None,
-    /* LEFTSTICK     */ IK_None,
-    /* RIGHTSTICK    */ IK_None,
-    /* LEFTSHOULDER  */ IK_None,    // alt fire: GPadMenuClick
-    /* RIGHTSHOULDER */ IK_None,    // primary fire: GPadMenuClick
-    /* DPAD_UP       */ IK_Up,
-    /* DPAD_DOWN     */ IK_Down,
-    /* DPAD_LEFT     */ IK_Left,
-    /* DPAD_RIGHT    */ IK_Right,
-};
-
-// Rescale a normalized stick axis so motion starts at 0 past the deadzone.
-static inline FLOAT PadAxis( FLOAT V )
-{
-    if( Abs(V) < GPadDeadzone )
-        return 0.f;
-    FLOAT S = ( V > 0.f ? (V - GPadDeadzone) : (V + GPadDeadzone) ) / (1.f - GPadDeadzone);
-    return Clamp( S, -1.f, 1.f );
-}
-
-static SDL_GameController* GPad          = NULL;   // the pad in use (the first connected)
-static FLOAT               GPadMoveX     = 0.f;    // left stick  -> IK_JoyX / IK_JoyY (held-absolute)
-static FLOAT               GPadMoveY     = 0.f;
-static FLOAT               GPadStickX    = 0.f;    // the left stick as read, -1 to 1, before any deadzone
-static FLOAT               GPadStickY    = 0.f;
-static FLOAT               GPadLastMoveX = 0.f;
-static FLOAT               GPadLastMoveY = 0.f;
-static FLOAT               GPadYaw       = 0.f;    // right stick -> IK_JoyU / IK_JoyV
-static FLOAT               GPadPitch     = 0.f;
-static FLOAT               GPadLastYaw   = 0.f;
-static FLOAT               GPadLastPitch = 0.f;
-static BYTE                GPadRT        = IK_None; // right trigger -> IK_Joy1 (Fire): the key its press gave, IK_None up
-static BYTE                GPadLT        = IK_None; // left trigger  -> IK_Joy3 (AltFire): likewise
-// The key each held button's press gave (IK_None: up); its release gives the same key, whatever shows meanwhile.
-static BYTE                GPadDown[SDL_CONTROLLER_BUTTON_MAX];
-// The pad has the menu cursor: one of its buttons was pressed, or a stick left its rest position, in a menu since the
-// mouse last moved.
-static UBOOL               GPadCursor    = 0;
-static UBOOL               GPadLeftOff   = 0;      // the left stick is past its deadzone
-static UBOOL               GPadRightOff  = 0;      // the right stick is past its deadzone
-// The keys a pad's held-at-connect press gave the game. SDL never reports their release (it never saw them go down),
-// so they are a tap: released at the next tick. (The triggers become a tap by themselves: the next read of their
-// state says up.)
-static BYTE                GPadHeldTap[32];
-static INT                 GPadHeldTapNum = 0;
-
-static SDL_JoystickID PadInstance( SDL_GameController* Pad )
-{
-    return Pad ? SDL_JoystickInstanceID( SDL_GameControllerGetJoystick( Pad ) ) : -1;
-}
-
-// The key a pad control gives: its game key, or while the pad has a menu's cursor the click of its fire action.
-static BYTE PadKey( BYTE GameKey, UBOOL MenuKeys )
-{
-    if( MenuKeys && (GameKey == IK_Joy1 || GameKey == IK_Joy12) )  // Fire
-        return GPadMenuClick[0];
-    if( MenuKeys && (GameKey == IK_Joy3 || GameKey == IK_Joy11) )  // AltFire
-        return GPadMenuClick[1];
-    return GameKey;
-}
-
-// The key a pad button gives: its game key, or while the pad has a menu's cursor its menu key or click.
-static BYTE PadButtonKey( INT Button, UBOOL MenuKeys )
-{
-    if( MenuKeys && GPadMenuButtonMap[Button] != IK_None )
-        return GPadMenuButtonMap[Button];
-    return PadKey( GPadButtonMap[Button], MenuKeys );
-}
-
-static UBOOL GPadsOn = 1;   // UseJoystick as last seen (a change is logged once)
-
-#if defined(__EMSCRIPTEN__)
-//
-// The buttons pressed right now on the browser's first listed pad named Id (bit i = Gamepad.buttons[i].pressed, the
-// W3C "standard" layout), 0 if none. A browser lists a pad only at its first press, and that press is already down in
-// the snapshot SDL's Emscripten driver keeps as the pad's starting state (it reports changes only), so SDL never
-// reports it: read it once at the connect. Runs on the page's main thread (the engine runs on a worker). (In the
-// EM_ASM block: no top-level commas and no // comments.)
-//
-static DWORD WebPadPressed( const char* Id )
-{
-    return (DWORD)MAIN_THREAD_EM_ASM_INT({
-        if (typeof navigator === 'undefined' || !navigator.getGamepads) return 0;
-        var id = UTF8ToString($0);
-        var pads = navigator.getGamepads();
-        for (var i = 0; i < pads.length; i++) {
-            var g = pads[i];
-            if (!g || g.id !== id || !g.buttons) continue;
-            var m = 0;
-            for (var b = 0; b < g.buttons.length && b < 31; b++)
-                if (g.buttons[b] && g.buttons[b].pressed) m = m | (1 << b);
-            return m;
-        }
-        return 0;
-    }, Id );
-}
-#endif
-
-/*-----------------------------------------------------------------------------
     Key map initialization.
     Uses SDL2 scancodes (physical key positions) for layout-independent mapping.
     Adapted from NSDLViewport.cpp InitKeyMap, using UE2 EInputKey values.
@@ -558,10 +399,10 @@ USDL2Viewport::USDL2Viewport()
     GLContext           = NULL;
     BlitFlags           = 0;
     ViewportButtonFlags = 0;
-    InputTest           = NULL;
-    FString InputTestFile;
-    if( Parse( appCmdLine(), TEXT("INPUTTEST="), InputTestFile ) )
-        InputTest = new FSDL2InputTest( *InputTestFile );
+    SubViewport         = 0;
+    MouseCounts[0] = MouseCounts[1] = 0.f;
+    MouseRate[0]   = MouseRate[1]   = 0.f;
+    MouseStick[0]  = MouseStick[1]  = 0.f;
     unguard;
 }
 
@@ -572,8 +413,6 @@ void USDL2Viewport::Destroy()
 {
     guard(USDL2Viewport::Destroy);
     CloseWindow();
-    delete InputTest;
-    InputTest = NULL;
     Super::Destroy();
     unguard;
 }
@@ -667,6 +506,11 @@ UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
         return 1;
     }
 
+    else if( SubViewport && (ParseCommand(&Cmd,TEXT("SETRES")) || ParseCommand(&Cmd,TEXT("TOGGLEFULLSCREEN"))) )
+    {
+        // The window is the first viewport's.
+        return 1;
+    }
     else if( ParseCommand(&Cmd,TEXT("SETRES")) )
     {
         INT X=appAtoi(Cmd);
@@ -759,6 +603,14 @@ void USDL2Viewport::OpenWindow( PTRINT InParentWindow, UBOOL IsTemporary, INT Ne
     check(Actor);
     UBOOL DoRepaint=0, DoSetActive=0;
     USDL2Client* C = GetOuterUSDL2Client();
+
+    // A split-screen viewport (ParentWindow 1, TU 0x0002ede0) draws into the first viewport's window with its
+    // render device: nothing to create.
+    if( SubViewport )
+    {
+        bWindowsMouseAvailable = GetWindowViewport()->bWindowsMouseAvailable;
+        return;
+    }
 
 #if !defined(__EMSCRIPTEN__)
     // Not on the web: Align rounds up, and a backing store 1 px wider than the canvas box is a fractional
@@ -867,8 +719,23 @@ void USDL2Viewport::UpdateWindowFrame()
 void* USDL2Viewport::GetWindow()
 {
     guard(USDL2Viewport::GetWindow);
-    return (void*)Window;
+    return SubViewport ? (void*)GetWindowViewport()->Window : (void*)Window;
     unguard;
+}
+
+//
+// The window's size: the frame the split-screen viewports are rectangles of.
+//
+void USDL2Viewport::GetFrameSize( INT& X, INT& Y )
+{
+    USDL2Client* Client = GetOuterUSDL2Client();
+    if( Client->WindowSizeX > 0 && Client->WindowSizeY > 0 )
+    {
+        X = Client->WindowSizeX;
+        Y = Client->WindowSizeY;
+    }
+    else
+        UViewport::GetFrameSize( X, Y );
 }
 
 /*-----------------------------------------------------------------------------
@@ -995,6 +862,10 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
 {
     guard(USDL2Viewport::ResizeViewport);
     USDL2Client* Client = GetOuterUSDL2Client();
+
+    // A split-screen viewport's size is its rectangle of the window (UpdateSplit): it has no window to resize.
+    if( SubViewport )
+        return 1;
 
     // Remember viewport for audio.
     UViewport* SavedViewport = NULL;
@@ -1277,6 +1148,12 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
     }
 #endif
 
+    // The window's frame; the split-screen viewports are laid out in it again.
+    Client->WindowSizeX = SizeX;
+    Client->WindowSizeY = SizeY;
+    if( Client->Viewports.Num() > 1 || Client->FullscreenViewport != -1 )
+        Client->UpdateSplit();
+
     // Make this viewport current and update its title bar.
     GetOuterUClient()->MakeCurrent( this );
 
@@ -1338,535 +1215,424 @@ UBOOL USDL2Viewport::CauseInputEvent( INT iKey, EInputAction Action, FLOAT Delta
 }
 
 //
-// Close the pad in use (it was removed, or UseJoystick went off). Nothing may stay held: every pad key is released and
-// the sticks stop (the trailing 0 of each goes out on the next tick). The menu cursor goes back to the mouse.
+// The menu this viewport's console shows, NULL in play.
 //
-void USDL2Viewport::ClosePad()
+static AMenu* ShownMenu( UViewport* Viewport )
 {
-    guard(USDL2Viewport::ClosePad);
-    if( GPad )
-        SDL_GameControllerClose( GPad );
-    GPad = NULL;
-    for( INT b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++ )
-        if( GPadDown[b] != IK_None )
+    UConsole* Console = Cast<UConsole>( Viewport->Console );
+    return Console ? Console->CurMenu : NULL;
+}
+
+UBOOL USDL2Viewport::MenuShown()
+{
+    return ShownMenu( this ) != NULL;
+}
+
+// [SDL2Drv.MenuPadKeys] <Key>=<JoyN>: keyboard keys that are pad buttons in UC1's menus, for the buttons the
+// console's own keyboard handling has no key for. Read once.
+static BYTE  GMenuPadKeys[IK_MAX];
+static UBOOL GMenuPadKeysRead = 0;
+
+//
+// The pad key a keyboard key is while a menu shows (IK_None: the key itself). Not in a menu that takes raw keys, the
+// on-screen keyboard or the console's typing line.
+//
+BYTE USDL2Viewport::MenuPadKey( BYTE Key )
+{
+    guard(USDL2Viewport::MenuPadKey);
+    if( !GetOuterUSDL2Client()->MenuPadKeys || !Input )
+        return IK_None;
+    if( !GMenuPadKeysRead )
+    {
+        GMenuPadKeysRead = 1;
+        appMemzero( GMenuPadKeys, sizeof(GMenuPadKeys) );
+        TMultiMap<FString,FString>* Section = GConfig->GetSectionPrivate( TEXT("SDL2Drv.MenuPadKeys"), 0, 1 );
+        for( INT Pass = 0; Section && Pass < 1; Pass++ )
+        for( TMultiMap<FString,FString>::TIterator It( *Section ); It; ++It )
         {
-            CauseInputEvent( GPadDown[b], IST_Release );
-            GPadDown[b] = IK_None;
+            EInputKey From, To;
+            if( Input->FindKeyName( *It.Key(), From ) && Input->FindKeyName( *It.Value(), To ) && To >= IK_Joy1 && To <= IK_Joy16 )
+                GMenuPadKeys[From] = (BYTE)To;
+            else
+                debugf( NAME_Warning, TEXT("[SDL2Drv.MenuPadKeys] %s=%s: not a key and a pad button, ignored"), *It.Key(), *It.Value() );
         }
-    if( GPadRT != IK_None ) { CauseInputEvent( GPadRT, IST_Release ); GPadRT = IK_None; }
-    if( GPadLT != IK_None ) { CauseInputEvent( GPadLT, IST_Release ); GPadLT = IK_None; }
-    GPadMoveX = GPadMoveY = GPadYaw = GPadPitch = 0.f;
-    GPadStickX = GPadStickY = 0.f;
-    GPadCursor = GPadLeftOff = GPadRightOff = 0;
+    }
+    AMenu* Menu = ShownMenu( this );
+    UConsole* Console = Cast<UConsole>( this->Console );
+    if( !Menu || Menu->bRawKeyboardInput || (Console && Console->bTyping)
+    ||  appStricmp( Menu->GetClass()->GetName(), TEXT("MenuVirtualKeyboard") ) == 0 )
+        return IK_None;
+    return GMenuPadKeys[Key];
     unguard;
 }
 
 //
-// Use the game controller at this device index as the pad, in place of the one open (the input test channel's virtual
-// pad). Pads that arrive later are not opened while it is.
+// The lost-controller menu waits for its pad to come back; the keyboard's player closes it with Escape or Enter.
 //
-UBOOL USDL2Viewport::UsePad( INT DeviceIndex )
+static UBOOL KeyboardClosesLostController( UViewport* Viewport, BYTE Key )
 {
-    guard(USDL2Viewport::UsePad);
-    ClosePad();
-    if( !GetOuterUSDL2Client()->UseJoystick )
+    AMenu* Menu = ShownMenu( Viewport );
+    if( !Menu || (Key != IK_Escape && Key != IK_Enter) || appStricmp( Menu->GetClass()->GetName(), TEXT("MenuLostController") ) != 0 )
         return 0;
-    GPad = SDL_GameControllerOpen( DeviceIndex );
-    if( !GPad )
-    {
-        debugf( NAME_Log, TEXT("SDL2: game pad %i could not be opened: %s"), DeviceIndex, appFromAnsi(SDL_GetError()) );
+    UFunction* Close = Menu->FindFunction( FName(TEXT("CloseMenu")) );
+    if( !Close )
         return 0;
-    }
-    const char* Name = SDL_GameControllerName( GPad );
-    debugf( NAME_Log, TEXT("SDL2: game pad connected: %s"), Name ? appFromAnsi(Name) : TEXT("(no name)") );
+    debugf( NAME_Log, TEXT("SDL2: the keyboard closes the lost-controller menu") );
+    Menu->ProcessEvent( Close, NULL );
     return 1;
-    unguard;
 }
 
-//
-// Move the menu cursor by the pad's left stick (X, Y past the deadzone, -1 to 1) for this tick: linear in the stick,
-// across the viewport's width in PadCursorSeconds at full tilt. The windowed menus place the cursor at WindowsMouseX/Y,
-// the fullscreen ones add up the mouse axes, and both take the axes for hover and drags: the axes carry the step that
-// stays on screen, or the whole step when the GUI keeps its own cursor.
-//
-void USDL2Viewport::MovePadCursor( FLOAT X, FLOAT Y, FLOAT DeltaSeconds )
-{
-    guard(USDL2Viewport::MovePadCursor);
-    const FLOAT Seconds = Max( GetOuterUSDL2Client()->PadCursorSeconds, 0.1f );
-    const FLOAT Step = SizeX / Seconds * DeltaSeconds;
-    const FLOAT NewX = Clamp( WindowsMouseX + X * Step, 0.f, (FLOAT)SizeX );
-    const FLOAT NewY = Clamp( WindowsMouseY + Y * Step, 0.f, (FLOAT)SizeY );
-    const FLOAT DX = bShowWindowsMouse ? NewX - WindowsMouseX : X * Step;
-    const FLOAT DY = bShowWindowsMouse ? NewY - WindowsMouseY : Y * Step;
-    WindowsMouseX = NewX;
-    WindowsMouseY = NewY;
-    if( DX != 0.f )
-        CauseInputEvent( IK_MouseX, IST_Axis, +DX );
-    if( DY != 0.f )
-        CauseInputEvent( IK_MouseY, IST_Axis, -DY );  // screen down = mouse Y negative, as SDL_MOUSEMOTION
-    unguard;
-}
+// The keys a keyboard press gave (a pad key in a menu), so that the release goes to the same key.
+static BYTE GKeyDownAs[IK_MAX];
 
 //
-// While the pad has the cursor of a menu (GPadCursor), the GUI draws it and takes the arrow keys no control uses as
-// focus moves (bPadCursor), and the system cursor is hidden.
+// One SDL event of the window: the keyboard, the mouse and the window belong to the first viewport's player.
 //
-void USDL2Viewport::UpdatePadCursor()
+void USDL2Viewport::HandleEvent( const SDL_Event& Ev )
 {
-    guard(USDL2Viewport::UpdatePadCursor);
-    // UC1's menus (AMenuBase) have no pad cursor: the pad drives them through their own key handling.
-    const UBOOL Shown = 0;
-    if( Shown != bPadCursor )
+    guard(USDL2Viewport::HandleEvent);
+    USDL2Client* Client = GetOuterUSDL2Client();
+    switch( Ev.type )
     {
-        bPadCursor = Shown;
-        SDL_ShowCursor( bPadCursor ? SDL_DISABLE : SDL_ENABLE );
-        if( GUfrontLog )
-            debugf( NAME_Log, TEXT("SDL2: menu cursor: %s"), bPadCursor ? TEXT("pad") : TEXT("system") );
+    case SDL_WINDOWEVENT:
+        switch( Ev.window.event )
+        {
+        case SDL_WINDOWEVENT_RESIZED:
+        {
+            INT NewX = Ev.window.data1, NewY = Ev.window.data2;
+#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
+            // The canvas's device-pixel size, not the CSS size SDL reports.
+            ufrontCanvasDevicePixelSize( NewX, NewY );
+#endif
+            SizeX = NewX;
+            SizeY = NewY;
+            // Resize the GL framebuffer to match the new window size; the split-screen layout follows.
+            if( RenDev && SizeX > 0 && SizeY > 0 )
+                RenDev->SetRes( this, SizeX, SizeY, BlitFlags & BLIT_Fullscreen );
+            break;
+        }
+        case SDL_WINDOWEVENT_FOCUS_LOST:
+            SetMouseCapture( 0, 0, 0 );
+            break;
+        }
+        break;
+
+    case SDL_TEXTINPUT:
+        // Printable characters to Engine->Key for console/chat text entry, ASCII only. The character is both the
+        // EInputKey and the Unicode argument: the console's KeyType inserts only keys >= 0x20.
+        for( const char* p = Ev.text.text; *p && p < Ev.text.text + sizeof(Ev.text.text); ++p )
+        {
+            if( *p < 0 )
+                break;
+            Client->Engine->Key( this, (EInputKey)(BYTE)*p, (TCHAR)*p );
+        }
+        break;
+
+    case SDL_KEYDOWN:
+    {
+        if( Ev.key.keysym.scancode >= SDL2DRV_MAX_SCANCODES )
+            break;
+        BYTE Key = KeyMap[Ev.key.keysym.scancode];
+        if( Key == 0 )
+            break;
+        Client->LastKeyboardTime = appSeconds();
+
+        // Alt+Enter toggles fullscreen, once per press: the key's auto-repeat while it is held toggles nothing.
+        if( (Ev.key.keysym.mod & KMOD_ALT) && Key == IK_Enter )
+        {
+            if( !Ev.key.repeat )
+            {
+                GToggleEnterHeld = 1;
+                ToggleFullscreen();
+            }
+            break;
+        }
+        if( Key == IK_Enter && GToggleEnterHeld )
+        {
+            // The toggle's Enter still held (Alt let go first) repeats nothing; a fresh press is a press.
+            if( Ev.key.repeat )
+                break;
+            GToggleEnterHeld = 0;
+        }
+        // Backspace is also a typed character (8), as on Windows: a menu's edit box erases with it.
+        const UBOOL Typed = Key == IK_Backspace && Client->Engine->Key( this, IK_Backspace, 8 );
+        if( Ev.key.repeat )
+        {
+            // The system's key repeat: the console's typing line and the menus' text take it again; the game's
+            // bindings see a held key once.
+            if( GKeyDownAs[Key] == Key && (MenuShown() || (Cast<UConsole>(Console) && Cast<UConsole>(Console)->bTyping)) )
+                CauseInputEvent( Key, IST_Press );
+            break;
+        }
+        if( KeyboardClosesLostController( this, Key ) )
+            break;
+        // A key an edit box typed with stays itself.
+        const BYTE PadKey = Typed ? (BYTE)IK_None : MenuPadKey( Key );
+        GKeyDownAs[Key] = PadKey != IK_None ? PadKey : Key;
+        if( Client->LoggingInput() && PadKey != IK_None )
+            debugf( SDL2INPUT, TEXT("menu key %s -> %s"), Input->GetKeyName( (EInputKey)Key ), Input->GetKeyName( (EInputKey)PadKey ) );
+        CauseInputEvent( GKeyDownAs[Key], IST_Press );
+        break;
+    }
+
+    case SDL_KEYUP:
+    {
+        if( Ev.key.keysym.scancode >= SDL2DRV_MAX_SCANCODES )
+            break;
+        BYTE Key = KeyMap[Ev.key.keysym.scancode];
+        if( Key == 0 )
+            break;
+        if( Key == IK_Enter && GToggleEnterHeld )
+        {
+            GToggleEnterHeld = 0;
+            break;
+        }
+        const BYTE DownAs = GKeyDownAs[Key] ? GKeyDownAs[Key] : Key;
+        GKeyDownAs[Key] = 0;
+        CauseInputEvent( DownAs, IST_Release );
+        break;
+    }
+
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP:
+    {
+        if( Ev.button.button >= ARRAY_COUNT(MouseButtonMap) )
+            break;
+        BYTE Key = MouseButtonMap[Ev.button.button];
+        if( Key == IK_None )
+            break;
+        const UBOOL Down = Ev.type == SDL_MOUSEBUTTONDOWN;
+        DWORD Flag = Ev.button.button == SDL_BUTTON_LEFT ? MOUSE_Left : Ev.button.button == SDL_BUTTON_RIGHT ? MOUSE_Right
+            : Ev.button.button == SDL_BUTTON_MIDDLE ? MOUSE_Middle : 0;
+        if( Down )
+        {
+            ViewportButtonFlags |= Flag;
+            Client->LastKeyboardTime = appSeconds();
+        }
+        else
+            ViewportButtonFlags &= ~Flag;
+        CauseInputEvent( Key, Down ? IST_Press : IST_Release );
+        break;
+    }
+
+    case SDL_MOUSEWHEEL:
+        if( Ev.wheel.y != 0 )
+        {
+            const BYTE Key = Ev.wheel.y > 0 ? IK_MouseWheelUp : IK_MouseWheelDown;
+            Client->LastKeyboardTime = appSeconds();
+            CauseInputEvent( Key, IST_Press );
+            CauseInputEvent( Key, IST_Release );
+        }
+        break;
+
+    case SDL_MOUSEMOTION:
+    {
+        // Menus (bShowWindowsMouse): the cursor's absolute position in this viewport's rectangle. In play: relative
+        // motion, which the input update turns into the right stick (UpdateMouseStick).
+        const INT DX = Ev.motion.xrel;
+        const INT DY = Ev.motion.yrel;
+        if( bShowWindowsMouse )
+        {
+            WindowsMouseX = Ev.motion.x - OriginX;
+            WindowsMouseY = Ev.motion.y - OriginY;
+        }
+        else
+        {
+            WindowsMouseX += DX;
+            WindowsMouseY += DY;
+            MouseCounts[0] += DX;
+            MouseCounts[1] -= DY;
+            if( DX || DY )
+                Client->LastKeyboardTime = appSeconds();
+        }
+        WindowsMouseX = Clamp( WindowsMouseX, 0.f, (FLOAT)SizeX );
+        WindowsMouseY = Clamp( WindowsMouseY, 0.f, (FLOAT)SizeY );
+
+        // The mouse axes (the menus' cursor; UC1's look ignores them).
+        if( DX )
+            CauseInputEvent( IK_MouseX, IST_Axis, +DX );
+        if( DY )
+            CauseInputEvent( IK_MouseY, IST_Axis, -DY );
+
+        // MouseDelta drives click-to-capture only; not while a menu has the cursor.
+        if( !bShowWindowsMouse && (DX || DY) )
+            Client->Engine->MouseDelta( this, ViewportButtonFlags, DX, -DY );
+        break;
+    }
+
+    default:
+        break;
     }
     unguard;
 }
 
 //
-// A pad interaction in a menu: the pad takes the cursor before its key goes out, so the GUI handles the key as the
-// pad's (UpdatePadCursor).
+// The pending SDL events: the pads' arrivals and departures to the client's ports, the rest to the window's viewport.
 //
-void USDL2Viewport::TakePadCursor()
+void USDL2Client::PumpEvents()
 {
-    guard(USDL2Viewport::TakePadCursor);
-    GPadCursor = 1;
-    UpdatePadCursor();
+    guard(USDL2Client::PumpEvents);
+    SDL_Event Ev;
+    while( SDL_PollEvent( &Ev ) )
+    {
+        switch( Ev.type )
+        {
+        case SDL_QUIT:
+            GIsRequestingExit = 1;
+            continue;
+        case SDL_CONTROLLERDEVICEADDED:
+            PadAdded( Ev.cdevice.which );       // a device index
+            continue;
+        case SDL_CONTROLLERDEVICEREMOVED:
+            PadRemoved( Ev.cdevice.which );     // an instance id
+            continue;
+        default:
+            break;
+        }
+        USDL2Viewport* Viewport = KeyboardViewport();
+        if( Viewport )
+            Viewport->HandleEvent( Ev );
+    }
     unguard;
 }
 
 //
-// Update input -- full SDL2 event loop.
-// Handles keyboard (scancode-based), mouse (relative + absolute),
-// text input, and window events.
+// The viewport of the window, which has the keyboard and the mouse: the first one.
+//
+USDL2Viewport* USDL2Client::KeyboardViewport()
+{
+    return Viewports.Num() ? (USDL2Viewport*)Viewports(0) : NULL;
+}
+
+//
+// The viewport that owns the window this one draws into.
+//
+USDL2Viewport* USDL2Viewport::GetWindowViewport()
+{
+    USDL2Client* Client = GetOuterUSDL2Client();
+    if( !SubViewport || !Client->Viewports.Num() )
+        return this;
+    for( INT i = 0; i < Client->Viewports.Num(); i++ )
+        if( ((USDL2Viewport*)Client->Viewports(i))->Window )
+            return (USDL2Viewport*)Client->Viewports(i);
+    return this;
+}
+
+/*-----------------------------------------------------------------------------
+    The mouse as the right stick.
+-----------------------------------------------------------------------------*/
+
+static FLOAT FloatProperty( UObject* Object, const TCHAR* Name, FLOAT Default )
+{
+    UFloatProperty* P = Object ? FindField<UFloatProperty>( Object->GetClass(), Name ) : NULL;
+    return P ? *(FLOAT*)((BYTE*)Object + P->Offset) : Default;
+}
+
+//
+// The right stick's binding as the stick axis gives it: "Axis <name> SpeedBase=<s> DeadZone=<d>" (its first command).
+//
+static UBOOL StickBinding( UInput* Input, EInputKey Key, FString& AxisName, FLOAT& SpeedBase, FLOAT& DeadZone )
+{
+    FString Binding = Input->Bindings[Key], Left, Right;
+    if( Binding.Split( TEXT("|"), &Left, &Right ) )
+        Binding = Left;
+    const TCHAR* Str = *Binding;
+    TCHAR Token[256];
+    if( !ParseCommand( &Str, TEXT("AXIS") ) || !ParseToken( Str, Token, ARRAY_COUNT(Token), 0 ) )
+        return 0;
+    AxisName  = Token;
+    SpeedBase = 0.f;
+    DeadZone  = 0.f;
+    Parse( Str, TEXT("SPEEDBASE="), SpeedBase );
+    Parse( Str, TEXT("DEADZONE="), DeadZone );
+    return SpeedBase > 0.f && DeadZone >= 0.f && DeadZone < 1.f;
+}
+
+//
+// In play the mouse is the first player's right stick: its motion since the last update, as a rate, becomes the
+// IK_JoyU / IK_JoyV values the pad's stick would send, through the same bindings. With MouseLinear the value is the
+// one XBoxPlayerInput turns into exactly MouseDegreesPerCount degrees a count (at the default field of view), up to
+// the pad's fastest turn: Remap inverted with the player's own curve (HScale, HExponent, HLookRateMax; V for the
+// pitch) and the binding's dead zone. Without it the rate tilts the stick linearly, full at MouseStickCounts a second.
+//
+void USDL2Viewport::UpdateMouseStick( FLOAT DeltaSeconds )
+{
+    guard(USDL2Viewport::UpdateMouseStick);
+    USDL2Client* Client = GetOuterUSDL2Client();
+    if( !Client->MouseLook || !Actor || !Input || MenuShown() || DeltaSeconds <= 0.f )
+    {
+        MouseCounts[0] = MouseCounts[1] = 0.f;
+        MouseRate[0] = MouseRate[1] = 0.f;
+        MouseStick[0] = MouseStick[1] = 0.f;
+        return;
+    }
+    const FLOAT Blend = Client->MouseSmoothing > 0.f ? 1.f - appExp( -DeltaSeconds / Client->MouseSmoothing ) : 1.f;
+    static const EInputKey Keys[2] = { IK_JoyU, IK_JoyV };
+    for( INT a = 0; a < 2; a++ )
+    {
+        MouseRate[a] += (MouseCounts[a] / DeltaSeconds - MouseRate[a]) * Blend;
+        MouseCounts[a] = 0.f;
+        if( Abs( MouseRate[a] ) < 0.001f )
+            MouseRate[a] = 0.f;
+
+        FLOAT Value = 0.f;
+        FString AxisName;
+        FLOAT SpeedBase, DeadZone;
+        const UBOOL Look = StickBinding( Input, Keys[a], AxisName, SpeedBase, DeadZone )
+            && (AxisName == TEXT("aBaseX") || AxisName == TEXT("aBaseZ"));
+        if( MouseRate[a] != 0.f && Client->MouseLinear && Look )
+        {
+            // The turn rate asked for, in XBoxPlayerInput's HLook / VLook units (the view turns 32 units a second
+            // per unit, times DesiredFOV / 100), as a share of the curve's fastest.
+            const UBOOL H = AxisName == TEXT("aBaseX");
+            UObject* LookInput = Actor->PlayerInput;
+            const FLOAT Scale    = FloatProperty( LookInput, H ? TEXT("HScale")       : TEXT("VScale"),       0.f );
+            const FLOAT Exponent = FloatProperty( LookInput, H ? TEXT("HExponent")    : TEXT("VExponent"),    1.f );
+            const FLOAT RateMax  = FloatProperty( LookInput, H ? TEXT("HLookRateMax") : TEXT("VLookRateMax"), H ? 1500.f : 750.f );
+            const FLOAT DefaultFOV = Actor->DefaultFOV > 0.f ? Actor->DefaultFOV : 85.f;
+            const FLOAT UnitsPerCount = Client->MouseDegreesPerCount * 65536.f / 360.f;
+            const FLOAT Rate = MouseRate[a] * UnitsPerCount / (0.32f * DefaultFOV);
+            Value = UC1MouseStickValue( Rate, Scale, Exponent, RateMax, SpeedBase, DeadZone );
+        }
+        else if( MouseRate[a] != 0.f )
+            Value = Clamp( MouseRate[a] / Max( Client->MouseStickCounts, 1.f ), -1.f, 1.f );
+
+        if( Value != 0.f || MouseStick[a] != 0.f )
+        {
+            if( !Client->Engine->InputEvent( this, Keys[a], IST_Axis, Value ) )
+                Input->DirectAxis( Keys[a], Value, DeltaSeconds );
+            if( Client->LoggingInput() )
+                debugf( SDL2INPUT, TEXT("mouse vp=%i key=%s rate=%.3f value=%.6f"), SplitIndex,
+                    Input->GetKeyName( Keys[a] ), MouseRate[a], Value );
+        }
+        MouseStick[a] = Value;
+    }
+    unguard;
+}
+
+/*-----------------------------------------------------------------------------
+    Input update.
+-----------------------------------------------------------------------------*/
+
+//
+// The input update: the pending events, then from the player's tick (UViewport::ReadInput) this viewport's pad ports
+// and, for the window's viewport, the mouse's right stick.
 //
 void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
 {
     guard(USDL2Viewport::UpdateInput);
 
     USDL2Client* Client = GetOuterUSDL2Client();
-
-    // While a menu is up any pad interaction takes its cursor (Menu). Only while the pad has it (GPadCursor) does the
-    // left stick move the cursor and do the buttons give their menu keys (PadMenu), and not while a key-binding page
-    // waits for a pad key as it is (RequiresRawJoystick). In play, and while the mouse has the cursor, every pad
-    // control gives its game key.
-    // UC1's menus take the pad's game keys (no pad cursor).
-    const UBOOL Menu = 0;
-    const UBOOL PadMenu = 0;
-
-    if( InputTest )
-        InputTest->Tick( this );
-
-    SDL_Event Ev;
-    // Last tick's held-at-connect presses end now (a tap; GPadHeldTap).
-    for( INT k = 0; k < GPadHeldTapNum; k++ )
-        CauseInputEvent( GPadHeldTap[k], IST_Release );
-    GPadHeldTapNum = 0;
-
-    // UseJoystick, every tick: the game's own option ("Enable Joystick": `set ini:Engine.Engine.ViewportManager
-    // UseJoystick ...`) sets it on this live client, so it takes effect at once. Off: the pad is closed. Back on: the
-    // first game controller present is opened (one connected while it was off sent its ADDED event then).
-    if( (Client->UseJoystick != 0) != GPadsOn )
+    Client->PumpEvents();
+    if( !Reset && DeltaSeconds > 0.f && Actor )
     {
-        GPadsOn = Client->UseJoystick != 0;
-        debugf( NAME_Log, TEXT("SDL2: game pads %s (UseJoystick)"), GPadsOn ? TEXT("on") : TEXT("off") );
-        if( !GPadsOn )
-        {
-            // Only a pad that is open has keys to release (at start, with no pad, there is nothing to send).
-            if( GPad )
-                ClosePad();
-        }
-        else
-            for( INT i = 0; i < SDL_NumJoysticks() && !GPad; i++ )
-                if( SDL_IsGameController( i ) && (GPad = SDL_GameControllerOpen( i )) != NULL )
-                {
-                    const char* Name = SDL_GameControllerName( GPad );
-                    debugf( NAME_Log, TEXT("SDL2: game pad connected: %s"), Name ? appFromAnsi(Name) : TEXT("(no name)") );
-                }
+        Client->UpdateViewportPads( this, DeltaSeconds );
+        if( this == Client->KeyboardViewport() )
+            UpdateMouseStick( DeltaSeconds );
     }
-
-    while( SDL_PollEvent(&Ev) )
-    {
-        switch( Ev.type )
-        {
-        case SDL_QUIT:
-            GIsRequestingExit = 1;
-            break;
-
-        case SDL_WINDOWEVENT:
-            switch( Ev.window.event )
-            {
-            case SDL_WINDOWEVENT_RESIZED:
-                SizeX = Ev.window.data1;
-                SizeY = Ev.window.data2;
-#if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
-                // The canvas's device-pixel size, not the CSS size SDL reports.
-                ufrontCanvasDevicePixelSize( SizeX, SizeY );
-#endif
-                // Resize the GL framebuffer to match the new window size.
-                if( RenDev && SizeX > 0 && SizeY > 0 )
-                    RenDev->SetRes( this, SizeX, SizeY, BlitFlags & BLIT_Fullscreen );
-                break;
-            case SDL_WINDOWEVENT_FOCUS_LOST:
-                SetMouseCapture(0, 0, 0);
-                break;
-            }
-            break;
-
-        case SDL_TEXTINPUT:
-            // Route printable characters to Engine->Key for console/chat text entry.
-            // Iterate bytes for ASCII range only.
-            for( const char* p = Ev.text.text; *p && p < Ev.text.text + sizeof(Ev.text.text); ++p )
-            {
-                if( *p < 0 )
-                    break;  // Non-ASCII (high bit set), stop.
-                // Pass the character as both the EInputKey and the Unicode arg. The
-                // UnrealScript console KeyType handler (Console.uc / ExtendedConsole.uc)
-                // gates character insertion behind `if( Key >= 0x20 )`, so passing
-                // IK_None (0) would drop every printable character, as SDLDrv's
-                // SDLViewport.cpp passed keysym.unicode as the Key.
-                Client->Engine->Key( this, (EInputKey)(BYTE)*p, (TCHAR)*p );
-            }
-            break;
-
-        case SDL_KEYDOWN:
-        {
-            // Bounds check scancode.
-            if( Ev.key.keysym.scancode >= SDL2DRV_MAX_SCANCODES )
-                break;
-            BYTE Key = KeyMap[Ev.key.keysym.scancode];
-            if( Key == 0 )
-                break;
-
-            // Alt+Enter toggles fullscreen, once per press: the key's auto-repeat while it is held toggles nothing.
-            if( (Ev.key.keysym.mod & KMOD_ALT) && Key == IK_Enter )
-            {
-                if( !Ev.key.repeat )
-                {
-                    GToggleEnterHeld = 1;
-                    ToggleFullscreen();
-                }
-                break;
-            }
-            if( Key == IK_Enter && GToggleEnterHeld )
-            {
-                // The toggle's Enter still held (Alt let go first) repeats nothing; a fresh press is a press.
-                if( Ev.key.repeat )
-                    break;
-                GToggleEnterHeld = 0;
-            }
-
-            CauseInputEvent( Key, IST_Press );
-            break;
-        }
-
-        case SDL_KEYUP:
-        {
-            // Bounds check scancode.
-            if( Ev.key.keysym.scancode >= SDL2DRV_MAX_SCANCODES )
-                break;
-            BYTE Key = KeyMap[Ev.key.keysym.scancode];
-            if( Key == 0 )
-                break;
-            if( Key == IK_Enter && GToggleEnterHeld )
-            {
-                GToggleEnterHeld = 0;
-                break;
-            }
-
-            CauseInputEvent( Key, IST_Release );
-            break;
-        }
-
-        case SDL_MOUSEBUTTONDOWN:
-        {
-            // Bounds check button index.
-            if( Ev.button.button >= ARRAY_COUNT(MouseButtonMap) )
-                break;
-            BYTE Key = MouseButtonMap[Ev.button.button];
-            if( Key == IK_None )
-                break;
-
-            // Track held mouse button state for MouseDelta.
-            if( Ev.button.button == SDL_BUTTON_LEFT )   ViewportButtonFlags |= MOUSE_Left;
-            if( Ev.button.button == SDL_BUTTON_RIGHT )  ViewportButtonFlags |= MOUSE_Right;
-            if( Ev.button.button == SDL_BUTTON_MIDDLE ) ViewportButtonFlags |= MOUSE_Middle;
-
-            CauseInputEvent( Key, IST_Press );
-            break;
-        }
-
-        case SDL_MOUSEBUTTONUP:
-        {
-            // Bounds check button index.
-            if( Ev.button.button >= ARRAY_COUNT(MouseButtonMap) )
-                break;
-            BYTE Key = MouseButtonMap[Ev.button.button];
-            if( Key == IK_None )
-                break;
-
-            // Clear held mouse button state.
-            if( Ev.button.button == SDL_BUTTON_LEFT )   ViewportButtonFlags &= ~MOUSE_Left;
-            if( Ev.button.button == SDL_BUTTON_RIGHT )  ViewportButtonFlags &= ~MOUSE_Right;
-            if( Ev.button.button == SDL_BUTTON_MIDDLE ) ViewportButtonFlags &= ~MOUSE_Middle;
-
-            CauseInputEvent( Key, IST_Release );
-            break;
-        }
-
-        case SDL_MOUSEWHEEL:
-            if( Ev.wheel.y > 0 )
-            {
-                CauseInputEvent( IK_MouseWheelUp, IST_Press );
-                CauseInputEvent( IK_MouseWheelUp, IST_Release );
-            }
-            else if( Ev.wheel.y < 0 )
-            {
-                CauseInputEvent( IK_MouseWheelDown, IST_Press );
-                CauseInputEvent( IK_MouseWheelDown, IST_Release );
-            }
-            break;
-
-        case SDL_MOUSEMOTION:
-        {
-            // The UE2 GUI reads WindowsMouseX/Y for cursor position and depends on
-            // IK_MouseX/Y axis events for hover tracking. Two regimes, switched by the
-            // GUI-owned bShowWindowsMouse flag (set on menu open/close once
-            // bWindowsMouseAvailable is on -- see ResizeViewport):
-            //   * Menu   (bShowWindowsMouse): ABSOLUTE -- track the OS cursor so the GUI
-            //     (Scale==1.0) hit-tests under the visible browser cursor. SDL's
-            //     Emscripten backend already scales motion.x/y into canvas (SizeX/SizeY).
-            //   * In-game (!bShowWindowsMouse): RELATIVE -- accumulate deltas for
-            //     pointer-locked mouse-look.
-            INT DX = Ev.motion.xrel;
-            INT DY = Ev.motion.yrel;
-
-            if( bShowWindowsMouse )
-            {
-                WindowsMouseX = Ev.motion.x;
-                WindowsMouseY = Ev.motion.y;
-            }
-            else
-            {
-                WindowsMouseX += DX;
-                WindowsMouseY += DY;
-            }
-
-            // Clamp to viewport bounds.
-            if( WindowsMouseX > (INT)SizeX ) WindowsMouseX = SizeX;
-            if( WindowsMouseX < 0 )          WindowsMouseX = 0;
-            if( WindowsMouseY > (INT)SizeY ) WindowsMouseY = SizeY;
-            if( WindowsMouseY < 0 )          WindowsMouseY = 0;
-
-            // The mouse moving takes the menu cursor back from the pad.
-            if( (DX || DY) && GPadCursor )
-            {
-                GPadCursor = 0;
-                UpdatePadCursor();
-            }
-
-            // Send axis events (drives both GUI hover re-eval and in-game look).
-            if( DX )
-                CauseInputEvent( IK_MouseX, IST_Axis, +DX );
-            if( DY )
-                CauseInputEvent( IK_MouseY, IST_Axis, -DY );
-
-            // MouseDelta drives click-to-capture only; suppress it while a menu is up so
-            // clicking a menu never re-grabs the pointer (UGameEngine also guards capture
-            // on !bShowWindowsMouse).
-            if( !bShowWindowsMouse && (DX || DY) )
-                Client->Engine->MouseDelta( this, ViewportButtonFlags, DX, -DY );
-
-            break;
-        }
-
-        // --- Game pads (one pad, the first connected). DefUser.ini binds every IK_Joy* target. ---
-        case SDL_CONTROLLERDEVICEADDED:
-        {
-            // UseJoystick off: the pad stays closed (opened at once if the switch comes back on, below the loop).
-            if( GPad || !Client->UseJoystick || !SDL_IsGameController( Ev.cdevice.which ) )
-                break;
-            GPad = SDL_GameControllerOpen( Ev.cdevice.which );
-            if( !GPad )
-            {
-                debugf( NAME_Log, TEXT("SDL2: game pad %i could not be opened: %s"), Ev.cdevice.which, appFromAnsi(SDL_GetError()) );
-                break;
-            }
-            const char* Name = SDL_GameControllerName( GPad );
-            // NAME_Log: the inis suppress Init once the engine is up, and a pad comes at any time.
-            debugf( NAME_Log, TEXT("SDL2: game pad connected: %s"), Name ? appFromAnsi(Name) : TEXT("(no name)") );
-#if defined(__EMSCRIPTEN__)
-            {
-                // Give the game the press that made the browser list the pad (SDL never reports it).
-                const char* Id = SDL_JoystickName( SDL_GameControllerGetJoystick( GPad ) );
-                const DWORD Held = Id ? WebPadPressed( Id ) : 0;
-                static const INT W3CToSDL[17] =
-                {
-                    SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_Y,
-                    SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, -1, -1,
-                    SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_START,
-                    SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK,
-                    SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN,
-                    SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_GUIDE,
-                };
-                for( INT b = 0; b < 17; b++ )
-                {
-                    if( !(Held & (1u << b)) )
-                        continue;
-                    if( Menu )
-                        TakePadCursor();
-                    // A trigger is a button in the browser's layout, an axis in SDL's.
-                    const UBOOL MenuKeys = PadMenu && GPadCursor;
-                    const BYTE Key = b == 6 || b == 7 ? PadKey( b == 6 ? IK_Joy3 : IK_Joy1, MenuKeys )
-                                                      : PadButtonKey( W3CToSDL[b], MenuKeys );
-                    if( Key != IK_None )
-                    {
-                        CauseInputEvent( Key, IST_Press );
-                        GPadHeldTap[GPadHeldTapNum++] = Key;  // released next tick (a tap)
-                    }
-                }
-                if( Held )
-                    debugf( NAME_Log, TEXT("SDL2: buttons held at the connect given to the game: 0x%x"), Held );
-            }
-#endif
-            break;
-        }
-
-        case SDL_CONTROLLERDEVICEREMOVED:
-        {
-            if( !GPad || Ev.cdevice.which != PadInstance( GPad ) )
-                break;
-            ClosePad();
-            debugf( NAME_Log, TEXT("SDL2: game pad disconnected") );
-            break;
-        }
-
-        case SDL_CONTROLLERBUTTONDOWN:
-        case SDL_CONTROLLERBUTTONUP:
-        {
-            if( !GPad || Ev.cbutton.which != PadInstance( GPad ) || Ev.cbutton.button >= SDL_CONTROLLER_BUTTON_MAX )
-                break;
-            BYTE& Down = GPadDown[Ev.cbutton.button];
-            if( Ev.type == SDL_CONTROLLERBUTTONDOWN && Down == IK_None )
-            {
-                const UBOOL CursorShown = bPadCursor;
-                if( Menu )
-                    TakePadCursor();
-                Down = PadButtonKey( Ev.cbutton.button, PadMenu && GPadCursor );
-                // A over a control under the pad's cursor clicks it, as primary fire does; with no control there, or
-                // before the pad's cursor shows, it is Enter for the focused control.
-                if( Down == IK_Enter && Ev.cbutton.button == SDL_CONTROLLER_BUTTON_A
-                    && CursorShown && bCursorOverControl )
-                    Down = GPadMenuClick[0];
-                if( Down != IK_None )
-                    CauseInputEvent( Down, IST_Press );
-            }
-            else if( Ev.type == SDL_CONTROLLERBUTTONUP && Down != IK_None )
-            {
-                CauseInputEvent( Down, IST_Release );
-                Down = IK_None;
-            }
-            break;
-        }
-
-        // The sticks and triggers are read from the pad's state every tick (after this loop), not from
-        // SDL_CONTROLLERAXISMOTION.
-
-        default:
-            break;
-        }
-    }
-
-    // The sticks and triggers come from the pad's state every tick, not from SDL_CONTROLLERAXISMOTION: SDL's
-    // Emscripten joystick driver reports no axis values when a pad is opened, so SDL takes the first value an axis
-    // reports as its resting point and posts no event for it (SDL_PrivateJoystickAxis). The state is always right.
-    if( GPad )
-    {
-        const FLOAT Scale = 1.f / 32767.f;
-        GPadStickX = Clamp( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_LEFTX ) * Scale, -1.f, 1.f );
-        GPadStickY = Clamp( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_LEFTY ) * Scale, -1.f, 1.f );
-        GPadMoveX = PadAxis( GPadStickX );  // -> IK_JoyX (strafe)
-        GPadMoveY = PadAxis( GPadStickY );  // -> IK_JoyY (move)
-        GPadYaw   = PadAxis( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_RIGHTX ) * Scale ); // -> IK_JoyU (turn)
-        GPadPitch = PadAxis( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_RIGHTY ) * Scale ); // -> IK_JoyV (look)
-        const UBOOL RT = SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT ) * Scale > GPadTriggerPress;
-        const UBOOL LT = SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_TRIGGERLEFT ) * Scale > GPadTriggerPress;
-        if( Menu && ((RT && GPadRT == IK_None) || (LT && GPadLT == IK_None)) )
-            TakePadCursor();
-        const UBOOL MenuKeys = PadMenu && GPadCursor;
-        if( RT && GPadRT == IK_None )      { GPadRT = PadKey( IK_Joy1, MenuKeys ); CauseInputEvent( GPadRT, IST_Press ); }  // Fire
-        else if( !RT && GPadRT != IK_None ) { CauseInputEvent( GPadRT, IST_Release ); GPadRT = IK_None; }
-        if( LT && GPadLT == IK_None )      { GPadLT = PadKey( IK_Joy3, MenuKeys ); CauseInputEvent( GPadLT, IST_Press ); }  // AltFire
-        else if( !LT && GPadLT != IK_None ) { CauseInputEvent( GPadLT, IST_Release ); GPadLT = IK_None; }
-    }
-
-    // A stick leaving its rest position in a menu takes the cursor; one held off rest (or drifting) does not take it
-    // again once the mouse has moved. While the pad has the cursor the left stick moves it instead of the player.
-    const UBOOL LeftOff = GPadMoveX != 0.f || GPadMoveY != 0.f;
-    const UBOOL RightOff = GPadYaw != 0.f || GPadPitch != 0.f;
-    if( Menu && ((LeftOff && !GPadLeftOff) || (RightOff && !GPadRightOff)) )
-        TakePadCursor();
-    GPadLeftOff = LeftOff;
-    GPadRightOff = RightOff;
-    UBOOL PadWalk = 0;
-    GMoveStickPawn = NULL;
-    if( PadMenu && GPadCursor )
-    {
-        if( LeftOff )
-            MovePadCursor( GPadMoveX, GPadMoveY, DeltaSeconds );
-        GPadMoveX = GPadMoveY = 0.f;
-    }
-    else
-    {
-        // The move stick's deadzone is radial; out of it, a player with a pawn gets the direction at full length on the
-        // axes, so it sets off at once as on a key. With PadTiltSpeed the tilt past the deadzone is that share of full
-        // speed; off, a tilt below PadWalkTilt walks. A client's server moves the player at its own speed and corrects
-        // the client. A spectator gets the tilt rescaled from the deadzone's edge.
-        const FLOAT Length = appSqrt( GPadStickX * GPadStickX + GPadStickY * GPadStickY );
-        const FLOAT Tilt = Min( Length, 1.f );
-        const UBOOL Out = Tilt > 0.f && Tilt >= GPadDeadzone;
-        const UBOOL HasPawn = Actor && Actor->Pawn;
-        const FLOAT Scale = !Out ? 0.f : HasPawn ? 1.f / Length : ( Tilt - GPadDeadzone ) / ( 1.f - GPadDeadzone ) / Length;
-        GPadMoveX = GPadStickX * Scale;
-        GPadMoveY = GPadStickY * Scale;
-        if( Out && HasPawn && Client->PadTiltSpeed )
-        {
-            GMoveStickPawn = Actor->Pawn;
-            GMoveStickSpeed = ( Tilt - GPadDeadzone ) / ( 1.f - GPadDeadzone );
-        }
-        else
-            PadWalk = Out && Tilt < Client->PadWalkTilt;
-    }
-    // The move stick's walk is one bit of the player's walk button (bRun), apart from the 1 the Walking key sets:
-    // that key's press and release overwrite the byte, and the stick sets its bit again on the next update. The moves
-    // a client sends to its server carry bRun.
-    if( Actor )
-    {
-        if( PadWalk )
-            Actor->bRun |= GPadWalkBit;
-        else
-            Actor->bRun &= ~GPadWalkBit;
-    }
-
-    // Game pad sticks -> joystick axes, held-absolute (re-sent every tick while nonzero, plus one trailing 0).
-    // Each scaled by this tick's DeltaSeconds: a rate, the same at any frame rate (GPadLookFactor, above).
-    if( GPadMoveX != 0.f || GPadLastMoveX != 0.f )
-        CauseInputEvent( IK_JoyX, IST_Axis, GPadMoveX * GPadMoveFactor * DeltaSeconds );
-    if( GPadMoveY != 0.f || GPadLastMoveY != 0.f )
-        CauseInputEvent( IK_JoyY, IST_Axis, GPadMoveY * GPadMoveFactor * DeltaSeconds );
-    if( GPadYaw != 0.f || GPadLastYaw != 0.f )
-        CauseInputEvent( IK_JoyU, IST_Axis, GPadYaw * GPadLookFactor * DeltaSeconds );
-    if( GPadPitch != 0.f || GPadLastPitch != 0.f )
-        CauseInputEvent( IK_JoyV, IST_Axis, -GPadPitch * GPadLookFactor * DeltaSeconds );  // stick up = look up
-    GPadLastMoveX = GPadMoveX;
-    GPadLastMoveY = GPadMoveY;
-    GPadLastYaw   = GPadYaw;
-    GPadLastPitch = GPadPitch;
 
 #if defined(__ANDROID__)
+    const UBOOL Menu = MenuShown();
     // --- Android touch overlay: fold UI-thread intent into engine input. ---
 
     // Publish menu vs gameplay for the Java overlay (menu -> overlay hides ->
@@ -1947,11 +1713,20 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
         AndroidGyroNote( Yaw, Pitch, YawUnits, PitchUnits, Zoom );
     }
 
-#endif // __ANDROID__
+#endif
+    unguard;
+}
 
-    // A menu that opened or closed this tick shows or hides the pad's cursor.
-    UpdatePadCursor();
-
+//
+// The player's input: the engine's, and for the input test channel the input axes it gives the player's tick.
+//
+void USDL2Viewport::ReadInput( FLOAT DeltaSeconds )
+{
+    guard(USDL2Viewport::ReadInput);
+    UViewport::ReadInput( DeltaSeconds );
+    USDL2Client* Client = GetOuterUSDL2Client();
+    if( Client->InputTest && DeltaSeconds != -1.f && Actor )
+        Client->InputTest->NoteAxes( this, DeltaSeconds );
     unguard;
 }
 

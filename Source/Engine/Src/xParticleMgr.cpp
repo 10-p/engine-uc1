@@ -10,7 +10,7 @@
 #include <math.h>
 #include <stdlib.h>
 
-float GParticleAtten = 1.0f;
+ENGINE_API FLOAT GParticleAtten = 1.0f;
 
 // arrays for doing faster stuff - could be a static member
 INT			pcl_index[MAX_PARTICLES_PER];

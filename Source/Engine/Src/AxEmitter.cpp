@@ -474,9 +474,9 @@ void AxEmitter::Spawned()
 	Reset();
     // apply attenuation
     guard(AxEmitter::Spawned::GettingParticleMem);
-    GParticleAtten = Clamp( GParticleAtten, 0.01f, 1.0f );
-    mMaxParticles = appRound( (float)mMaxParticles * GParticleAtten );
-    mStartParticles = appRound( (float)mStartParticles * GParticleAtten );
+    // The split screen's share of the particles, rounded up (TU 0x000877a0).
+    mMaxParticles = appCeil( (float)mMaxParticles * GParticleAtten );
+    mStartParticles = appCeil( (float)mStartParticles * GParticleAtten );
 	if ( mpParticles == 0 )
 	{
 #if USEPOOL

@@ -320,6 +320,13 @@ class ENGINE_API UViewport : public UPlayer
 	// The GUI's cursor is over a control that takes input (not a page or a panel), as of the GUI's last frame.
 	UBOOL bCursorOverControl;
 
+	// Split screen (UC1's UViewport): the top-left of this viewport's rectangle in the window (its size is SizeX,
+	// SizeY), the offset a menu that is not fullscreen-only is drawn at (AMenuBase::DrawMenu's Canvas.OrgX/OrgY),
+	// and the leave state: 0 playing, 1 leaving (asked for here), 2 leaving (the server removed the player).
+	INT				OriginX, OriginY;
+	FLOAT			MenuOffsetX, MenuOffsetY;
+	INT				SplitState;
+
 	// Constructor.
 	UViewport();
 
@@ -353,6 +360,8 @@ class ENGINE_API UViewport : public UPlayer
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar=*GLog );
 	virtual UBOOL TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen ) { return 0; }
 	virtual	TCHAR* GetLocalizedKeyName( EInputKey Key )=0;
+	// The size of the frame this viewport's rectangle (OriginX, OriginY, SizeX, SizeY) is part of: the window's.
+	virtual void GetFrameSize( INT& X, INT& Y ) { X = OriginX + SizeX; Y = OriginY + SizeY; }
 
 
 	// Functions.
@@ -512,6 +521,10 @@ class ENGINE_API UClient : public UObject
 	virtual class UViewport* NewViewport( const FName Name )=0;
 	virtual void MakeCurrent( UViewport* NewViewport )=0;
 	virtual UViewport* GetLastCurrent()=0;
+
+	// The pads' rumble (UC1's effect table): Port 0-3, an effect name of the table; nothing without pads.
+	virtual void PlayFeedbackEffect( INT Port, const TCHAR* EffectName ) {}
+	virtual void StopFeedbackEffect( INT Port ) {}
 
     // gam ---
     INT GetTextureLODBias (ELODSet LODSet);

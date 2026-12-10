@@ -1,0 +1,24 @@
+# The mouse as player one's right stick in play: each motion's rate becomes the IK_JoyU / IK_JoyV value that
+# XBoxPlayerInput turns into MouseDegreesPerCount degrees a count (MouseLinear).
+#   tools/dev/inputtest/run.sh <run-tree> mouse.scen <out-dir> 'Entry?Game=XGame.xDeathMatch' -windowed -nosound
+#   tools/dev/inputtest/check.py mouse <out-dir>/game.log
+waitlog Game class is
+sleep 5
+log mark slow
+mouse 3 0
+mouse 3 0
+mouse 3 0
+mouse 3 0
+mouse 3 0
+sleep 0.3
+log mark fast
+mouse 400 0
+mouse 400 0
+mouse 400 0
+sleep 0.3
+log mark up
+mouse 0 -6
+mouse 0 -6
+mouse 0 -6
+sleep 0.3
+log mark end

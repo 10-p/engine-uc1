@@ -335,9 +335,10 @@ void UGameEngine::Init()
 		// Create viewport.
 		UViewport* Viewport = Client->NewViewport( NAME_None );
 
-		// Create the Console (UC1's menus live in it).
+		// Create the Console (UC1's menus live in it), a local interaction of the first viewport as each split-screen
+		// player's is of its own (TU 0x000f3000).
 
-		UInteraction *Console = Client->InteractionMaster->eventAddInteraction(TEXT("ini:Engine.Engine.Console"),NULL);
+		UInteraction *Console = Client->InteractionMaster->eventAddInteraction(TEXT("ini:Engine.Engine.Console"),Viewport);
 
 		if (Console)
 			Client->InteractionMaster->Console = Console;
@@ -865,8 +866,14 @@ static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& 
 
 		APlayerController* PlayerController = Level->SpawnPlayActor( Viewport, ROLE_SimulatedProxy, URL, Error );
 
-        if( !PlayerController)
+		// A split-screen player the new level refuses is left without one, as UC1 does (TU 0x000f11b0).
+        if( !PlayerController && i == 0 )
 			appErrorf( TEXT("%s"), *Error );
+		if( !PlayerController )
+		{
+			debugf( NAME_Log, TEXT("No player for viewport %s: %s"), Viewport->GetName(), *Error );
+			continue;
+		}
 
 		// Devnet diagnostic: the window where Viewport->Actor is NULL closes here (pairs with the dissociate line).
 		debugf( NAME_DevNet, TEXT("[NET-DIAG] MatchViewportsToActors: viewport %s -> actor %s (0x%08x, class %s) in level %s"),
@@ -1151,10 +1158,14 @@ void UGameEngine::NotifyLevelChange()
 		for( INT x = 0 ; x < Client->Viewports.Num() ; x++ )
 			Client->Viewports(x)->bRenderCinematics = 0;
 
-	// gam ---
-    if( Client && Client->Viewports.Num() && Client->Viewports(0)->Console )
-		CastChecked<UConsole>(Client->Viewports(0)->Console)->eventPreLevelChange();
-    // --- gam
+	// Every player's console, then the client, which stops the pads' rumble (TU 0x000ef080).
+    if( Client )
+	{
+		for( INT i=0; i<Client->Viewports.Num(); i++ )
+			if( Client->Viewports(i)->Console )
+				CastChecked<UConsole>(Client->Viewports(i)->Console)->eventPreLevelChange();
+		Client->Exec( TEXT("NOTIFY_LEVEL_CHANGE"), *GLog );
+	}
 
     // sjs ---
     if ( Audio )
@@ -2321,6 +2332,10 @@ void UGameEngine::SetClientTravel( UPlayer* Player, const TCHAR* NextURL, UBOOL 
 {
 	guard(UGameEngine::SetClientTravel);
 	check(Player);
+
+	// Only the first player's viewport is drawn while the level changes (TU 0x000eff20).
+	if( Client )
+		Client->Exec( TEXT("FULLSCREENVIEWPORT 0"), *GLog );
 
     // sjs --- E3
 #ifdef _XBOX 

@@ -1,0 +1,24 @@
+# The rumble table on player one's pad in play: Damage (both motors full for 0.2 s), LightningGunFire (left full,
+# right half), a name the table does not have (0.5 for 0.1 s), ShieldNoise until stopped.
+#   tools/dev/inputtest/run.sh <run-tree> rumble.scen <out-dir> 'Entry?Game=XGame.xDeathMatch' -windowed -nosound
+#   tools/dev/inputtest/check.py rumble <out-dir>/game.log
+waitlog Game class is
+sleep 5
+pad 0 attach
+sleep 0.5
+log mark damage
+rumble 0 Damage
+sleep 0.5
+log mark lightning
+rumble 0 LightningGunFire
+sleep 0.6
+log mark unknown
+rumble 0 NoSuchEffect
+sleep 0.4
+log mark noise
+rumble 0 ShieldNoise
+sleep 1.5
+log mark stop
+rumblestop 0
+sleep 0.3
+log mark end

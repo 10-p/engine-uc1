@@ -1,8 +1,12 @@
 /*=============================================================================
     SDL2Client.cpp: USDL2Client, the SDL2 viewport manager.
+
+    Its tick is UC1's client tick (TU 0x00029f00): the pads (SDL2Pads.cpp), the split-screen viewports that leave and
+    the drawing of every viewport (SDL2Split.cpp).
 =============================================================================*/
 
 #include "SDL2Drv.h"
+#include "SDL2InputTest.h"
 
 /*-----------------------------------------------------------------------------
     Class implementation.
@@ -22,6 +26,16 @@ USDL2Client::USDL2Client()
     guard(USDL2Client::USDL2Client);
     InMenuLoop = 0;
     LastCurrent = NULL;
+    Pads = NULL;
+    InputTest = NULL;
+    FullscreenViewport = -1;
+    for( INT i = 0; i < 4; i++ )
+        SplitProfGetCount[i] = 0;
+    WindowSizeX = WindowSizeY = 0;
+    LastKeyboardTime = LastPadTime = 0.0;
+    SplitDetail = 0;
+    for( INT i = 0; i < ARRAY_COUNT(SavedDetail); i++ )
+        SavedDetail[i] = 1;
     unguard;
 }
 
@@ -34,14 +48,21 @@ void USDL2Client::StaticConstructor()
     new(GetClass(),TEXT("StartupFullscreen"), RF_Public)UBoolProperty(CPP_PROPERTY(StartupFullscreen), TEXT("Display"), CPF_Config );
     // Native desktop fullscreen: borderless at the display's own mode, or exclusive (USDL2Viewport::ResizeViewport).
     new(GetClass(),TEXT("BorderlessFullscreen"), RF_Public)UBoolProperty(CPP_PROPERTY(BorderlessFullscreen), TEXT("Display"), CPF_Config );
-    // The retail key the game's own "Enable Joystick" option writes (XInterface's Tab_IForceSettings: `set
-    // ini:Engine.Engine.ViewportManager UseJoystick`); on by default.
+    // Split-screen players keep the single player's detail (False: the Xbox's split-screen detail).
+    new(GetClass(),TEXT("SplitScreenFullDetail"), RF_Public)UBoolProperty(CPP_PROPERTY(SplitScreenFullDetail), TEXT("Display"), CPF_Config );
+    // The pads (SDL2Pads.cpp); read every tick.
     new(GetClass(),TEXT("UseJoystick"),       RF_Public)UBoolProperty(CPP_PROPERTY(UseJoystick),       TEXT("Joystick"), CPF_Config );
-    // The pad's menu cursor speed (USDL2Viewport::MovePadCursor); read every tick.
-    new(GetClass(),TEXT("PadCursorSeconds"),  RF_Public)UFloatProperty(CPP_PROPERTY(PadCursorSeconds), TEXT("Joystick"), CPF_Config );
-    // The move stick's speed by tilt and its walk (USDL2Viewport::UpdateInput); read every tick.
-    new(GetClass(),TEXT("PadTiltSpeed"),      RF_Public)UBoolProperty(CPP_PROPERTY(PadTiltSpeed),      TEXT("Joystick"), CPF_Config );
-    new(GetClass(),TEXT("PadWalkTilt"),       RF_Public)UFloatProperty(CPP_PROPERTY(PadWalkTilt),      TEXT("Joystick"), CPF_Config );
+    new(GetClass(),TEXT("PadRumble"),         RF_Public)UBoolProperty(CPP_PROPERTY(PadRumble),         TEXT("Joystick"), CPF_Config );
+    new(GetClass(),TEXT("PadsStartAtPlayerTwo"),RF_Public)UBoolProperty(CPP_PROPERTY(PadsStartAtPlayerTwo),TEXT("Joystick"), CPF_Config );
+    new(GetClass(),TEXT("LogInput"),          RF_Public)UBoolProperty(CPP_PROPERTY(LogInput),          TEXT("Joystick"), CPF_Config );
+    // The mouse as the first player's right stick (USDL2Viewport::UpdateMouseStick); read every tick.
+    new(GetClass(),TEXT("MouseLook"),         RF_Public)UBoolProperty(CPP_PROPERTY(MouseLook),         TEXT("Mouse"),    CPF_Config );
+    new(GetClass(),TEXT("MouseLinear"),       RF_Public)UBoolProperty(CPP_PROPERTY(MouseLinear),       TEXT("Mouse"),    CPF_Config );
+    new(GetClass(),TEXT("MouseDegreesPerCount"),RF_Public)UFloatProperty(CPP_PROPERTY(MouseDegreesPerCount),TEXT("Mouse"), CPF_Config );
+    new(GetClass(),TEXT("MouseStickCounts"),  RF_Public)UFloatProperty(CPP_PROPERTY(MouseStickCounts), TEXT("Mouse"),    CPF_Config );
+    new(GetClass(),TEXT("MouseSmoothing"),    RF_Public)UFloatProperty(CPP_PROPERTY(MouseSmoothing),   TEXT("Mouse"),    CPF_Config );
+    // Keyboard keys as pad buttons in the menus ([SDL2Drv.MenuPadKeys]).
+    new(GetClass(),TEXT("MenuPadKeys"),       RF_Public)UBoolProperty(CPP_PROPERTY(MenuPadKeys),       TEXT("Mouse"),    CPF_Config );
 
     // Compiled defaults for the inherited UClient settings. UClient::StaticConstructor (Engine/Src/UnCamMgr.cpp)
     // registers its CPF_Config properties without values, and a retail UT2003.ini has no [SDL2Drv.SDL2Client]
@@ -67,10 +88,17 @@ void USDL2Client::StaticConstructor()
     ReportDynamicUploads    = 0;
     StartupFullscreen       = 0;
     BorderlessFullscreen    = 1;
+    SplitScreenFullDetail   = 0;
     UseJoystick             = 1;
-    PadCursorSeconds        = 3.0f;
-    PadTiltSpeed            = 1;
-    PadWalkTilt             = 0.5f;
+    PadRumble               = 1;
+    PadsStartAtPlayerTwo    = 0;
+    LogInput                = 0;
+    MouseLook               = 1;
+    MouseLinear             = 1;
+    MouseDegreesPerCount    = 0.06f;
+    MouseStickCounts        = 3000.f;
+    MouseSmoothing          = 0.f;
+    MenuPadKeys             = 1;
 
     // The web build does not take its render size from these: USDL2Viewport::ResizeViewport queries the canvas
     // whenever the requested size is 0x0. These are the native window size and the fallback.
@@ -105,12 +133,22 @@ void USDL2Client::Init( UEngine* InEngine )
     // Init base.
     UClient::Init( InEngine );
 
-    // The game-controller subsystem: SDL_INIT_GAMECONTROLLER implies SDL_INIT_JOYSTICK and makes SDL emit
-    // SDL_CONTROLLER* events (one pad, the first connected; USDL2Viewport::UpdateInput). Whether a pad is used
-    // is UseJoystick, read every tick, so the game's own option takes effect at once. Pads already connected
-    // arrive as SDL_CONTROLLERDEVICEADDED events like later ones.
-    const Uint32 SDL2DrvInitFlags = SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER;
-    if (SDL_Init(SDL2DrvInitFlags) == -1)
+    // Our log name. RF_Native keeps it out of the purge of unreferenced names.
+    NAME_SDL2Input = FName( TEXT("SDL2Input") );
+    NAME_SDL2Input.SetFlags( RF_Native );
+
+    // Relative mouse counts exactly as the device sends them (no acceleration, no scaling); an SDL_MOUSE_*
+    // environment variable still wins.
+    SDL_SetHint( SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "0" );
+    SDL_SetHint( SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0" );
+    SDL_SetHint( SDL_HINT_MOUSE_RELATIVE_SPEED_SCALE, "1.0" );
+
+    // The input test channel's virtual pads are read whether or not the window has the focus.
+    FString InputTestFile;
+    if( Parse( appCmdLine(), TEXT("INPUTTEST="), InputTestFile ) )
+        SDL_SetHint( SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1" );
+
+    if( SDL_InitSubSystem( SDL_INIT_VIDEO ) != 0 )
     {
         const TCHAR *err = appFromAnsi(SDL_GetError());
         appErrorf(TEXT("Couldn't initialize SDL2: %s\n"), err);
@@ -121,6 +159,11 @@ void USDL2Client::Init( UEngine* InEngine )
 
     // Initialize scancode-to-EInputKey mapping table.
     USDL2Viewport::InitKeyMap();
+
+    // The pads, and the test channel that drives virtual ones.
+    InitPads();
+    if( InputTestFile.Len() )
+        InputTest = new FSDL2InputTest( *InputTestFile );
 
     // UseJoystick is turned on once for an ini that has not recorded UseJoystickDefaulted: older inis carry
     // `[SDL2Drv.SDL2Client] UseJoystick=False`, which no build read, and honoured as it stands it would turn
@@ -159,14 +202,27 @@ void USDL2Client::Destroy()
 {
     guard(USDL2Client::Destroy);
 
-    // Make sure to shut down Viewports first.
-    for( INT i=0; i<Viewports.Num(); i++ )
-        Viewports(i)->ConditionalDestroy();
+    // The viewports first, the split-screen ones before the first, whose window and device they share (a
+    // viewport's Destroy takes it out of the list).
+    for( INT i = Viewports.Num() - 1; i >= 0; i-- )
+        if( i < Viewports.Num() )
+        {
+            USDL2Viewport* Viewport = (USDL2Viewport*)Viewports(i);
+            if( Viewport->SubViewport )
+                Viewport->RenDev = NULL;
+            Viewport->ConditionalDestroy();
+        }
 
     // Shut down GRenDev.
     Engine->GRenDev->Exit(NULL);
 
-    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
+    if( InputTest )
+    {
+        delete InputTest;
+        InputTest = NULL;
+    }
+    ExitPads();
+    SDL_QuitSubSystem( SDL_INIT_VIDEO );
 
     debugf( NAME_Exit, TEXT("SDL2 client shut down") );
     Super::Destroy();
@@ -210,34 +266,33 @@ void USDL2Client::NotifyDestroy( void* Src )
 }
 
 //
-// Command line.
+// Command line: UC1's client verbs (TU 0x0002a9a5) after the base client's.
 //
 UBOOL USDL2Client::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
     guard(USDL2Client::Exec);
     if( UClient::Exec( Cmd, Ar ) )
-    {
         return 1;
-    }
+    if( PadExec( Cmd, Ar ) )
+        return 1;
+    if( SplitExec( Cmd, Ar ) )
+        return 1;
     return 0;
     unguard;
 }
 
 //
-// Perform timer-tick processing on all visible viewports.
+// The client's tick (TU 0x00029f00): the input test channel, the pads, the split-screen viewports that leave, and
+// the drawing of the viewports.
 //
 void USDL2Client::Tick()
 {
     guard(USDL2Client::Tick);
-
-    // Blit any viewports that need blitting.
-    for( INT i=0; i<Viewports.Num(); i++ )
-    {
-        USDL2Viewport* Viewport = CastChecked<USDL2Viewport>(Viewports(i));
-        if ((Viewport->IsRealtime() || (Viewport->DirtyViewport != 0)) && Viewport->SizeX && Viewport->SizeY )
-            Viewport->Repaint( (Viewport->DirtyViewport == -1) ? 0 : 1 );
-    }
-
+    if( InputTest )
+        InputTest->Tick( this );
+    TickPads();
+    RemoveLeavingViewports();
+    RenderViewports();
     unguard;
 }
 

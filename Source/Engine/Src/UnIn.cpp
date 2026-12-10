@@ -247,6 +247,27 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 	TCHAR Temp[256];
 	static UBOOL InAlias=0;
 
+    // SETINPUT GAMEPAD_INDEX=<pad> KEY=<key> BINDING="<command>": rebinds a key of the player whose pad it is; the
+    // other players' input systems leave it unhandled (TU 0x000fd7e8).
+    if( ParseCommand(&Str,TEXT("SETINPUT")) )
+    {
+        INT Pad = 0;
+        FString KeyName, Binding;
+        EInputKey Key;
+        if
+        (   Parse( Str, TEXT("GAMEPAD_INDEX="), Pad )
+        &&  Viewport
+        &&  Viewport->GamePadIndex == Pad
+        &&  Parse( Str, TEXT("KEY="), KeyName )
+        &&  Parse( Str, TEXT("BINDING="), Binding )
+        &&  FindKeyName( *KeyName, Key ) )
+        {
+            Bindings[Key] = Binding;
+            return 1;
+        }
+        return 0;
+    }
+
     // amb --- altmode support
     if (ParseCommand(&Str, TEXT("ALTMODE")))
     {
@@ -350,27 +371,17 @@ UBOOL UInput::Exec( const TCHAR* Str, FOutputDevice& Ar )
 			Parse( Str, TEXT("INVERT="), Invert );
 			Parse( Str, TEXT("DEADZONE="), DeadZone );
 
+			// TU 0x000fd7b0: past the dead zone the speed is rescaled to reach 1 at full deflection, and the axis
+			// takes SpeedBase times that once per event, with no time step (the Xbox's ReadInput scales by 1).
 			if( SpeedBase > 0.f )
 			{
-				if( Abs(Speed) > DeadZone ) 
+				if( Abs(Speed) > DeadZone )
 				{
-					if( Speed > 0 )
-						Speed = (Speed-DeadZone)/(0.5f-DeadZone);
-					else	
-						Speed = -(-Speed-DeadZone)/(0.5f-DeadZone);
-
-					//!!vogel
-#if 0
-					*Axis += SpeedBase * Speed * Invert;
-#else
-// amb ---
-#ifdef _XBOX
-					*Axis += SpeedBase * Speed * Invert;
-#else
-					*Axis += GetInputDelta() * SpeedBase * Speed * Invert;
-#endif
-// --- amb
-#endif
+					if( Speed > 0.f )
+						Speed = (Speed-DeadZone)/(1.f-DeadZone);
+					else
+						Speed = -((-Speed-DeadZone)/(1.f-DeadZone));
+					*Axis += Invert * SpeedBase * Speed;
 				}
 			} else {
 				if( GetInputAction() == IST_Axis )
@@ -578,14 +589,8 @@ void UInput::ReadInput( FLOAT DeltaSeconds, FOutputDevice& Ar )
 				if( KeyDownTable[i] )
 					Process( *GLog, (EInputKey)i, IST_Hold, DeltaSeconds );
 
-		// Scale the axes.
-// amb ---
-#ifdef _XBOX
-        FLOAT Scale = (DeltaSeconds != -1.f) ? 1.f : 0.f;
-#else
-        FLOAT Scale = (DeltaSeconds != -1.f) ? (20.f / DeltaSeconds) : 0.f;
-#endif
-// --- amb
+		// Scale the axes: kept as they are for the player's tick, cleared after it (TU 0x000fd2a0).
+		FLOAT Scale = (DeltaSeconds != -1.f) ? 1.f : 0.f;
 		for( INT i=0; i<Cache->Count; i++ )
 			if( Cast<UFloatProperty>(Cache->Properties[i]) )
 				*(FLOAT*)((BYTE*)Viewport->Actor + Cache->Properties[i]->Offset) *= Scale;

@@ -542,12 +542,11 @@ UBOOL UEngine::Key( UViewport* Viewport, EInputKey Key, TCHAR Unicode )
 {
 	guard(UEngine::Key);
 
-	// Allow the Interaction Master to process the event.  If it doesn't for right now
-	// we continue down the orignal road until I get the console recoding completed :)
+	// The interaction master: the global interactions, then the viewport's own (TU 0x000e3b40).
 	if( !GIsRunning )
 		return false;
 	else if(Client->InteractionMaster)
-		return Client->InteractionMaster->MasterProcessKeyType(Key,Unicode); 
+		return Client->InteractionMaster->MasterProcessKeyType(Viewport,Key,Unicode); 
 	else
 		return false;
 
@@ -555,38 +554,31 @@ UBOOL UEngine::Key( UViewport* Viewport, EInputKey Key, TCHAR Unicode )
 }
 
 //
-// Input event handler.
+// Input event handler (TU 0x000e3b60).
 //
 UBOOL UEngine::InputEvent( UViewport* Viewport, EInputKey iKey, EInputAction State, FLOAT Delta )
 {
 	guard(UEngine::InputEvent);
 
-
-	// Allow the Interaction Master to process the event.  If it doesn't for right now
-	// we continue down the orignal road until I get the console recoding completed :)
-
-    // sjs - merge_hack NOTE: I reverted this func... all firing/jumping aliased input was not working... why?
-
 	if( !GIsRunning )
-	{
 		return 0;
-	}
-	else
+
+	// The interaction master first (the console and its menus): the global interactions, then the viewport's own.
+	// A release it takes still clears the key in the input system.
+	if( Client->InteractionMaster && Client->InteractionMaster->MasterProcessKeyEvent( Viewport, iKey, State, Delta ) )
 	{
-		if ( (Client->InteractionMaster) && ( Client->InteractionMaster->MasterProcessKeyEvent(iKey, State, Delta ) ) )
-		{
-			if (State==IST_Release)
-			{
-				Viewport->Input->PreProcess(iKey, State, Delta);
-			}
-			return 1;
-		}
-		else if ( Viewport->Input->PreProcess( iKey, State, Delta ) && Viewport->Input->Process( *GLog, iKey, State, Delta ) )
-		{
-			// Input system handled it.
-			return 1;
-		}
+		if( State==IST_Release )
+			Viewport->Input->PreProcess( iKey, State, Delta );
+		return 1;
 	}
+
+	// The pad's stick axes never run their bindings here: the pad layer gives them to UInput::DirectAxis with the
+	// stick's value when this returns 0.
+	if
+	(	iKey!=IK_JoyX && iKey!=IK_JoyY && iKey!=IK_JoyU && iKey!=IK_JoyV
+	&&	Viewport->Input->PreProcess( iKey, State, Delta )
+	&&	Viewport->Input->Process( *GLog, iKey, State, Delta ) )
+		return 1;
 
 	return 0;
 

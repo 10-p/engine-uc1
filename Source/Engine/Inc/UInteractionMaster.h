@@ -8,8 +8,8 @@
 
 UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar );
 void DisplayCopyright(void);
-int MasterProcessKeyType(EInputKey iKey, TCHAR Unicode );
-int MasterProcessKeyEvent(EInputKey iKey, EInputAction State, FLOAT Delta );
+int MasterProcessKeyType(UViewport* Viewport, EInputKey iKey, TCHAR Unicode );
+int MasterProcessKeyEvent(UViewport* Viewport, EInputKey iKey, EInputAction State, FLOAT Delta );
 void MasterProcessTick(float DeltaTime);
 void MasterProcessPreRender(UCanvas* Canvas);
 void MasterProcessPostRender(UCanvas* Canvas);

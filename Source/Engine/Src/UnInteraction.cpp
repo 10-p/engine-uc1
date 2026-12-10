@@ -43,6 +43,10 @@ void UInteraction::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 		return;
 	}
 
+	// A viewport's own interaction makes it the client's last current viewport (TU 0x000ff570).
+	if( ViewportOwner && !GIsEditor && ViewportOwner->IsA(UViewport::StaticClass()) )
+		((UViewport*)ViewportOwner)->GetOuterUClient()->LastCurrent = (UViewport*)ViewportOwner;
+
 	if (ViewportOwner)
 		*(DWORD*)Result = Master->Exec( *S, *ViewportOwner);
 	else

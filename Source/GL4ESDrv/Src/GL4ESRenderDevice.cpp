@@ -1424,8 +1424,11 @@ FRenderInterface* UGL4ESRenderDevice::Lock(UViewport* Viewport,BYTE* InHitData,I
 	check( Viewport );
 	LockedViewport = Viewport;
 
-	glViewport( 0, 0, Viewport->SizeX, Viewport->SizeY );
-	glScissor( 0, 0, Viewport->SizeX, Viewport->SizeY );
+	// The viewport's rectangle of the window (a split-screen player's part of the frame).
+	INT FrameX, FrameY;
+	Viewport->GetFrameSize( FrameX, FrameY );
+	glViewport( Viewport->OriginX, FrameY - Viewport->OriginY - Viewport->SizeY, Viewport->SizeX, Viewport->SizeY );
+	glScissor( Viewport->OriginX, FrameY - Viewport->OriginY - Viewport->SizeY, Viewport->SizeX, Viewport->SizeY );
 
 	// Create the render interface.
 	RenderInterface.Locked( Viewport, InHitData, InHitSize );

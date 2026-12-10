@@ -209,7 +209,16 @@ void FOpenGLRenderInterface::SetViewport(INT X,INT Y,INT Width,INT Height)
 	if ((CurrentState->OtherRenderTarget) && (CurrentState->RenderTargetSurface == 0))
 		return;
 
-	if( RenDev->LockedViewport )
+	if( RenDev->LockedViewport && !CurrentState->OtherRenderTarget )
+	{
+		// The viewport's rectangle of the window (a split-screen player's part of the frame).
+		UViewport* V = RenDev->LockedViewport;
+		INT FrameX, FrameY;
+		V->GetFrameSize( FrameX, FrameY );
+		RenDev->glViewport( V->OriginX + X, FrameY - V->OriginY - Y - Height, Width, Height );
+		RenDev->glScissor( V->OriginX + X, FrameY - V->OriginY - Y - Height, Width, Height );
+	}
+	else if( RenDev->LockedViewport )
 	{
 		RenDev->glViewport( X, RenDev->LockedViewport->SizeY - Y - Height, Width, Height );
 		RenDev->glScissor( X, RenDev->LockedViewport->SizeY - Y - Height, Width, Height );

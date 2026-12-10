@@ -65,23 +65,21 @@ void UInteractionMaster::DisplayCopyright(void)
 	unguard;
 }
 
-// Process all InputEvents. 
+// Key events and typed characters: the global interactions first, then the local ones of the viewport the input
+// belongs to (every viewport's when there is none, or in the editor), so a split-screen player's keys reach only
+// that player's console (TU 0x00100380, 0x00100530).
 
-int UInteractionMaster::MasterProcessKeyType(EInputKey iKey, TCHAR Unicode)
+int UInteractionMaster::MasterProcessKeyType(UViewport* Viewport, EInputKey iKey, TCHAR Unicode)
 {
-
 	guard(UInteractionMaster::MasterProcessKeyType);
-
-	// Do all Globals first
 
 	BYTE tiKey=iKey;
 
 	if ( eventProcess_KeyType( GlobalInteractions, tiKey, FString::Printf(TEXT("%c"), Unicode) ) )
 		return 1;
-	
 
-
-	// Then all Viewports
+	if( !GIsEditor && Viewport )
+		return eventProcess_KeyType( Viewport->LocalInteractions, tiKey, FString::Printf(TEXT("%c"), Unicode) );
 
 	for( INT i=0; i<Client->Viewports.Num(); i++ )
 	{
@@ -92,15 +90,11 @@ int UInteractionMaster::MasterProcessKeyType(EInputKey iKey, TCHAR Unicode)
 	return 0;
 
 	unguard;
-
 }
 
-int UInteractionMaster::MasterProcessKeyEvent(EInputKey iKey, EInputAction State, FLOAT Delta )
+int UInteractionMaster::MasterProcessKeyEvent(UViewport* Viewport, EInputKey iKey, EInputAction State, FLOAT Delta )
 {
-
 	guard(UInteractionMaster::MasterProcessKeyEvent);
-	
-	// Do all Globals first
 
 	BYTE tiKey = iKey;
 	BYTE tState = State;
@@ -108,8 +102,8 @@ int UInteractionMaster::MasterProcessKeyEvent(EInputKey iKey, EInputAction State
 	if ( eventProcess_KeyEvent( GlobalInteractions, tiKey, tState, Delta) )
 		return 1;
 
-
-	// Then all Viewports
+	if( !GIsEditor && Viewport )
+		return eventProcess_KeyEvent( Viewport->LocalInteractions, tiKey, tState, Delta );
 
 	for( INT i=0; i<Client->Viewports.Num(); i++ )
 	{
@@ -117,10 +111,9 @@ int UInteractionMaster::MasterProcessKeyEvent(EInputKey iKey, EInputAction State
 			return 1;
 	}
 
-
 	return 0;
 
-	unguard;	
+	unguard;
 }
 
 

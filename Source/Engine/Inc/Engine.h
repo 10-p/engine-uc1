@@ -27,6 +27,8 @@
 // The local player's pawn while its move stick sets its speed, and the share of full speed the stick asks for.
 ENGINE_API extern class APawn* GMoveStickPawn;
 ENGINE_API extern FLOAT GMoveStickSpeed;
+// The share of each xEmitter's particles spawned: 1, or 0.5 while the screen is split (UC1's client sets it).
+ENGINE_API extern FLOAT GParticleAtten;
 ENGINE_API extern class FMemStack			GEngineMem;
 ENGINE_API extern class FMemCache			GCache;
 ENGINE_API extern class FStats				GStats;
