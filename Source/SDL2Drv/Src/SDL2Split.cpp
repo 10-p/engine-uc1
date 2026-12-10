@@ -481,7 +481,9 @@ UBOOL USDL2Client::SplitExec( const TCHAR* Cmd, FOutputDevice& Ar )
         }
         if( Info->NetMode == NM_Client )
         {
+            // A network client asks the server for the player (ULevel's NETSPLIT, JOINSPLIT on the server).
             Level->Exec( *FString::Printf( TEXT("NETSPLIT GAMEPAD=%d"), Pad ), *GLog );
+            UC1_NOT_PORTED( 0x0010e2ae, TEXT("network split screen: ULevel NETSPLIT/JOINSPLIT and the child connections") );
             return 1;
         }
         FURL Default;
