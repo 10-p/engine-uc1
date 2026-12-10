@@ -458,14 +458,19 @@ USound*  UProceduralSound::RenderSoundPlay( FLOAT *Volume, FLOAT *Pitch )
 {
 	guard(UProceduralSound::RenderSoundPlay);
 
-    FLOAT NewPitch;
-
     if( !IsValid() )
         return this;
 
-    RenderedPitchModification = 1.0F + (PitchModification / 100.0F) + (appSRand() * PitchVariance / 100.0F);
-	NewPitch = ::Max(0.f,*Pitch * RenderedPitchModification);
-    *Pitch = NewPitch;
+	// TU 0x000c2ed0: the volume, then the pitch, change by their modification plus a random part of their variance
+	// (percent). A negative result stops there: what plays is the base sound unchanged from that value on.
+	RenderedVolumeModification = 1.f + VolumeModification / 100.f + VolumeVariance / 100.f * appFrand();
+	if( RenderedVolumeModification * *Volume < 0.f )
+		return BaseSound;
+	*Volume *= RenderedVolumeModification;
+	RenderedPitchModification = 1.f + PitchModification / 100.f + PitchVariance / 100.f * appFrand();
+	if( RenderedPitchModification * *Pitch < 0.f )
+		return BaseSound;
+	*Pitch *= RenderedPitchModification;
     return BaseSound->RenderSoundPlay( Volume, Pitch );
     unguard;
 }
