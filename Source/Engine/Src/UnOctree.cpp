@@ -20,8 +20,9 @@ static DWORD GOctreeBytesUsed = 0;
 #define MY_INTMAX (2147483647)
 
 //////////////////////////////////////////// UTIL //////////////////////////////////////////////////
-#define MAX_ACTORS_PER_NODE (3)		// Max number of actors held in a node before adding children.
-#define MIN_NODE_SIZE		(100)   // Mininmum size a node can ever be.
+// UC1's node limits (FOctreeNode::StoreActor, TU 0x001269e0): a node splits at 6 actors, and not below a size of 256.
+#define MAX_ACTORS_PER_NODE (6)		// Max number of actors held in a node before adding children.
+#define MIN_NODE_SIZE		(256)   // Mininmum size a node can ever be.
 #define ACTORBOX_EPSILON	(4.2f)  // Amount to expand actor boxes by on addition. 
 									// Needed because line checks etc. 'pull back' their hit point a little.
 
