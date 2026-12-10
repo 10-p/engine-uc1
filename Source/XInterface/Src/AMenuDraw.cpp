@@ -737,12 +737,11 @@ UBOOL AMenuBase::DrawPass( UCanvas* C, UStruct* Struct, BYTE* Base, INT Pass )
 	return More;
 }
 
-// The split-screen menu offset of a viewport (UC1 UViewport +0xdc/+0xe0); this engine's viewports have none.
+// The canvas origin of a menu: its viewport's split-screen menu offset, towards the screen centre (TU 0x00206600).
 static void MenuViewportOffset( UViewport* Viewport, FLOAT& X, FLOAT& Y )
 {
-	X = Y = 0.f;
-	if( Viewport && Viewport->GetOuterUClient() && Viewport->GetOuterUClient()->Viewports.Num() > 1 )
-		UC1_NOT_PORTED( 0x00206600, TEXT("AMenuBase::DrawMenu: split-screen menu offset (UViewport +0xdc/+0xe0)") );
+	X = Viewport ? Viewport->MenuOffsetX : 0.f;
+	Y = Viewport ? Viewport->MenuOffsetY : 0.f;
 }
 
 // Lays out and draws the menu, then applies a deferred focus and warps the mouse to it (TU 0x00206600).
