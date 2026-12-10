@@ -333,6 +333,9 @@ void AnalyzeTextureContent( UObject* Package )
 			case LODSET_Lightmap:
 				LODSetString = TEXT("LODSET_Lightmap");
 				break;
+			case LODSET_PlayerFace:
+				LODSetString = TEXT("LODSET_PlayerFace");
+				break;
 			default:
 				LODSetString = TEXT("Unknown LODSET");
 				break;

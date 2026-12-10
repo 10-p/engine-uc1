@@ -81,6 +81,7 @@ void UClient::StaticConstructor()
     new(GetClass(),TEXT("TextureDetailInterface"),          RF_Public)UByteProperty (CPP_PROPERTY(TextureLODSet[LODSET_Interface]       ), TEXT("Display"), CPF_Config, PTextureDetail );
     new(GetClass(),TEXT("TextureDetailRenderMap"),          RF_Public)UByteProperty (CPP_PROPERTY(TextureLODSet[LODSET_RenderMap]       ), TEXT("Display"), CPF_Config, PTextureDetail );
     new(GetClass(),TEXT("TextureDetailLightmap"),           RF_Public)UByteProperty (CPP_PROPERTY(TextureLODSet[LODSET_Lightmap]        ), TEXT("Display"), CPF_Config, PTextureDetail );
+    new(GetClass(),TEXT("TextureDetailPlayerFace"),         RF_Public)UByteProperty (CPP_PROPERTY(TextureLODSet[LODSET_PlayerFace]      ), TEXT("Display"), CPF_Config, PTextureDetail );
     // --- gam
 
 	new(GetClass(),TEXT("ScreenFlashes"),		RF_Public)UBoolProperty (CPP_PROPERTY(ScreenFlashes			), TEXT("Display"), CPF_Config );
