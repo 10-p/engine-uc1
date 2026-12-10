@@ -69,7 +69,8 @@ class ENGINE_API UAudioSubsystem : public USubsystem
 	virtual void Update( FSceneNode* SceneNode )=0;
 	virtual void RegisterSound( USound* Sound )=0;
 	virtual void UnregisterSound( USound* Sound )=0;
-	virtual UBOOL PlaySound( AActor* Actor, INT Id, USound* Sound, FVector Location, FLOAT Volume, FLOAT Radius, FLOAT Pitch, INT Flags, FLOAT FadeDuration, FLOAT Priority = 0.f )=0;
+	// UC1's PlaySound (TU 0x00049d80) also takes the index of the viewport whose player hears the sound.
+	virtual UBOOL PlaySound( AActor* Actor, INT Id, USound* Sound, FVector Location, FLOAT Volume, FLOAT Radius, FLOAT Pitch, INT Flags, FLOAT FadeDuration, FLOAT Priority = 0.f, INT ViewportIndex = 0 )=0;
 	virtual UBOOL StopSound( AActor* Actor, USound* Sound )=0;
 
 	virtual INT PlayMusic( FString Song, FLOAT FadeInTime )=0;

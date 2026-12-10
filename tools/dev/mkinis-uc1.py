@@ -3,7 +3,9 @@
 
 The disc's Default.ini/DefUser.ini (cooked as System/DefaultXbox.ini, DefUserXbox.ini) are taken as they are, with:
 - the Xbox drivers mapped to this port's (XboxDrv.XboxClient -> SDL2Drv.SDL2Client, D3DDrv -> OpenGLDrv,
-  XBoxAudio.XBoxAudioSubsystem -> ALAudio.ALAudioSubsystem, XboxDrv.XboxLoadSaveManager -> Engine.LoadSaveManager);
+  XBoxAudio.XBoxAudioSubsystem -> UC1ALAudio.UC1ALAudioSubsystem, XboxDrv.XboxLoadSaveManager -> Engine.LoadSaveManager);
+- the disc's [XBoxAudio.XBoxAudioSubsystem] values as [UC1ALAudio.UC1ALAudioSubsystem] (AmbientFactor, which no class
+  reads, left out), followed by the port's own keys of that section in the current Default.ini;
 - [URL] Port 7777 for the game (UT2003's and UC2's port; the Xbox's 1000 is a privileged port on Linux);
 - this port's driver sections added, each set's taken from its current Default.ini (the web and Android sets
   keep their GL4ESDrv render device);
@@ -37,7 +39,12 @@ KEYBOARD = [
     ('Escape', 'ShowMenu'), ('B', 'NextFreeVoiceChannel'),
 ]
 # Disc sections replaced by the port's.
-DROP_SECTIONS = ['XboxDrv.XboxClient', 'XBoxAudio.XBoxAudioSubsystem', 'D3DDrv.D3DRenderDevice']
+DROP_SECTIONS = ['XboxDrv.XboxClient', 'D3DDrv.D3DRenderDevice']
+# The disc's audio section, renamed for the port's audio device; keys no class reads are left out.
+AUDIO_SECTION = ('XBoxAudio.XBoxAudioSubsystem', 'UC1ALAudio.UC1ALAudioSubsystem', ['AmbientFactor'])
+# The port's keys of that section when the current Default.ini has none yet (its Backends stays the compiled,
+# per-platform default).
+AUDIO_PORT_KEYS = ['OutputDevice=', 'WaveFile=', 'MaxVoices=48', 'UseEFX=True', 'UseHRTF=False', 'CueLog=True']
 
 
 def sections(text):
@@ -80,13 +87,19 @@ def write_set(sysdir, version, setdir):
                 if k == 'RenderDevice' and 'D3DDrv' in l:
                     l = renderdevice
                 elif k == 'AudioDevice':
-                    l = 'AudioDevice=ALAudio.ALAudioSubsystem'
+                    l = 'AudioDevice=UC1ALAudio.UC1ALAudioSubsystem'
                 elif k == 'ViewportManager':
                     l = 'ViewportManager=SDL2Drv.SDL2Client'
                 elif k == 'LoadSaveManager':
                     l = 'LoadSaveManager=Engine.LoadSaveManager'
                 new.append(l)
             lines = new
+        if name == AUDIO_SECTION[0]:
+            disc_keys = [l.split('=', 1)[0] for l in lines if '=' in l]
+            extra = [l for l in port.get(AUDIO_SECTION[1], AUDIO_PORT_KEYS)
+                     if '=' in l and l.split('=', 1)[0] not in disc_keys]
+            name = AUDIO_SECTION[1]
+            lines = [l for l in lines if l.split('=', 1)[0] not in AUDIO_SECTION[2] and l.strip()] + extra
         if name == 'URL':
             lines = [('EXEName=uc1-bin' if l.startswith('EXEName=') else
                       'Port=7777' if l.startswith('Port=') else l) for l in lines]
