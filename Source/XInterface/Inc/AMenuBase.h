@@ -95,6 +95,11 @@
 	void EditBoxEndEdit( struct FMenuEditBox* W );
 	UBOOL EditBoxChar( struct FMenuEditBox* W, BYTE Key );
 	UBOOL EditBoxRawKey( struct FMenuEditBox* W, FName PropName, BYTE Key );
+	struct FMenuEditBox* TypingEditBox();
+
+	// A paste (Engine's UnPaste.h; AMenuVirtualKeyboard.cpp): whether this menu has a text field that takes typing;
+	// with Text, types it there.
+	UBOOL PasteText( const TCHAR* Text );
 	void MoveFocusAfterEdit();
 	void BindingBoxSelect( struct FMenuBindingBox* W );
 	void BindingBoxCancel( struct FMenuBindingBox* W );
