@@ -26,7 +26,7 @@ leaves out the derived `UT2003.ini` / `User.ini` so an install copy cannot shado
 | `[WebRTCDrv.WebRTCNetDriver]` | The browser-to-browser net driver: downloads allowed, 1000000 rates, 120 Hz tick, 256 MB download cap. |
 | `[ufront.AutoFOV]` | Aspect-correct field of view (`AutoFOV` 0 off, 1 Hor+, 2 adaptive) and its reference aspect; the ini comments describe each key. |
 | `[ufront.Shadows]` | Pawn-shadow `CullDistance` (4800 in every set; retail 1200) and `FadeExponent` (2.0). |
-| `[UC1Movie]` | `BootMovies=FirstRun` (`Always`, `Never`): which starts show UC1's boot screens and movies; the game adds `BootMoviesPlayed=True` once a start has shown them (`BUILD.md`, Movies and boot screens). |
+| `[UC1Movie]` | `BootMovies=Never` (`FirstRun`, `Always`): which starts show UC1's boot screens and movies; the game adds `BootMoviesPlayed=True` once a start has shown them (`BUILD.md`, Movies and boot screens). |
 
 ## Departures from the retail values
 
@@ -87,3 +87,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 9 | `[ufront.AutoFOV] UIFit=1`: menus and HUD in a centred 4:3 rectangle of the window (the native, web and Android sets). |
 | 10 | `[Engine.GameEngine] TitleUpdate=True`: the Xbox Live Title Update's behaviour (`False` runs the disc 1.0 game's). |
 | 11 | `[UC1Movie] BootMovies=FirstRun`: UC1's boot screens and movies on the first start (`Always`, `Never`). |
+| 12 | `[UC1Movie] BootMovies=Never`: no boot screens or movies by default (`FirstRun`, `Always` play them). |

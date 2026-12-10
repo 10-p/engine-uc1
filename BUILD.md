@@ -204,8 +204,8 @@ clock (real time without one).
 
 - Boot, at the end of `UGameEngine::Init` (the window open), on a start that goes to the default map (`[URL]
   LocalMap`, the menu level; not a start straight into a map or a server): when `[UC1Movie] BootMovies` says
-  this start plays them (`FirstRun`, the default: until a start has played them, which writes `BootMoviesPlayed=True`;
-  `Always`; `Never`), copyright.tga for 2 s (4 s once a start has played them), Atari (skippable only once a start
+  this start plays them (`Never`, the default; `FirstRun`: until a start has played them, which writes
+  `BootMoviesPlayed=True`; `Always`), copyright.tga for 2 s (4 s once a start has played them), Atari (skippable only once a start
   has played them), UC Intro (skippable), then splash.tga until the menu's first frame. The screens give the input
   back once the keys and buttons pressed during them are up.
 - `PLAYENDVIDEO` (the single-player ladder's end, from `xEndScene`): every sound stops, UCEnd plays (skippable), the
