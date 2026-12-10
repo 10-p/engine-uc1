@@ -105,6 +105,14 @@ def split(p):
           'FULLSCREENVIEWPORT 0: player one alone', str(fs))
     sp, _ = viewports(f, 'split')
     check(len(sp) == 2 and sp[1][4] > 0, 'FULLSCREENVIEWPORT -1: the split layout again', str(sp))
+    lost = p.get('lost', [])
+    check(any('test: exec XCLIENT CONTROLLER_CONNECTED 1' in l for l in lost), 'lost: the channel asked')
+    log = open(sys.argv[2], errors='replace').read()
+    seg = log[log.find('log mark lost'):log.find('log mark end')]
+    check('player 1 lost the pad on port 1' in seg and 'menu vp=1 open XInterfaceCommon.MenuLostController (1)' in seg,
+          "lost: player two's pad goes, its lost-controller menu opens with the port")
+    answers = re.findall(r'CONTROLLER_CONNECTED 1\n(?:.*\n)*?\w+: (TRUE|FALSE)', seg)
+    check(answers[:2] == ['FALSE', 'TRUE'], 'XCLIENT CONTROLLER_CONNECTED: FALSE without the pad, TRUE with it', str(answers))
 
 
 def remap(v, scale, exp, ratemax):

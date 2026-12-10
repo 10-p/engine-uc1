@@ -72,6 +72,8 @@ void USDL2Client::OpenMenuOnViewport( const TCHAR* MenuClass, const TCHAR* Args,
     APlayerController* PC = Viewport ? Viewport->Actor : NULL;
     if( !PC )
         return;
+    if( LoggingInput() )
+        debugf( SDL2INPUT, TEXT("menu vp=%i open %s (%s)"), Viewport->SplitIndex, MenuClass, Args );
     UConsole* Console = PC->Player ? Cast<UConsole>( PC->Player->Console ) : NULL;
     if( Console && Console->CurMenu )
     {
