@@ -687,6 +687,9 @@ void UActorChannel::Destroy()
 		check(Connection->IsValid());
 		check(Connection->Driver);
 		check(Connection->Driver->IsValid());
+		// TU 0x000d2180: a torn-off actor becomes the client's own. A player controller stays: its viewport gets the
+		// leave state 2 (removed by the server) and its player input and cheat manager are deleted. Not ported: the
+		// child connections of the network split screen, which the TU swaps and deletes here (TU 0x0010e2ae).
 		if( Actor )
 		{
 			if( Actor->bTearOff )
@@ -695,7 +698,27 @@ void UActorChannel::Destroy()
 				Actor->RemoteRole = ROLE_None;
 			}
 			else if( !Actor->bNetTemporary )
-				Actor->GetLevel()->DestroyActor( Actor, 1 );
+			{
+				APlayerController* PC = Cast<APlayerController>( Actor );
+				if( PC )
+				{
+					UViewport* Viewport = Cast<UViewport>( PC->Player );
+					if( Viewport )
+						Viewport->SplitState = 2;
+					if( PC->PlayerInput )
+					{
+						delete PC->PlayerInput;
+						PC->PlayerInput = NULL;
+					}
+					if( PC->CheatManager )
+					{
+						delete PC->CheatManager;
+						PC->CheatManager = NULL;
+					}
+				}
+				else
+					Actor->GetLevel()->DestroyActor( Actor, 1 );
+			}
 		}
 	}
 	else if( Actor && !OpenAcked )
