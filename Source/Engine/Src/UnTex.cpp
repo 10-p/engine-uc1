@@ -1850,8 +1850,19 @@ INT FStaticTexture::GetFirstMip()
 	INT FirstMip = Texture->DefaultLOD();
 	while( ((GetWidth() >> FirstMip) < 64) && ((GetHeight() >> FirstMip) < 64) && (FirstMip > 0) )
 		FirstMip--;
+	FirstMip = Max( FirstMip, Texture->MinLOD );
 
-	return Max( FirstMip, Texture->MinLOD );
+	// UC1's textures lack the data of their top mips (the Xbox shipped them stripped): start at the first mip that
+	// has data.
+	while( FirstMip < Texture->Mips.Num()-1 )
+	{
+		if( !Texture->bParametric )
+			Texture->Mips(FirstMip).DataArray.Load();
+		if( Texture->Mips(FirstMip).DataArray.Num() )
+			break;
+		FirstMip++;
+	}
+	return FirstMip;
 #endif
 }
 
