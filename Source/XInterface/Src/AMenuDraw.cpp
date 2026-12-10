@@ -799,8 +799,10 @@ void AMenuBase::DrawMenu( UCanvas* C, UBOOL HasFocus )
 		}
 		if( W )
 		{
-			MouseX = (W->ActiveArea.X2 + W->ActiveArea.X1) * NormalToScreenScaleX * 0.5f;
-			MouseY = (W->ActiveArea.Y2 + W->ActiveArea.Y1) * NormalToScreenScaleY * 0.5f;
+			// The widget centre in canvas pixels; the Xbox scales by NormalToScreenScale (ResScale * Clip), which
+			// is the canvas size at its 640x480.
+			MouseX = (W->ActiveArea.X2 + W->ActiveArea.X1) * CanvasSizeX * 0.5f;
+			MouseY = (W->ActiveArea.Y2 + W->ActiveArea.Y1) * CanvasSizeY * 0.5f;
 			APlayerController* PC = Cast<APlayerController>(Owner);
 			if( PC && PC->Player )
 			{
