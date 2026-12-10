@@ -13,7 +13,7 @@ Requires assets from a retail UT2003 install (the unpatched 2107 release, the ve
 * Async shader compilation (GL4ESDrv): with `AsyncShaders=True` in its section (off when absent) gl4es builds a new fixed-function program in the background and skips the draws that need it until it is built, instead of the frame waiting for the build.
 * Software renderer: Pixomatic (`PixoDrv`) on 32-bit x86 Linux and Windows, presented through GL.
 * Null renderer: `Engine.NullRenderDevice` selectable on every build with `-NULLRENDERER`.
-* WebRTC net driver (`WebRTCDrv`): browser-to-browser multiplayer over WebRTC data channels, with LAN-style discovery in the server browser.
+* WebRTC net driver (`WebRTCDrv`): browser-to-browser multiplayer over WebRTC data channels; UC1's own System Link page lists the room's servers, its `REPORT` broadcasts answered from the frontend's discovery (`Source/WebRTCDrv/Src/WebRTCLan.cpp`).
 * OpenAL Soft audio on every target, including the web (AudioWorklet) and optional HRTF.
 * Karma physics from the recovered, portable sources ([10-p/metoolkit-karma-decomp](https://github.com/10-p/metoolkit-karma-decomp)) on every target.
 * 64-bit and ARM support: x86-64, arm64 and armv7 builds.
