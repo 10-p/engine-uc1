@@ -192,6 +192,35 @@ XACT subsystem on the same openal-soft (dlopen'd natively, linked on the web). I
 through openal-soft's wave writer instead of a device (tests); `ucc-bin UC1ALAudio.UC1AudioCheck [PACKAGES=1]` decodes
 every cooked wave and resolves every cue (and every Sound object of `Sounds/*.uax`) without a device.
 
+## Movies and boot screens
+
+`Source/UC1Movie` plays UC1's movies and boot images in the first viewport, full screen with the picture's 4:3 shape
+kept: the cooked movies beside `System/` (`Movies/atari.ogv`, `UCIntro.ogv`, `UCEnd.ogv`, Ogg Theora video and Ogg
+Vorbis sound from the shared cooker's `tools/cook-movies.py`, decoded by the vendored `Thirdparty/Theora` and Vorbis)
+and `Help/copyright.tga`, `Help/splash.tga`. The sound plays through the audio device's movie stream
+(`UAudioSubsystem::OpenMovieAudio`, UC1ALAudio) at full gain, every other sound paused, and the pictures follow its
+clock (real time without one).
+
+- Boot, at the end of `UGameEngine::Init` (the menu level loaded, the window open): when `[UC1Movie] BootMovies` says
+  this start plays them (`FirstRun`, the default: until a start has played them, which writes `BootMoviesPlayed=True`;
+  `Always`; `Never`), copyright.tga for 2 s (4 s once a start has played them), Atari (skippable only once a start
+  has played them), UC Intro (skippable), then splash.tga until the menu's first frame. The screens give the input
+  back once the keys and buttons pressed during them are up.
+- `PLAYENDVIDEO` (the single-player ladder's end, from `xEndScene`): every sound stops, UCEnd plays (skippable), the
+  splash shows and the game travels to the default map (`[URL] LocalMap`) with `?quiet`, keeping the splash up while
+  it loads.
+- Skipping: a new press of Start, Back, A, B, X, Y, Black, White or a trigger, or of both thumbsticks at once, on any
+  pad (with `[Engine.GameEngine] TitleUpdate=False` the disc's rule: Start, Back or either thumbstick, or an analog
+  button); Escape, Enter, Space or the left mouse button. The D-pad never skips.
+- Both thumbsticks at once during a movie turn on the `-FSAA` switch for the session (UC1's multisampling rule:
+  2 samples on a client when the device's `NumAASamples` is 0 and the Title Update is on). OpenGLDrv then starts its
+  window and context again with multisampling; GL4ESDrv and the web's WebGL context keep the one they started with
+  (`-FSAA` on the command line gives it to them from the start).
+- `-NOMOVIES` shows no boot screen and no movie (the input test runner passes it); a linear-load replay
+  (`-LINEARREPLAY=`) and `BENCHMARK` show no movie either.
+- `ucc-bin UC1Movie.UC1MovieCheck` decodes every movie of `Movies/` with the game's player and checks its pictures and
+  sound frames against the streams' lengths.
+
 ## Render devices and drivers
 
 | Switch | Render device | Built in |
@@ -485,8 +514,8 @@ It needs no display; its exit status is 0 when every check passes.
 
 | Dir | What |
 |---|---|
-| `Source/` | the engine C++: Core, Engine, Fire, IpDrv, XGame, XInterface, ALAudio, UC1ALAudio, the render/viewport/net drivers, the `SDLLaunch`/`UCC` launchers (plus Epic's Windows/editor code the build does not compile) |
-| `Thirdparty/` | zlib, Vorbis, the OpenAL headers, Pixomatic (the closed library, vendored on purpose), `metoolkit_dummy` (Epic's stub Karma libraries; the build does not use them) |
+| `Source/` | the engine C++: Core, Engine, Fire, IpDrv, XGame, XInterface, ALAudio, UC1ALAudio, UC1Movie, the render/viewport/net drivers, the `SDLLaunch`/`UCC` launchers (plus Epic's Windows/editor code the build does not compile) |
+| `Thirdparty/` | zlib, Vorbis, Theora (the decoder, `README.uc1`), the OpenAL headers, Pixomatic (the closed library, vendored on purpose), `metoolkit_dummy` (Epic's stub Karma libraries; the build does not use them) |
 | `Engine/Config/` | the tracked inis: the native set, `android/` (the set the APK installs) and `web/`, the set the web link embeds ([Engine/Config/README.md](Engine/Config/README.md)) |
 | `vendor/glue/` | the ABI header and shims the web build bakes in |
 | `Android/` | the Gradle/NDK project |

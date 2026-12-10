@@ -169,6 +169,7 @@ struct FUC1AudioState
 	FString					PendingSong, CurrentSong;
 	UBOOL					bDeferMusic;
 	TMap<FString,FUC1CueStats> Stats;
+	TArray<class FUC1ALMovieStream*> MovieStreams;	// movie sound streams alive (detached when the device goes)
 
 	FUC1AudioState() : bDevice(0), Device(NULL), Context(NULL), bEFX(0), bEAXReverb(0), bLoopPoints(0), Slot(0), Effect(0), T0(0.0),
 		Bank(NULL), DecodedBytes(0), DecodedPeak(0), DecodedWaves(0), Evicted(0), Viewport(NULL), LastRealtime(0),
@@ -1134,6 +1135,8 @@ UBOOL UUC1ALAudioSubsystem::Init()
 	unguard;
 }
 
+static void DetachMovieStreams( FUC1AudioState* S );
+
 void UUC1ALAudioSubsystem::Destroy()
 {
 	guard(UUC1ALAudioSubsystem::Destroy);
@@ -1141,6 +1144,7 @@ void UUC1ALAudioSubsystem::Destroy()
 	{
 		FUC1AudioState* S = State;
 		USound::Audio = NULL;
+		DetachMovieStreams( S );
 		if( S->bDevice )
 		{
 			while( S->Insts.Num() )
@@ -2190,6 +2194,172 @@ UBOOL UUC1ALAudioSubsystem::LowQualitySound()
 // CleanUp (TU 0x000127c0) is empty.
 void UUC1ALAudioSubsystem::CleanUp()
 {
+}
+
+/*-----------------------------------------------------------------------------
+	A movie's sound (Engine/Inc/UnMovie.h, FMovieAudioStream).
+
+	One 2D source with a queue of small buffers the movie player fills; the frames played (the buffers done plus
+	AL_SAMPLE_OFFSET) are the clock the movie's pictures follow. Full gain in no volume category: the Xbox played
+	the movies' sound through a DirectSound stream of its own, outside XACT. An exclusive stream pauses every cue
+	and the music while it plays.
+-----------------------------------------------------------------------------*/
+
+enum { UC1_MOVIE_BUFFER_FRAMES = 4096, UC1_MOVIE_BUFFERS = 12 };	// 12 x 4096 frames: 1.1 s at 44.1 kHz
+
+class FUC1ALMovieStream : public FMovieAudioStream
+{
+public:
+	FUC1AudioState*	S;				// NULL once the device is gone
+	ALuint			Source;
+	ALuint			Buffers[UC1_MOVIE_BUFFERS];
+	TArray<ALuint>	Free;
+	TArray<INT>		QueuedSizes;	// frames of each queued buffer, oldest first
+	INT				Rate, Channels, Queued;
+	DOUBLE			PlayedBase, LastPlayed;
+	TArray<ALuint>	Paused;			// the other sources this stream paused
+
+	FUC1ALMovieStream( FUC1AudioState* InS, INT InRate, INT InChannels, UBOOL bExclusive )
+	:	S(InS), Source(0), Rate(InRate), Channels(InChannels), Queued(0), PlayedBase(0.0), LastPlayed(0.0)
+	{
+		GAL.alGenSources( 1, &Source );
+		GAL.alGenBuffers( UC1_MOVIE_BUFFERS, Buffers );
+		for( INT i=0; i<UC1_MOVIE_BUFFERS; i++ )
+			Free.AddItem( Buffers[i] );
+		GAL.alSourcei( Source, AL_SOURCE_RELATIVE, AL_TRUE );
+		GAL.alSource3f( Source, AL_POSITION, 0.f, 0.f, 0.f );
+		GAL.alSourcef( Source, AL_GAIN, 1.f );
+		if( bExclusive )
+		{
+			for( INT i=0; i<S->Voices.Num(); i++ )
+				PauseIfPlaying( S->Voices(i).Source );
+			for( INT i=0; i<UC1_MUSIC_HANDLES; i++ )
+				PauseIfPlaying( S->Music[i].Source );
+		}
+		S->MovieStreams.AddItem( this );
+		// The time is where the movie's sound starts in a WaveFile= capture.
+		debugf( NAME_Log, TEXT("UC1Audio: [%7.2f] movie sound stream opened (%i Hz, %i ch%s)"), (FLOAT)(appSeconds() - S->T0),
+			Rate, Channels, bExclusive ? *FString::Printf( TEXT(", exclusive: %i other sources paused"), Paused.Num() ) : TEXT("") );
+	}
+	void PauseIfPlaying( ALuint Other )
+	{
+		ALint St = AL_STOPPED;
+		GAL.alGetSourcei( Other, AL_SOURCE_STATE, &St );
+		if( St == AL_PLAYING )
+		{
+			GAL.alSourcePause( Other );
+			Paused.AddItem( Other );
+		}
+	}
+	void Detach()
+	{
+		if( !S )
+			return;
+		GAL.alSourceStop( Source );
+		GAL.alSourcei( Source, AL_BUFFER, 0 );
+		GAL.alDeleteSources( 1, &Source );
+		GAL.alDeleteBuffers( UC1_MOVIE_BUFFERS, Buffers );
+		S->MovieStreams.RemoveItem( this );
+		S = NULL;
+	}
+	~FUC1ALMovieStream()
+	{
+		if( !S )
+			return;
+		FUC1AudioState* St = S;
+		Detach();
+		// What this stream paused plays on, unless something stopped it meanwhile.
+		for( INT i=0; i<Paused.Num(); i++ )
+		{
+			ALint State = AL_STOPPED;
+			GAL.alGetSourcei( Paused(i), AL_SOURCE_STATE, &State );
+			if( State == AL_PAUSED )
+				GAL.alSourcePlay( Paused(i) );
+		}
+		debugf( NAME_Log, TEXT("UC1Audio: [%7.2f] movie sound stream closed after %.3f s played"), (FLOAT)(appSeconds() - St->T0),
+			LastPlayed / Rate );
+	}
+	// Takes back the buffers that have played.
+	void Service()
+	{
+		if( !S )
+			return;
+		ALint Processed = 0;
+		GAL.alGetSourcei( Source, AL_BUFFERS_PROCESSED, &Processed );
+		while( Processed-- > 0 && QueuedSizes.Num() )
+		{
+			ALuint B = 0;
+			GAL.alSourceUnqueueBuffers( Source, 1, &B );
+			PlayedBase += QueuedSizes(0);
+			Queued -= QueuedSizes(0);
+			QueuedSizes.Remove( 0 );
+			Free.AddItem( B );
+		}
+	}
+	// Starts the source when it has data and is not playing (the first data, or a queue that ran dry).
+	void Kick()
+	{
+		if( !S )
+			return;
+		ALint St = AL_STOPPED;
+		GAL.alGetSourcei( Source, AL_SOURCE_STATE, &St );
+		if( St != AL_PLAYING && Queued > 0 )
+			GAL.alSourcePlay( Source );
+	}
+	INT FreeFrames()
+	{
+		Service();
+		return S ? Free.Num() * UC1_MOVIE_BUFFER_FRAMES : 0;
+	}
+	void Write( const SWORD* Pcm, INT Frames )
+	{
+		Service();
+		while( S && Frames > 0 && Free.Num() )
+		{
+			INT N = Min<INT>( Frames, UC1_MOVIE_BUFFER_FRAMES );
+			ALuint B = Free.Pop();
+			GAL.alBufferData( B, UC2ALFormat(Channels), Pcm, N * Channels * sizeof(SWORD), Rate );
+			GAL.alSourceQueueBuffers( Source, 1, &B );
+			QueuedSizes.AddItem( N );
+			Queued += N;
+			Pcm += N * Channels;
+			Frames -= N;
+		}
+		Kick();
+	}
+	DOUBLE PlayedFrames()
+	{
+		Service();
+		if( !S )
+			return LastPlayed;
+		ALint Offset = 0;
+		GAL.alGetSourcei( Source, AL_SAMPLE_OFFSET, &Offset );
+		DOUBLE P = PlayedBase + (QueuedSizes.Num() ? Min<INT>( Offset, QueuedSizes(0) ) : 0);
+		// Never backwards (a buffer can finish between the two queries above).
+		LastPlayed = Max( LastPlayed, P );
+		Kick();
+		return LastPlayed;
+	}
+	INT QueuedFrames()
+	{
+		Service();
+		return Queued;
+	}
+};
+
+static void DetachMovieStreams( FUC1AudioState* S )
+{
+	while( S->MovieStreams.Num() )
+		S->MovieStreams.Last()->Detach();
+}
+
+FMovieAudioStream* UUC1ALAudioSubsystem::OpenMovieAudio( INT Rate, INT Channels, UBOOL bExclusive )
+{
+	guard(UUC1ALAudioSubsystem::OpenMovieAudio);
+	if( !State || !State->bDevice || Rate <= 0 || Channels < 1 || Channels > 2 )
+		return NULL;
+	return new FUC1ALMovieStream( State, Rate, Channels, bExclusive );
+	unguard;
 }
 
 /*-----------------------------------------------------------------------------

@@ -903,6 +903,7 @@ endif()
 add_subdirectory(Thirdparty/zlib)
 add_subdirectory(Thirdparty/Vorbis/ogg)
 add_subdirectory(Thirdparty/Vorbis/vorbis)
+add_subdirectory(Thirdparty/Theora)
 
 #-----------------------------------------------------------------------------
 # Engine Modules
@@ -916,6 +917,7 @@ add_subdirectory(Source/XGame)
 add_subdirectory(Source/XInterface)
 add_subdirectory(Source/ALAudio)
 add_subdirectory(Source/UC1ALAudio)
+add_subdirectory(Source/UC1Movie)
 
 # Viewport and render drivers. The web builds SDL2Drv + GL4ESDrv (+ WebRTCDrv); the native
 # builds SDL2Drv + GL4ESDrv + OpenGLDrv (+ PixoDrv). The UE_HAS_* vars propagate to SDLLaunch below.

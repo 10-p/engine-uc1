@@ -87,6 +87,10 @@ class ENGINE_API UAudioSubsystem : public USubsystem
 	virtual UViewport* GetViewport()=0;
 	virtual void CleanUp() {};
     virtual void Render( int flags ) = 0; // sjs
+
+	// A movie's sound at Rate Hz, Channels 1 or 2 (Engine/Inc/UnMovie.h); NULL when the device cannot play one.
+	// Exclusive: every other sound pauses until the stream is deleted.
+	virtual class FMovieAudioStream* OpenMovieAudio( INT Rate, INT Channels, UBOOL bExclusive ) { return NULL; }
 };
 
 

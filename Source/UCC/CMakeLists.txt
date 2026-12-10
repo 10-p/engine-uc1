@@ -41,9 +41,9 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_compile_definitions(${PROJECT_NAME} PRIVATE UCC_NO_EDITOR=1 WITH_SPEEX=0)
 
 # Headless static link set (SDLLaunch's minus the client-only packages: render driver, SDL viewport,
-# ALAudio). UC1ALAudio is in it for its cooked-data check commandlet (no audio device is opened).
-# --whole-archive keeps every module's package-registrant global ctor.
-set(LINK_PACKAGES Engine Core Fire IpDrv XGame XInterface UC1ALAudio zlib ogg vorbis)
+# ALAudio). UC1ALAudio and UC1Movie are in it for their cooked-data check commandlets (no audio device is opened,
+# no movie is shown). --whole-archive keeps every module's package-registrant global ctor.
+set(LINK_PACKAGES Engine Core Fire IpDrv XGame XInterface UC1ALAudio UC1Movie zlib theora ogg vorbis)
 
 if(MINGW)
   # A console program; the C++ runtime and winpthread are linked statically by the root options, so it imports

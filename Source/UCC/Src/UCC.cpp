@@ -47,6 +47,7 @@ Revision history:
 #include "UnIpDrvNative.h"
 #include "XInterface.h"
 #include "UC1ALAudio.h"
+#include "UC1Movie.h"
 #ifndef UCC_NO_EDITOR   // the native ucc has no Editor module (no Editor CMake target), so the
 void autoInitializeRegistrantsEditor(INT &Lookup);   // make/editor commandlets are unavailable
 #endif
@@ -248,6 +249,7 @@ int main( int argc, char* argv[] )
         AUTO_INITIALIZE_REGISTRANTS_XINTERFACE;
         AUTO_INITIALIZE_REGISTRANTS_XGAME;
         AUTO_INITIALIZE_REGISTRANTS_UC1ALAUDIO;
+        AUTO_INITIALIZE_REGISTRANTS_UC1MOVIE;
 #ifndef UCC_NO_EDITOR   // no Editor module in the native static build (see UCC/CMakeLists.txt)
         autoInitializeRegistrantsEditor(Lookup);
 #endif

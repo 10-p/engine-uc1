@@ -114,6 +114,7 @@ static void AndroidRedirectStdioToLogcat()
 #include "UnFractal.h"
 #include "ALAudio.h"
 #include "UC1ALAudio.h"
+#include "UC1Movie.h"
 #include "UnIpDrv.h"
 #include "UnTcpNetDriver.h"
 #ifdef __EMSCRIPTEN__
@@ -1198,6 +1199,7 @@ int main(int argc, char **argv)
         AUTO_INITIALIZE_REGISTRANTS_FIRE;
         AUTO_INITIALIZE_REGISTRANTS_ALAUDIO;
         AUTO_INITIALIZE_REGISTRANTS_UC1ALAUDIO;
+        AUTO_INITIALIZE_REGISTRANTS_UC1MOVIE;
 #if UE_RENDER_OPENGLDRV
         AUTO_INITIALIZE_REGISTRANTS_OPENGLDRV;
 #endif

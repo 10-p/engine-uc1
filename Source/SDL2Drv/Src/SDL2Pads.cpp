@@ -175,10 +175,12 @@ public:
 
 //
 // Whether the viewport's level merges the four pads into it (LevelInfo.bMergeGamepadInput: the menu level, the
-// attract mode).
+// attract mode), or a movie, which reads every pad (TU 0x0002fa20), is up.
 //
 static UBOOL MergesPads( UViewport* Viewport )
 {
+    if( GIsPlayingMovie )
+        return 1;
     return Viewport->Actor && Viewport->Actor->XLevel && Viewport->Actor->XLevel->GetLevelInfo()
         && Viewport->Actor->XLevel->GetLevelInfo()->bMergeGamepadInput;
 }

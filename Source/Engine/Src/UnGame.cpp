@@ -426,6 +426,9 @@ void UGameEngine::Init()
 		// does for the viewports it finds.
 		UC1OpenURLMenu( Viewport, GLevel->URL, GLevel->URL.GetOption(TEXT("Menu="),TEXT("")) );
 
+		// UC1's boot screens and movies, before the first frame (the Xbox played them before the engine started).
+		if( GMoviePlayback )
+			GMoviePlayback->Boot( Viewport );
 	}
 	
 	// gam ---
@@ -607,6 +610,12 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	}
 	if( ParseCommand( &Str, TEXT("REALLYDISCONNECT") ) )
 		return Exec( TEXT("DISCONNECT"), Ar );
+	// The client verb of the single-player ladder's end (TU 0x0002af6e).
+	if( ParseCommand( &Str, TEXT("PLAYENDVIDEO") ) )
+	{
+		UC1PlayEndVideo( this );
+		return 1;
+	}
 	if( ParseCommand( &Str, TEXT("MEMSTAT1") ) || ParseCommand( &Str, TEXT("MEMSTAT2") ) || ParseCommand( &Str, TEXT("MEMSTAT3") )
 		|| ParseCommand( &Str, TEXT("MEMSTAT4") ) || ParseCommand( &Str, TEXT("MEMSTAT5") ) || ParseCommand( &Str, TEXT("MEMSTAT6") ) )
 		return 1;	// Xbox memory statistics: no text on the PC.

@@ -1633,6 +1633,9 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
     guard(USDL2Viewport::UpdateInput);
 
     USDL2Client* Client = GetOuterUSDL2Client();
+    // The client does not tick while a movie is up: the input test channel's commands run here meanwhile.
+    if( GIsPlayingMovie && Client->InputTest )
+        Client->InputTest->Tick( Client );
     Client->PumpEvents();
     if( !Reset && DeltaSeconds > 0.f && Actor )
     {
