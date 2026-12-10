@@ -93,7 +93,10 @@ static void DrawLoadingVignette( UGameEngine* Engine, const FURL& URL )
 	{
 		Viewport->Canvas->Update();
 		Viewport->RI->Clear( 0, FColor(0,0,0), 1, 1.0f, 1, 0 );
-		Vignette->eventDrawMenu( Viewport->Canvas, 1 );
+		{
+			FUiFitScope UiFit( Viewport );
+			Vignette->eventDrawMenu( Viewport->Canvas, 1 );
+		}
 		if( Viewport->Canvas->pCanvasUtil )
 			Viewport->Canvas->pCanvasUtil->Flush();
 		Viewport->Unlock();
@@ -2372,7 +2375,10 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 				Viewport->SizeY = FrameY;
 				Viewport->RI->SetViewport( 0, 0, FrameX, FrameY );
 				Viewport->Canvas->Update();
-				Console->CurMenu->eventDrawMenu( Viewport->Canvas, 1 );
+				{
+					FUiFitScope UiFit( Viewport );
+					Console->CurMenu->eventDrawMenu( Viewport->Canvas, 1 );
+				}
 				if( Viewport->Canvas->pCanvasUtil )
 					Viewport->Canvas->pCanvasUtil->Flush();
 				Viewport->OriginX = SavedOriginX;

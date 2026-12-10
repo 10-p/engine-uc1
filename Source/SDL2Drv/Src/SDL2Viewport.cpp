@@ -579,10 +579,13 @@ UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 
         Y = appAtoi(CmdTemp);
 
+        // X, Y are on the menus' canvas: the viewport's 2D rectangle (UIFit) inside its rectangle of the window.
+        INT FitX, FitY, FitW, FitH;
+        ufrontUiFitRect( this, FitX, FitY, FitW, FitH );
         WindowsMouseX = X;
         WindowsMouseY = Y;
         if( Window )
-            SDL_WarpMouseInWindow(Window, X, Y);
+            SDL_WarpMouseInWindow(Window, OriginX + FitX + X, OriginY + FitY + Y);
         return 1;
     }
 
@@ -1432,12 +1435,15 @@ void USDL2Viewport::HandleEvent( const SDL_Event& Ev )
     {
         // Menus (bShowWindowsMouse): the cursor's absolute position in this viewport's rectangle. In play: relative
         // motion, which the input update turns into the right stick (UpdateMouseStick).
+        // The menus' canvas is the viewport's 2D rectangle (UIFit).
         const INT DX = Ev.motion.xrel;
         const INT DY = Ev.motion.yrel;
+        INT FitX, FitY, FitW, FitH;
+        ufrontUiFitRect( this, FitX, FitY, FitW, FitH );
         if( bShowWindowsMouse )
         {
-            WindowsMouseX = Ev.motion.x - OriginX;
-            WindowsMouseY = Ev.motion.y - OriginY;
+            WindowsMouseX = Ev.motion.x - OriginX - FitX;
+            WindowsMouseY = Ev.motion.y - OriginY - FitY;
         }
         else
         {
@@ -1448,8 +1454,8 @@ void USDL2Viewport::HandleEvent( const SDL_Event& Ev )
             if( DX || DY )
                 Client->LastKeyboardTime = appSeconds();
         }
-        WindowsMouseX = Clamp( WindowsMouseX, 0.f, (FLOAT)SizeX );
-        WindowsMouseY = Clamp( WindowsMouseY, 0.f, (FLOAT)SizeY );
+        WindowsMouseX = Clamp( WindowsMouseX, 0.f, (FLOAT)FitW );
+        WindowsMouseY = Clamp( WindowsMouseY, 0.f, (FLOAT)FitH );
 
         // The mouse axes (the menus' cursor; UC1's look ignores them).
         if( DX )
@@ -1754,8 +1760,10 @@ void USDL2Viewport::SetMouseCapture( UBOOL Capture, UBOOL Clip, UBOOL FocusOnly 
     // has a sane absolute position until the first motion event refreshes it.
     if( !Capture )
     {
-        WindowsMouseX = SizeX / 2;
-        WindowsMouseY = SizeY / 2;
+        INT FitX, FitY, FitW, FitH;
+        ufrontUiFitRect( this, FitX, FitY, FitW, FitH );
+        WindowsMouseX = FitW / 2;
+        WindowsMouseY = FitH / 2;
     }
 
     unguard;

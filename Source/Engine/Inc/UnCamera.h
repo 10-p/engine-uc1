@@ -327,6 +327,11 @@ class ENGINE_API UViewport : public UPlayer
 	FLOAT			MenuOffsetX, MenuOffsetY;
 	INT				SplitState;
 
+	// UIFit: while a 2D pass draws in this viewport's share of the centred 4:3 frame (FUiFitScope), the rectangle
+	// of the whole viewport, which the 3D drawing inside the pass (DrawActor, WorldToScreen) uses.
+	UBOOL			bUiFit;
+	INT				UiFullOriginX, UiFullOriginY, UiFullSizeX, UiFullSizeY;
+
 	// Constructor.
 	UViewport();
 

@@ -443,7 +443,9 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 			INT ChW, ChH;
 			GetCharSize(Font, Text[iTestWord], ChW, ChH);
 			TestXL              += (INT) ((FLOAT)(ChW + SpaceX + Font->Kerning) * ScaleX); // gam
-			TestYL               = (INT) ((FLOAT)(Max( TestYL, ChH + (INT)SpaceY)) * ScaleY); // gam
+			// The line height is the tallest glyph scaled once: UC1 rescales the running height at each glyph
+			// (TU 0x000d029e), which matches this only for scales up to 1.
+			TestYL               = Max( TestYL, (INT) ((FLOAT)(ChH + (INT)SpaceY) * ScaleY) ); // gam
 			if( TestXL>ClipX )
 				break;
 			iTestWord++;
@@ -773,10 +775,16 @@ void UCanvas::DrawActor( AActor* Actor, UBOOL WireFrame, UBOOL ClearZ, FLOAT Dis
 	OldRendMap = Viewport->Actor->RendMap;
 	if( WireFrame )
 		Viewport->Actor->RendMap = REN_Wire;
+	// Inside a UIFit 2D pass the actor is drawn over the whole viewport, as the world is.
+	UBOOL UiFit = Viewport->bUiFit;
+	if( UiFit )
+		ufrontUiFitSwap( Viewport );
 	if( ClearZ )
 		Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f,0);
     if (Actor) //amb
 	    FActorSceneNode(Viewport,&Viewport->RenderTarget,Actor,CameraActor,CameraLocation,CameraRotation,DisplayFOV).Render(Viewport->RI);
+	if( UiFit )
+		ufrontUiFitSwap( Viewport );
 	Viewport->Actor->RendMap = OldRendMap;
 //	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_CanvasCycles));
 //	clock(GScriptCycles);
@@ -988,10 +996,30 @@ void UCanvas::execWorldToScreen( FFrame& Stack, RESULT_DECL ) // sjs
 
 	CameraActor->eventPlayerCalcView(ViewActor, CameraLocation, CameraRotation);
 
+	// Inside a UIFit 2D pass the point is projected over the whole viewport and given on the 2D rectangle's canvas.
+	INT FitX = 0, FitY = 0;
+	if( View->bUiFit )
+	{
+		FitX = View->OriginX - View->UiFullOriginX;
+		FitY = View->OriginY - View->UiFullOriginY;
+		Exchange( View->OriginX, View->UiFullOriginX );
+		Exchange( View->OriginY, View->UiFullOriginY );
+		Exchange( View->SizeX, View->UiFullSizeX );
+		Exchange( View->SizeY, View->UiFullSizeY );
+	}
+
 	FCameraSceneNode	SceneNode(View,&View->RenderTarget,ViewActor, CameraLocation, CameraRotation, CameraActor->FovAngle);
 	FCanvasUtil			CanvasUtil(&View->RenderTarget,View->RI);
 
-	*(FVector*)Result = CanvasUtil.ScreenToCanvas.TransformFVector(SceneNode.Project(Location));
+	*(FVector*)Result = CanvasUtil.ScreenToCanvas.TransformFVector(SceneNode.Project(Location)) - FVector(FitX,FitY,0);
+
+	if( View->bUiFit )
+	{
+		Exchange( View->OriginX, View->UiFullOriginX );
+		Exchange( View->OriginY, View->UiFullOriginY );
+		Exchange( View->SizeX, View->UiFullSizeX );
+		Exchange( View->SizeY, View->UiFullSizeY );
+	}
 	unguard;
 }
 IMPLEMENT_FUNCTION( UCanvas, -1, execWorldToScreen );

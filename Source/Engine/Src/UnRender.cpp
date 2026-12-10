@@ -1370,6 +1370,7 @@ static FLOAT  GAutoFovLastBase = -1.0f;
 static INT    GAutoFovUi       = 1;
 static FLOAT  GAutoFovUiScale  = 1.0f;
 static FLOAT  GAutoFovUiLastLog = -1.0f;
+static INT    GAutoFovUiFit    = 1;
 
 static void ufrontParseAutoFov()
 {
@@ -1389,6 +1390,9 @@ static void ufrontParseAutoFov()
 	GConfig->GetFloat( TEXT("ufront.AutoFOV"), TEXT("WeaponScale"),     Weap );
 	GConfig->GetInt  ( TEXT("ufront.AutoFOV"), TEXT("AutoFOVUI"),       Ui   );
 	GConfig->GetFloat( TEXT("ufront.AutoFOV"), TEXT("UIScale"),         UiSc );
+	INT   Fit  = GAutoFovUiFit;
+	GConfig->GetInt  ( TEXT("ufront.AutoFOV"), TEXT("UIFit"),           Fit  );
+	GAutoFovUiFit   = Clamp( Fit, 0, 1 );
 
 	// No command-line switches: per launch (the E2E drives AutoFOV both ways off one build), use the
 	// generic config switch
@@ -1401,8 +1405,8 @@ static void ufrontParseAutoFov()
 	GAutoFovUiScale = Clamp( UiSc, 0.1f, 4.0f );
 
 	if( GUfrontLog )
-		debugf( NAME_Log, TEXT("[AutoFOV] mode=%i referenceAspect=%f weaponScale=%f ui=%i uiScale=%f"),
-			GAutoFovMode, GAutoFovRef, GAutoFovWeapon, GAutoFovUi, GAutoFovUiScale );
+		debugf( NAME_Log, TEXT("[AutoFOV] mode=%i referenceAspect=%f weaponScale=%f ui=%i uiScale=%f uiFit=%i"),
+			GAutoFovMode, GAutoFovRef, GAutoFovWeapon, GAutoFovUi, GAutoFovUiScale, GAutoFovUiFit );
 	unguard;
 }
 
@@ -1499,6 +1503,116 @@ ENGINE_API FLOAT ufrontHudScaleFactor( INT SizeX, INT SizeY )
 			debugf( NAME_Log, TEXT("[AutoFOVUI] viewport=%ix%i aspect=%f hudScale x%f"), SizeX, SizeY, Aspect, Factor );
 	}
 	return Factor;
+	unguard;
+}
+
+ENGINE_API UBOOL ufrontUiFitRect( UViewport* Viewport, INT& X, INT& Y, INT& W, INT& H, INT* FrameW, INT* FrameH )
+{
+	guard(ufrontUiFitRect);
+	if( !GAutoFovParsed )
+		ufrontParseAutoFov();
+
+	X = Y = 0;
+	W = Viewport->SizeX;
+	H = Viewport->SizeY;
+	INT FX = 0, FY = 0;
+	Viewport->GetFrameSize( FX, FY );
+	if( FrameW ) *FrameW = FX;
+	if( FrameH ) *FrameH = FY;
+	if( !GAutoFovUiFit || !GIsOpenGL || FX <= 0 || FY <= 0 || W <= 0 || H <= 0 )
+		return 0;
+
+	// The largest centred 4:3 rectangle of the frame, and this viewport's rectangle scaled into it.
+	FLOAT FW = Min( (FLOAT)FX, FY * 4.f / 3.f ), FH = Min( (FLOAT)FY, FX * 3.f / 4.f );
+	FLOAT SX = FW / FX, SY = FH / FY;
+	FLOAT OX = ( FX - FW ) * 0.5f, OY = ( FY - FH ) * 0.5f;
+	INT X1 = appRound( OX + Viewport->OriginX * SX ), X2 = appRound( OX + ( Viewport->OriginX + Viewport->SizeX ) * SX );
+	INT Y1 = appRound( OY + Viewport->OriginY * SY ), Y2 = appRound( OY + ( Viewport->OriginY + Viewport->SizeY ) * SY );
+	if( FrameW ) *FrameW = appRound( FW );
+	if( FrameH ) *FrameH = appRound( FH );
+	if( X2 - X1 <= 0 || Y2 - Y1 <= 0 )
+		return 0;
+	X = X1 - Viewport->OriginX;
+	Y = Y1 - Viewport->OriginY;
+	W = X2 - X1;
+	H = Y2 - Y1;
+	return X != 0 || Y != 0 || W != Viewport->SizeX || H != Viewport->SizeY;
+	unguard;
+}
+
+// The render interface's viewport, and with Canvas the canvas's size and projection, follow the viewport's rectangle.
+static void ufrontUiFitApply( UViewport* Viewport, UBOOL Canvas )
+{
+	UCanvas* C = Viewport->Canvas;
+	if( C && C->pCanvasUtil )
+		C->pCanvasUtil->Flush();
+	if( Viewport->RI )
+		Viewport->RI->SetViewport( 0, 0, Viewport->SizeX, Viewport->SizeY );
+	if( Canvas && C )
+	{
+		C->ClipX = Viewport->SizeX;
+		C->SizeX = Viewport->SizeX;
+		C->ClipY = Viewport->SizeY;
+		C->SizeY = Viewport->SizeY;
+		if( C->pCanvasUtil )
+		{
+			C->pCanvasUtil->CanvasToScreen = FTranslationMatrix(FVector(-Viewport->SizeX / 2.0f,-Viewport->SizeY / 2.0f,0.0f)) * FScaleMatrix(FVector(2.0f / Viewport->SizeX,-2.0f / Viewport->SizeY,1.0f));
+			C->pCanvasUtil->ScreenToCanvas = C->pCanvasUtil->CanvasToScreen.Inverse();
+		}
+	}
+}
+
+FUiFitScope::FUiFitScope( UViewport* InViewport )
+:	Viewport( InViewport ), Active( 0 ), SavedClipX( 0.f ), SavedClipY( 0.f ), SavedSizeX( 0 ), SavedSizeY( 0 )
+{
+	guard(FUiFitScope::FUiFitScope);
+	INT X, Y, W, H;
+	if( !Viewport || Viewport->bUiFit || !Viewport->Canvas || !ufrontUiFitRect( Viewport, X, Y, W, H ) )
+		return;
+	Active = 1;
+	SavedClipX = Viewport->Canvas->ClipX;
+	SavedClipY = Viewport->Canvas->ClipY;
+	SavedSizeX = Viewport->Canvas->SizeX;
+	SavedSizeY = Viewport->Canvas->SizeY;
+	Viewport->UiFullOriginX = Viewport->OriginX;
+	Viewport->UiFullOriginY = Viewport->OriginY;
+	Viewport->UiFullSizeX   = Viewport->SizeX;
+	Viewport->UiFullSizeY   = Viewport->SizeY;
+	Viewport->OriginX += X;
+	Viewport->OriginY += Y;
+	Viewport->SizeX    = W;
+	Viewport->SizeY    = H;
+	Viewport->bUiFit   = 1;
+	ufrontUiFitApply( Viewport, 1 );
+	unguard;
+}
+
+FUiFitScope::~FUiFitScope()
+{
+	if( !Active )
+		return;
+	Viewport->OriginX = Viewport->UiFullOriginX;
+	Viewport->OriginY = Viewport->UiFullOriginY;
+	Viewport->SizeX   = Viewport->UiFullSizeX;
+	Viewport->SizeY   = Viewport->UiFullSizeY;
+	Viewport->bUiFit  = 0;
+	ufrontUiFitApply( Viewport, 1 );
+	Viewport->Canvas->ClipX = SavedClipX;
+	Viewport->Canvas->ClipY = SavedClipY;
+	Viewport->Canvas->SizeX = SavedSizeX;
+	Viewport->Canvas->SizeY = SavedSizeY;
+}
+
+ENGINE_API void ufrontUiFitSwap( UViewport* Viewport )
+{
+	guard(ufrontUiFitSwap);
+	if( !Viewport->bUiFit )
+		return;
+	Exchange( Viewport->OriginX, Viewport->UiFullOriginX );
+	Exchange( Viewport->OriginY, Viewport->UiFullOriginY );
+	Exchange( Viewport->SizeX, Viewport->UiFullSizeX );
+	Exchange( Viewport->SizeY, Viewport->UiFullSizeY );
+	ufrontUiFitApply( Viewport, 0 );
 	unguard;
 }
 
@@ -1917,7 +2031,35 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 		// saves/forces 1/restores, and multiplies), and a SaveConfig must never capture the factor.
 		if ( Viewport->Actor->myHUD )
 		{
-			AActor* Hud = Viewport->Actor->myHUD;
+			AHUD* Hud = Viewport->Actor->myHUD;
+
+			// The HUD, and the menus it draws, take the viewport's share of the 2D frame (UIFit).
+			INT UiX, UiY, UiW, UiH, FrameX, FrameY;
+			ufrontUiFitRect( Viewport, UiX, UiY, UiW, UiH, &FrameX, &FrameY );
+			FUiFitScope UiFit( Viewport );
+
+			// UC1 sizes the HUD from the viewport before its PostRender (FPlayerSceneNode::Render, TU 0x00152cf0):
+			// both resolution scales are the viewport width over 640; a half-width split viewport also takes
+			// QuadScreenHudScale, and a split viewport's HUD canvas scales toward the screen's centre.
+			INT OriginX = Viewport->bUiFit ? Viewport->UiFullOriginX : Viewport->OriginX;
+			INT OriginY = Viewport->bUiFit ? Viewport->UiFullOriginY : Viewport->OriginY;
+			Hud->ResScaleX = UiW * 0.0015625f;
+			if( UiW < FrameX )
+			{
+				Hud->HudCanvasCenterX = OriginX == 0 ? 1.f : 0.f;
+				Hud->ResScaleX *= Hud->QuadScreenHudScale;
+			}
+			else
+				Hud->HudCanvasCenterX = 0.5f;
+			if( UiH < FrameY )
+				Hud->HudCanvasCenterY = OriginY == 0 ? 1.f : 0.f;
+			else
+				Hud->HudCanvasCenterY = 0.5f;
+			Hud->ResScaleY = Hud->ResScaleX;
+
+			// The aspect correction is the 2D frame's, so a split viewport's HUD keeps the full screen's size.
+			INT AspectX = FrameX, AspectY = FrameY;
+
 			UFloatProperty* HudScaleProp = FindField<UFloatProperty>( Hud->GetClass(), TEXT("HudScale") );
 			FLOAT  SavedHudScale = 0.f;
 			FLOAT* HudScalePtr   = NULL;
@@ -1926,7 +2068,7 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 			{
 				HudScalePtr   = (FLOAT*)( (BYTE*)Hud + HudScaleProp->Offset );
 				SavedHudScale = *HudScalePtr;
-				*HudScalePtr  = SavedHudScale * ufrontHudScaleFactor( Viewport->SizeX, Viewport->SizeY );
+				*HudScalePtr  = SavedHudScale * ufrontHudScaleFactor( AspectX, AspectY );
 			}
 
 			Viewport->Actor->myHUD->eventPostRender(Viewport->Canvas);
