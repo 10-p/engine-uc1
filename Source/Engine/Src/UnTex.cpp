@@ -717,8 +717,23 @@ FColor UTexture::GetTexel( FLOAT u1, FLOAT v1, FLOAT u2, FLOAT v2 )
 	switch(Format)
 	{
 	case TEXF_RGBA8:
-		return ((FColor*)(&Mips(0).DataArray(0)))[INT(v1)*USize+INT(u1)];
-		break;
+	{
+		// A texel beyond the data of the top mip (a mip the package does not hold) reads as 0, with one error per
+		// texture.
+		INT Index = INT(v1)*USize+INT(u1);
+		INT Num = Mips.Num() ? Mips(0).DataArray.Num() : 0;
+		if( Index < 0 || (Index+1)*(INT)sizeof(FColor) > Num )
+		{
+			static UTexture* Reported = NULL;
+			if( Reported != this )
+			{
+				Reported = this;
+				debugf( NAME_Error, TEXT("Texture %s holds %i bytes for %ix%i texels: the missing texels are 0"), GetPathName(), Num, USize, VSize );
+			}
+			return FColor(0,0,0,0);
+		}
+		return ((FColor*)(&Mips(0).DataArray(0)))[Index];
+	}
 	}
 	return FColor(0,0,0,0);
 }
