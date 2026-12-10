@@ -24,15 +24,17 @@ CONFIG = os.path.join(HERE, '..', '..', 'Engine', 'Config')
 PORT_SECTIONS = ['SDL2Drv.SDL2Client', 'SDL2Drv.MenuPadKeys', 'ALAudio.ALAudioSubsystem', 'WebRTCDrv.WebRTCNetDriver',
                  'OpenGLDrv.OpenGLRenderDevice', 'PixoDrv.PixoRenderDevice', 'Engine.NullRenderDevice',
                  'GL4ESDrv.GL4ESRenderDevice', 'ufront.Shadows', 'ufront.AutoFOV']
-# The keyboard and the mouse: the pad's commands (the D-pad's moves, so that double-tap dodges work as on the D-pad).
+# The keyboard and the mouse: the pad's commands (the D-pad's moves, so that double-tap dodges work as on the D-pad),
+# on UT2003's PC keys where it had one (F1 scores, F2 personal stats, V voice menu, the wheel down for the next weapon,
+# End center view).
 # The mouse's motion is the right stick (SDL2Drv), so MouseX and MouseY stay unbound.
 KEYBOARD = [
     ('W', 'MoveForward'), ('S', 'MoveBackward'), ('A', 'StrafeLeft'), ('D', 'StrafeRight'),
     ('Up', 'MoveForward'), ('Down', 'MoveBackward'), ('Left', 'StrafeLeft'), ('Right', 'StrafeRight'),
     ('Space', 'Jump'), ('LeftMouse', 'Fire'), ('RightMouse', 'AltFire'), ('MiddleMouse', 'CenterView'),
-    ('MouseWheelUp', 'NextWeapon'), ('MouseWheelDown', 'PrevWeapon'), ('E', 'NextWeapon'), ('Q', 'PrevWeapon'),
-    ('V', 'VoiceMenu'), ('Tab', 'ShowScores'), ('F1', 'ShowPersonalStats'), ('Escape', 'ShowMenu'),
-    ('B', 'NextFreeVoiceChannel'),
+    ('End', 'CenterView'), ('MouseWheelDown', 'NextWeapon'), ('MouseWheelUp', 'PrevWeapon'), ('E', 'NextWeapon'),
+    ('Q', 'PrevWeapon'), ('V', 'VoiceMenu'), ('F1', 'ShowScores'), ('Tab', 'ShowScores'), ('F2', 'ShowPersonalStats'),
+    ('Escape', 'ShowMenu'), ('B', 'NextFreeVoiceChannel'),
 ]
 # Disc sections replaced by the port's.
 DROP_SECTIONS = ['XboxDrv.XboxClient', 'XBoxAudio.XBoxAudioSubsystem', 'D3DDrv.D3DRenderDevice']
