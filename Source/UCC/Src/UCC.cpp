@@ -345,7 +345,9 @@ printf("INTEL_ORDER32() test %s.\n", x == 0x1000000 ? "succeeded" : "failed");
 		else if( Token==TEXT("LOADPACKAGES") )
 		{
 			// `ucc loadpackages <package>...` loads every object of each package, bulk data included, as the game would.
+			// A map's PostLoad counts in the engine's stats, which a game sets up in UEngine::Init.
 			GIsEditor = 0;
+			GEngineStats.Init();
 			FString Name;
 			const TCHAR* Parms = appCmdLine();
 			while( ParseToken( Parms, Name, 0 ) )
