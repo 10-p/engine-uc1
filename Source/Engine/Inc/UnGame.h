@@ -51,6 +51,7 @@ class ENGINE_API UGameEngine : public UEngine
 	// UEngine interface.
 	void PreInit();
 	void Init();
+	void PostInit( const FURL& URL );
 	void Exit();
 	void Tick( FLOAT DeltaSeconds );
 	void Draw( UViewport* Viewport, UBOOL Blit=1, BYTE* HitData=NULL, INT* HitSize=NULL );
