@@ -126,6 +126,8 @@ UViewport* USDL2Client::OpenNewViewport( FURL& URL )
     USDL2Viewport* V = (USDL2Viewport*)NewViewport( NAME_None );
     V->SubViewport = 1;
     V->RenDev = Main->RenDev;
+    // UViewport's constructor gives it the interaction master's console, the first player's: its own comes below.
+    V->Console = NULL;
     if( !GE || !GE->GLevel || GE->GLevel->GetLevelInfo()->NetMode == NM_Client )
         return V;
 
@@ -163,7 +165,7 @@ void USDL2Client::RemoveLeavingViewports()
     guard(USDL2Client::RemoveLeavingViewports);
     if( Viewports.Num() <= 1 )
         return;
-    for( INT i = 0; i < Viewports.Num(); i++ )
+    for( INT i = 0; i < Viewports.Num() && Viewports.Num() > 1; i++ )
     {
         USDL2Viewport* V = (USDL2Viewport*)Viewports(i);
         const UBOOL Remove =
@@ -191,6 +193,8 @@ void USDL2Client::RemoveLeavingViewports()
             if( InteractionMaster )
                 InteractionMaster->eventRemoveInteraction( V->Console );
         }
+        if( LastCurrent == V )
+            LastCurrent = NULL;
         delete V;
         if( i == 0 && Viewports.Num() )
         {
@@ -432,6 +436,32 @@ void USDL2Client::RenderViewports()
 }
 
 /*-----------------------------------------------------------------------------
+    A new level.
+-----------------------------------------------------------------------------*/
+
+//
+// The Xbox changed levels by relaunching the game (UGameEngine::Browse's RELAUNCH, analysis/tu/fixes.md), so after
+// every level change its client started afresh: one viewport drawn alone (FULLSCREENVIEWPORT 0, from the client's
+// SetClientTravel) became the split layout again, as the client's init sets FullscreenViewport to -1 (TU
+// 0x00028836); each port answers SPLIT_PROF_GET twice again; no viewport was the last current one; the pads were
+// opened afresh. The split-screen players themselves came back from the relaunch's VP<i>= options (TU 0x000fa3e5),
+// which keeping their viewports here reproduces.
+//
+void USDL2Client::NotifyLevelLoaded()
+{
+    guard(USDL2Client::NotifyLevelLoaded);
+    FullscreenViewport = -1;
+    for( INT i = 0; i < 4; i++ )
+        SplitProfGetCount[i] = 0;
+    LastCurrent = NULL;
+    ResetPads();
+    UpdateSplit();
+    if( LoggingInput() )
+        debugf( SDL2INPUT, TEXT("level loaded: %i viewport(s), split layout"), Viewports.Num() );
+    unguard;
+}
+
+/*-----------------------------------------------------------------------------
     Console commands.
 -----------------------------------------------------------------------------*/
 
@@ -555,8 +585,8 @@ UBOOL USDL2Client::SplitExec( const TCHAR* Cmd, FOutputDevice& Ar )
         if( SplitProfGetCount[Port] == 2 )
             return 1;
         SplitProfGetCount[Port]++;
-        FString Name;
-        if( Parse( appCmdLine(), *FString::Printf( TEXT("PROF%d="), Port ), Name ) )
+        FString Name = RelaunchProfile[Port];
+        if( Name.Len() || Parse( appCmdLine(), *FString::Printf( TEXT("PROF%d="), Port ), Name ) )
             Ar.Logf( TEXT("%s"), *Name );
         return 1;
     }

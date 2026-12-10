@@ -59,20 +59,44 @@ void UGameEngine::PaintProgress( FLOAT Progress )
     if( !Viewport || !Viewport->Canvas || !Viewport->RI )
         return;
 
-    if( !Viewport->Lock() ) // sjs - no render device available (minimized)
-        return;
+	// The level's view, presented at once. Draw locks the viewport itself: a lock around it would be a second one.
+	Draw( Viewport );
+	if( Viewport->PendingFrame )
+		Viewport->Present();
 
-    Viewport->Canvas->Update();
-	Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f);
+	unguard;
+}
 
-	Draw(Viewport);
-
-    if ( Viewport->Canvas->pCanvasUtil )
-        Viewport->Canvas->pCanvasUtil->Flush();
-
-    Viewport->Unlock();
-	Viewport->Present();
-
+//
+// UC1's loading screen (TU 0x000f1320): the vignette menu for the level being loaded, initialized with its URL,
+// drawn once into the first viewport and destroyed: SinglePlayerVignette for the single-player end scene,
+// UnloadingVignette back to the menu level, else LoadingVignette.
+//
+static void DrawLoadingVignette( UGameEngine* Engine, const FURL& URL )
+{
+	guard(DrawLoadingVignette);
+	UViewport* Viewport = Engine->Client->Viewports(0);
+	if( !Viewport || !Viewport->Canvas || !Viewport->RenDev || !Engine->GLevel )
+		return;
+	const FString& Name = URL.HasOption( TEXT("Game=XGame.xEndScene") ) ? Engine->SinglePlayerVignette
+		: appStricmp( *URL.Map, TEXT("MenuLevel") ) == 0 ? Engine->UnloadingVignette
+		: Engine->LoadingVignette;
+	UClass* Class = Name.Len() ? UObject::StaticLoadClass( AMenu::StaticClass(), NULL, *Name, NULL, LOAD_NoWarn, NULL ) : NULL;
+	AMenu* Vignette = Class ? Cast<AMenu>( Engine->GLevel->SpawnActor( Class ) ) : NULL;
+	if( !Vignette )
+		return;
+	Vignette->eventInit( URL.String() );
+	if( Viewport->Lock() )
+	{
+		Viewport->Canvas->Update();
+		Viewport->RI->Clear( 0, FColor(0,0,0), 1, 1.0f, 1, 0 );
+		Vignette->eventDrawMenu( Viewport->Canvas, 1 );
+		if( Viewport->Canvas->pCanvasUtil )
+			Viewport->Canvas->pCanvasUtil->Flush();
+		Viewport->Unlock();
+		Viewport->Present();
+	}
+	Engine->GLevel->DestroyActor( Vignette );
 	unguard;
 }
 // --- gam
@@ -1350,9 +1374,8 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		GLevel->GetLevelInfo()->LevelAction = LEVACT_Loading;
 		GLevel->GetLevelInfo()->Pauser = NULL;
 
-        // UC1 draws the GameEngine's LoadingVignette menu here.
-        UC1_NOT_PORTED( 0x000f61b0, TEXT("loading vignette menu (UGameEngine::LoadMap)") );
-        PaintProgress( 1.0F );
+        // UC1 draws the loading vignette here; the Xbox also kept it on screen through the load (PERSISTDISPLAY).
+        DrawLoadingVignette( this, URL );
 
 		if( Audio )
 			Audio->SetViewport( Audio->GetViewport() );
@@ -1947,6 +1970,9 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 			if( Viewport->RenDev )
 				Viewport->RenDev->Flush(Viewport);
 		}
+
+		// The Xbox relaunched the game for every level: the client starts afresh with the new level's players.
+		Client->NotifyLevelLoaded();
 	}
 	unguard;
 
@@ -2033,7 +2059,9 @@ struct FScopedAutoFov
 	,	Saved ( Viewport->Actor->FovAngle )
 	{
 		GAutoFovFrameBase = Saved;
-		Actor->FovAngle = ufrontEffectiveFov( Saved, Viewport->SizeX, Viewport->SizeY, 1 );
+		INT SizeX, SizeY;
+		ufrontAutoFovSize( Viewport, SizeX, SizeY );
+		Actor->FovAngle = ufrontEffectiveFov( Saved, SizeX, SizeY, 1 );
 	}
 	~FScopedAutoFov()
 	{

@@ -1484,7 +1484,10 @@ void UGL4ESRenderDevice::ReadPixels(UViewport* Viewport,FColor* Pixels,UBOOL Fli
 
 	if( Viewport && Pixels )
 	{
-		glReadPixels( 0, 0, Viewport->SizeX, Viewport->SizeY, GL_BGRA, GL_UNSIGNED_BYTE, Pixels );
+		// The viewport's rectangle of the window.
+		INT FrameX, FrameY;
+		Viewport->GetFrameSize( FrameX, FrameY );
+		glReadPixels( Viewport->OriginX, FrameY - Viewport->OriginY - Viewport->SizeY, Viewport->SizeX, Viewport->SizeY, GL_BGRA, GL_UNSIGNED_BYTE, Pixels );
 		if( !Flipped )
 			for( INT i=0; i<Viewport->SizeY/2; i++ )
 				for( INT j=0; j<Viewport->SizeX; j++ )

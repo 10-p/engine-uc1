@@ -457,6 +457,12 @@ UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
     {
         return 1;
     }
+    else if( SubViewport && (ParseCommand(&Cmd,TEXT("SETRES")) || ParseCommand(&Cmd,TEXT("TOGGLEFULLSCREEN"))
+        || ParseCommand(&Cmd,TEXT("ENDFULLSCREEN"))) )
+    {
+        // The window is the first viewport's.
+        return 1;
+    }
     else if( ParseCommand(&Cmd,TEXT("ENDFULLSCREEN")) )
     {
         if( BlitFlags & BLIT_Fullscreen )
@@ -506,11 +512,6 @@ UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
         return 1;
     }
 
-    else if( SubViewport && (ParseCommand(&Cmd,TEXT("SETRES")) || ParseCommand(&Cmd,TEXT("TOGGLEFULLSCREEN"))) )
-    {
-        // The window is the first viewport's.
-        return 1;
-    }
     else if( ParseCommand(&Cmd,TEXT("SETRES")) )
     {
         INT X=appAtoi(Cmd);
@@ -1673,9 +1674,11 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
         FLOAT MoveX = GAndroidMoveX.load( std::memory_order_relaxed );
         FLOAT MoveY = GAndroidMoveY.load( std::memory_order_relaxed );
         if( MoveX != 0.f || GAndroidLastMoveX != 0.f )
-            CauseInputEvent( IK_JoyX, IST_Axis, MoveX );
+            if( !CauseInputEvent( IK_JoyX, IST_Axis, MoveX ) && Input )
+                Input->DirectAxis( IK_JoyX, MoveX, DeltaSeconds );
         if( MoveY != 0.f || GAndroidLastMoveY != 0.f )
-            CauseInputEvent( IK_JoyY, IST_Axis, MoveY );
+            if( !CauseInputEvent( IK_JoyY, IST_Axis, MoveY ) && Input )
+                Input->DirectAxis( IK_JoyY, MoveY, DeltaSeconds );
         GAndroidLastMoveX = MoveX;
         GAndroidLastMoveY = MoveY;
     }

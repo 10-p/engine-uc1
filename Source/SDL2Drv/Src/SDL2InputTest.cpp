@@ -277,10 +277,12 @@ UBOOL FSDL2InputTest::Execute( USDL2Client* Client, const TCHAR* Line )
         for( INT i = 0; i < Client->Viewports.Num(); i++ )
         {
             USDL2Viewport* V = (USDL2Viewport*)Client->Viewports(i);
-            debugf( SDL2INPUT, TEXT("vp %s %i split=%i pad=%i state=%i rect=%i,%i,%i,%i menu=%.1f,%.1f window=%i actor=%s pawn=%i"),
+            debugf( SDL2INPUT, TEXT("vp %s %i split=%i pad=%i state=%i rect=%i,%i,%i,%i menu=%.1f,%.1f window=%i actor=%s pawn=%i actorstate=%s"),
                 Cmd, i, V->SplitIndex, V->GamePadIndex, V->SplitState, V->OriginX, V->OriginY, V->SizeX, V->SizeY,
                 V->MenuOffsetX, V->MenuOffsetY, V->Window ? 1 : 0, V->Actor ? V->Actor->GetName() : TEXT("None"),
-                V->Actor && V->Actor->Pawn ? 1 : 0 );
+                V->Actor && V->Actor->Pawn ? 1 : 0,
+                V->Actor && V->Actor->GetStateFrame() && V->Actor->GetStateFrame()->StateNode
+                    ? V->Actor->GetStateFrame()->StateNode->GetName() : TEXT("None") );
         }
         return 0;
     }

@@ -18,4 +18,5 @@ run pads-menu 'MenuLevel?Menu=XInterfaceCommon.MenuPreBeginMain'
 run split 'Entry?Game=XGame.xDeathMatch'
 run mouse 'Entry?Game=XGame.xDeathMatch'
 run rumble 'Entry?Game=XGame.xDeathMatch'
+run travel 'MenuLevel?Menu=XInterfaceCommon.MenuPreBeginMain'
 exit $status

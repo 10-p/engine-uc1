@@ -526,6 +526,9 @@ class ENGINE_API UClient : public UObject
 	virtual void PlayFeedbackEffect( INT Port, const TCHAR* EffectName ) {}
 	virtual void StopFeedbackEffect( INT Port ) {}
 
+	// A new level's players are in place (the end of UGameEngine::LoadMap).
+	virtual void NotifyLevelLoaded() {}
+
     // gam ---
     INT GetTextureLODBias (ELODSet LODSet);
     // --- gam

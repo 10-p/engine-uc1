@@ -158,10 +158,27 @@ def rumble(p):
     check(motors('stop')[-1:] == [(0, 0)], 'rumble stop', str(motors('stop')))
 
 
+def travel(p):
+    log = open(sys.argv[2], errors='replace').read()
+    seg = log[log.find('log mark travel'):]
+    check('Critical' not in seg, 'travel: no critical error while the level changes')
+    check(re.search(r'ScriptLog: URL: Entry\?', seg) is not None, 'travel: the loading vignette got the new URL')
+    check('log mark arrived' in log, 'travel: the game runs on in the new level')
+    a = p.get('arrived', [])
+    check(any(re.match(r'vp game 0 .* actor=(?!None)', l) for l in a), "travel: player one has the new level's player")
+    check(events(a, 0) == ['Joy1 Press', 'Joy1 Release'], "travel: the pad reaches the new level's player", str(events(a, 0)))
+    check(any(re.match(r'vps game n=1 frame=\S+ fullscreen=-1', l) for l in a),
+          "travel: the new level starts with the split layout (the relaunch's client init)")
+    r = p.get('rumble', [])
+    check(any(re.match(r'motors port=0 left=65535 right=65535', l) for l in r), 'travel: the pad rumbles in the new level')
+    vps, frame = viewports(p.get('join', []), 'joined')
+    check(len(vps) == 2 and vps[1][5] > 0 and vps[1][6] > 0, 'travel: a player joining after the travel is drawn', str(vps))
+
+
 def main():
     scen, log = sys.argv[1], sys.argv[2]
     p = parts(log)
-    {'pads-menu': pads_menu, 'split': split, 'mouse': mouse, 'rumble': rumble}[scen](p)
+    {'pads-menu': pads_menu, 'split': split, 'mouse': mouse, 'rumble': rumble, 'travel': travel}[scen](p)
     print('%d failed' % len(FAILED))
     sys.exit(1 if FAILED else 0)
 

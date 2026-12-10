@@ -1,0 +1,31 @@
+# Travel from the menu level to a game: the loading vignette is drawn once (no second viewport lock), the new level
+# starts with the client as the Xbox's relaunch left it (the split layout, not FULLSCREENVIEWPORT 0's single view),
+# its player gets the pads again, the pad rumbles and a second pad's Start joins a visible split-screen player.
+#   tools/dev/inputtest/run.sh <run-tree> travel.scen <out-dir> 'MenuLevel?Menu=XInterfaceCommon.MenuPreBeginMain' -windowed -nosound
+#   tools/dev/inputtest/check.py travel <out-dir>/game.log
+waitlog LoadMap: MenuLevel
+sleep 4
+pad 0 attach
+sleep 0.5
+log mark travel
+exec open Entry?Game=XGame.xDeathMatch
+waitlog LoadMap: Entry\?Name
+sleep 4
+log mark arrived
+viewports game
+pad 0 button a 1
+sleep 0.15
+pad 0 button a 0
+sleep 0.3
+log mark rumble
+rumble 0 Damage
+sleep 0.5
+log mark join
+pad 1 attach
+sleep 0.5
+pad 1 button start 1
+sleep 0.2
+pad 1 button start 0
+sleep 1.5
+viewports joined
+log mark end

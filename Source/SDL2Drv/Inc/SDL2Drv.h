@@ -78,6 +78,7 @@ class USDL2Client : public UClient, public FNotifyHook
     FSDL2InputTest*     InputTest;          // the input test channel (-INPUTTEST=), NULL without it
     INT                 FullscreenViewport; // the viewport index drawn alone (FULLSCREENVIEWPORT), -1 for the split layout
     INT                 SplitProfGetCount[4]; // SPLIT_PROF_GET answers given per port
+    FString             RelaunchProfile[4];   // the profile each port's player had when the level changed (PROF<port>=)
     INT                 WindowSizeX,        // the window's frame, which the split-screen layout divides
                         WindowSizeY;
     DOUBLE              LastKeyboardTime;   // appSeconds of the keyboard's or the mouse's last use
@@ -109,6 +110,7 @@ class USDL2Client : public UClient, public FNotifyHook
     void TeardownSR();
     void PlayFeedbackEffect( INT Port, const TCHAR* EffectName );
     void StopFeedbackEffect( INT Port );
+    void NotifyLevelLoaded();
 
     // Events (SDL2Viewport.cpp).
     void PumpEvents();
@@ -128,6 +130,7 @@ class USDL2Client : public UClient, public FNotifyHook
     UBOOL LoggingInput();
     UBOOL PadExec( const TCHAR* Cmd, FOutputDevice& Ar );
     void ShowLostController( UViewport* Viewport );
+    void ResetPads();
 
     // Split screen (SDL2Split.cpp).
     UBOOL SplitExec( const TCHAR* Cmd, FOutputDevice& Ar );

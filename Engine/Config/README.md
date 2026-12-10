@@ -39,9 +39,9 @@ leaves out the derived `UT2003.ini` / `User.ini` so an install copy cannot shado
 - `[Engine.LevelInfo]`: `PhysicsDetailLevel=PDL_High`, `DecalStayScale=2.0`. `ReduceMouseLag=False` for every
   render device that has the key.
 - `DefUser.ini`: the disc's pad bindings as they are, and the keyboard and the mouse bound to the pad's commands
-  (WASD and the arrows the D-pad's moves, Space Jump, the mouse buttons Fire, AltFire and CenterView, the wheel and
-  E/Q the weapons, V VoiceMenu, Tab ShowScores, F1 ShowPersonalStats, Escape ShowMenu, B NextFreeVoiceChannel;
-  `tools/dev/mkinis-uc1.py`). The mouse's motion is the right stick, so `MouseX`/`MouseY` stay unbound.
+  (WASD and the arrows the D-pad's moves, Space Jump, the mouse buttons Fire, AltFire and CenterView, End CenterView,
+  the wheel (down: next) and E/Q the weapons, V VoiceMenu, F1 and Tab ShowScores, F2 ShowPersonalStats, Escape
+  ShowMenu, B NextFreeVoiceChannel; `tools/dev/mkinis-uc1.py`). The mouse's motion is the right stick, so `MouseX`/`MouseY` stay unbound.
 - A `DefUser.ini` change reaches only a new `User.ini`: `appInit` derives it only when it is absent.
 
 ## Config version
@@ -79,3 +79,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 3 | `[Engine.Engine] LoadSaveManager=Engine.LoadSaveManager` (the disc's load-save manager line, mapped to the port's). |
 | 4 | `[URL] Port=7777` (the disc's 1000 is a privileged port on Linux). |
 | 5 | The keyboard and mouse bindings in `DefUser.ini`; `[SDL2Drv.SDL2Client]`'s pad, mouse and split-screen keys (`PadCursorSeconds` and `PadWalkTilt` gone) and `[SDL2Drv.MenuPadKeys]`. |
+| 6 | UT2003's PC keys in `DefUser.ini`: F1 ShowScores, F2 ShowPersonalStats, End CenterView, the mouse wheel down for the next weapon and up for the previous one. |

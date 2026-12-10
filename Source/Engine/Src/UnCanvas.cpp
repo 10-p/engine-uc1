@@ -751,7 +751,9 @@ void UCanvas::DrawActor( AActor* Actor, UBOOL WireFrame, UBOOL ClearZ, FLOAT Dis
 	// UGameEngine::Draw for this.
 	if( Abs( DisplayFOV - Viewport->Actor->FovAngle ) < 0.01f )
 		DisplayFOV = GAutoFovFrameBase;
-	DisplayFOV = ufrontWeaponFov( DisplayFOV, ufrontEffectiveFov( DisplayFOV, Viewport->SizeX, Viewport->SizeY ) );
+	INT FovSizeX, FovSizeY;
+	ufrontAutoFovSize( Viewport, FovSizeX, FovSizeY );
+	DisplayFOV = ufrontWeaponFov( DisplayFOV, ufrontEffectiveFov( DisplayFOV, FovSizeX, FovSizeY ) );
 
     guard(UCanvas::DrawActor)
 

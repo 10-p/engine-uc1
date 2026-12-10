@@ -654,6 +654,9 @@ enum EAutoFovMode
 // portals), and logging from every call would repeat a burst every frame.
 ENGINE_API FLOAT ufrontEffectiveFov( FLOAT BaseFov, INT SizeX, INT SizeY, UBOOL bLog = 0 );
 
+// The size a viewport's FOV is corrected for: its own, or a split-screen player's rectangle's window.
+ENGINE_API void ufrontAutoFovSize( UViewport* Viewport, INT& SizeX, INT& SizeY );
+
 // FOV for a canvas-drawn actor overlay. AutoFOVWeapon blends in TAN space between the stock FOV (0.0)
 // and the corrected one (1.0, the default). UE2 draws the viewmodel through Canvas.DrawActor with its
 // own DisplayFOV (Weapon.uc, default 90), not through the world scene node, so without this the weapon

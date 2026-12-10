@@ -325,7 +325,8 @@ void USDL2Client::PadAdded( INT DeviceIndex )
 }
 
 //
-// A pad went: its port's handle closes (XInputClose). Its button positions stay, as on the Xbox.
+// A pad went: its port's handle closes (XInputClose). On the Xbox the port keeps its button positions and the pad's
+// return releases them; here the keyboard's player may play on without the pad, so what it held is released now.
 //
 void USDL2Client::PadRemoved( INT InstanceID )
 {
@@ -336,6 +337,16 @@ void USDL2Client::PadRemoved( INT InstanceID )
         if( Pads->Port[i].Controller && Pads->Port[i].InstanceID == InstanceID )
         {
             debugf( NAME_Log, TEXT("SDL2 pads: pad %i disconnected: %s"), i, appFromAnsi(Pads->Name[i]) );
+            FUC1Pad& Pad = Pads->Port[i];
+            UViewport* Owner = PadOwner( i );
+            for( INT b = 0; b < UC1_PAD_BUTTONS; b++ )
+                if( Pad.ButtonPosition[b] > UC1_PAD_THRESHOLD )
+                {
+                    Pad.ButtonPosition[b] = 0;
+                    if( Owner && Owner->Input )
+                        Engine->InputEvent( Owner, (EInputKey)(UC1_IK_Joy1 + b), IST_Release );
+                }
+            Pad.RepeatKey = UC1_IK_None;
             SDL_GameControllerClose( Pads->Port[i].Controller );
             Pads->Port[i].Controller = NULL;
             Pads->Port[i].InstanceID = -1;
@@ -550,6 +561,34 @@ void USDL2Client::TickPads()
 }
 
 //
+// The pads as a freshly started game has them: the Xbox relaunched the game for every level, opening the pads
+// present (UXboxClient's init, TU 0x000286d0) with nothing held, repeated, lost or rumbling.
+//
+void USDL2Client::ResetPads()
+{
+    guard(USDL2Client::ResetPads);
+    if( !Pads )
+        return;
+    Pads->BootCount = 0;
+    for( INT Port = 0; Port < UC1_PAD_PORTS; Port++ )
+    {
+        FUC1Pad& Pad = Pads->Port[Port];
+        SDL_GameController* Controller = Pad.Controller;
+        const INT InstanceID = Pad.InstanceID;
+        if( Controller )
+            SDL_GameControllerRumble( Controller, 0, 0, 0 );
+        UC1PadReset( Pad );
+        Pad.Controller = Controller;
+        Pad.InstanceID = InstanceID;
+        Pads->RumbleSent[Port][0] = Pads->RumbleSent[Port][1] = 0;
+        if( Controller )
+            Pads->BootCount++;
+    }
+    Pads->RumbleTime = appSeconds();
+    unguard;
+}
+
+//
 // XInterfaceCommon.MenuLostController on the viewport's console, with its pad's port (TU 0x00029480).
 //
 void USDL2Client::ShowLostController( UViewport* Viewport )
@@ -681,7 +720,20 @@ UBOOL USDL2Client::PadExec( const TCHAR* Cmd, FOutputDevice& Ar )
     }
     else if( ParseCommand( &Str, TEXT("NOTIFY_LEVEL_CHANGE") ) )
     {
-        // A new level: the viewports' pads stop rumbling (TU 0x0002aa02).
+        // A new level: the viewports' pads stop rumbling (TU 0x0002aa02). The Xbox then relaunched the game with
+        // each player's pad and profile on the command line (XLIVE GET_RELAUNCH, TU 0x000173e0: PROF<pad>=, the
+        // player's ProfileName or its URL's Name=), which SPLIT_PROF_GET reads in the next level.
+        for( INT i = 0; i < 4; i++ )
+            RelaunchProfile[i] = TEXT("");
+        for( INT i = 0; i < Viewports.Num(); i++ )
+        {
+            APlayerController* PC = Viewports(i)->Actor;
+            const INT Port = Viewports(i)->GamePadIndex;
+            if( !PC || Port < 0 || Port > 3 )
+                continue;
+            RelaunchProfile[Port] = PC->ProfileName.Len() ? PC->ProfileName
+                : FString( PC->XLevel ? PC->XLevel->URL.GetOption( TEXT("Name="), TEXT("") ) : TEXT("") );
+        }
         if( Pads )
         {
             for( INT i = 0; i < Viewports.Num(); i++ )

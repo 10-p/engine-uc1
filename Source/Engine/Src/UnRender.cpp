@@ -1438,6 +1438,21 @@ ENGINE_API FLOAT ufrontEffectiveFov( FLOAT BaseFov, INT SizeX, INT SizeY, UBOOL 
 	unguard;
 }
 
+// A split-screen player's rectangle is corrected for the window's size: every player sees the field of view the whole
+// screen would, as UC1 keeps the FOV in split screen.
+ENGINE_API void ufrontAutoFovSize( UViewport* Viewport, INT& SizeX, INT& SizeY )
+{
+	SizeX = Viewport->SizeX;
+	SizeY = Viewport->SizeY;
+	INT FrameX = 0, FrameY = 0;
+	Viewport->GetFrameSize( FrameX, FrameY );
+	if( FrameX > 0 && FrameY > 0 && (FrameX != SizeX || FrameY != SizeY) )
+	{
+		SizeX = FrameX;
+		SizeY = FrameY;
+	}
+}
+
 ENGINE_API FLOAT ufrontWeaponFov( FLOAT BaseFov, FLOAT EffectiveFov )
 {
 	guard(ufrontWeaponFov);
@@ -1556,11 +1571,18 @@ void FCameraSceneNode::UpdateMatrices()
 	else
 	{
 		FLOAT FOV = ViewFOV * PI / 360.0f;
+		FLOAT Aspect = (FLOAT) RenderTarget->GetWidth() / RenderTarget->GetHeight();
+		// A split-screen player's rectangle keeps UC1's projection, whose aspect counts between 1 and 2: the strips
+		// of two players show more of the view's height than square pixels would (TU 0x0014e5a0).
+		INT FrameX = 0, FrameY = 0;
+		Viewport->GetFrameSize( FrameX, FrameY );
+		if( RenderTarget == &Viewport->RenderTarget && (FrameX != Viewport->SizeX || FrameY != Viewport->SizeY) )
+			Aspect = Clamp( Aspect, 1.f, 2.f );
 		CameraToScreen = FPerspectiveMatrix(
 								FOV,
 								FOV,
 								1.f,
-								(FLOAT) RenderTarget->GetWidth() / RenderTarget->GetHeight(),
+								Aspect,
 								NEAR_CLIPPING_PLANE,
 								FAR_CLIPPING_PLANE
 		);
