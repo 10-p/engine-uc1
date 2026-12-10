@@ -565,6 +565,10 @@ UBOOL UEngine::Key( UViewport* Viewport, EInputKey Key, TCHAR Unicode )
 {
 	guard(UEngine::Key);
 
+	// A boot screen or a full-screen movie takes the typing too.
+	if( GIsPlayingMovie )
+		return 1;
+
 	// The interaction master: the global interactions, then the viewport's own (TU 0x000e3b40).
 	if( !GIsRunning )
 		return false;
@@ -582,6 +586,14 @@ UBOOL UEngine::Key( UViewport* Viewport, EInputKey Key, TCHAR Unicode )
 UBOOL UEngine::InputEvent( UViewport* Viewport, EInputKey iKey, EInputAction State, FLOAT Delta )
 {
 	guard(UEngine::InputEvent);
+
+	// A boot screen or a full-screen movie takes every event, also before the main loop runs.
+	if( GIsPlayingMovie )
+	{
+		if( GMoviePlayback )
+			GMoviePlayback->InputEvent( Viewport, iKey, State );
+		return 1;
+	}
 
 	if( !GIsRunning )
 		return 0;

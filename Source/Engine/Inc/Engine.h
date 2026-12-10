@@ -415,6 +415,7 @@ struct FBatchReference
 #include "UnCDKey.h"			// CD key validation.
 #include "UnLoadSaveManager.h"	// Profiles and saved games.
 #include "UnTitleUpdate.h"		// The Xbox Live Title Update's changes to the disc game.
+#include "UnMovie.h"			// Movies and boot screens.
 
 /*-----------------------------------------------------------------------------
 	Hit proxies.

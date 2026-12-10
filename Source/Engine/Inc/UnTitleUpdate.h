@@ -28,6 +28,9 @@ ENGINE_API void UC1DrawTeamsUnbalancedOverMenu( FPlayerSceneNode* Node, UViewpor
 // The multisample count a client renders with, from the ini's.
 ENGINE_API INT UC1MultisampleCount( INT Configured );
 
+// Set for the rest of the session by both thumbsticks clicked during a movie: the same as -FSAA on the command line.
+ENGINE_API extern UBOOL GMovieFSAA;
+
 // The System Link beacon text of a host with auto-aim off names the host NoAA-<name>.
 ENGINE_API FString UC1TitleUpdateBeaconText( AGameInfo* Game, const FString& BeaconText );
 

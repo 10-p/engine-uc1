@@ -7,7 +7,8 @@
 # A scenario is a list of the channel's commands (Source/SDL2Drv/Src/SDL2InputTest.h), one per line, with two
 # more that run here: "sleep <seconds>" and "waitlog <extended regex>" (wait until the log matches it, 120 s at
 # most). Lines starting with # are comments. The game's log goes to <out-dir>/game.log, the commands it was
-# given to <out-dir>/cmds.txt. The game is the run tree's System/uc1-bin, else System/uc1-pixo.bin.
+# given to <out-dir>/cmds.txt. The game is the run tree's System/uc1-bin, else System/uc1-pixo.bin; it runs with
+# -NOMOVIES, so a run tree's first start goes straight to its level.
 #
 # Xvfb takes the first free display (-displayfd), or INPUTTEST_DISPLAY names one that is up; the game (and that
 # Xvfb) are stopped when the scenario ends. INPUTTEST_WRAP is put before the game's command (a memory cap).
@@ -38,7 +39,7 @@ fi
 
 cd "$RUN/System"
 DISPLAY="$DISP" LD_LIBRARY_PATH="$RUN/System:${LD_LIBRARY_PATH:-}" stdbuf -oL \
-    ${INPUTTEST_WRAP:-} "./$BIN" "$@" -log -INPUTTEST="$CMD" > "$LOG" 2>&1 &
+    ${INPUTTEST_WRAP:-} "./$BIN" "$@" -log -NOMOVIES -INPUTTEST="$CMD" > "$LOG" 2>&1 &
 GPID=$!
 
 while IFS= read -r line || [ -n "$line" ]; do

@@ -182,13 +182,23 @@ UBOOL FSDL2InputTest::Execute( USDL2Client* Client, const TCHAR* Line )
             INT Value = appAtoi( Cmd );
             if( IsButton )
             {
-                SDL_GameControllerButton B = SDL_GameControllerGetButtonFromString( TCHAR_TO_ANSI(*Name) );
-                if( !Virtual[Pad] || B == SDL_CONTROLLER_BUTTON_INVALID || (INT)B >= (INT)VPAD_BUTTONS )
+                // name[+name...]: the buttons change together, in one input update.
+                FString Rest = Name, One;
+                while( Rest.Len() )
                 {
-                    debugf( SDL2INPUT, TEXT("virtual pad %i: bad button command"), Pad );
-                    return 0;
+                    if( !Rest.Split( TEXT("+"), &One, &Rest ) )
+                    {
+                        One = Rest;
+                        Rest = TEXT("");
+                    }
+                    SDL_GameControllerButton B = SDL_GameControllerGetButtonFromString( TCHAR_TO_ANSI(*One) );
+                    if( !Virtual[Pad] || B == SDL_CONTROLLER_BUTTON_INVALID || (INT)B >= (INT)VPAD_BUTTONS )
+                    {
+                        debugf( SDL2INPUT, TEXT("virtual pad %i: bad button command"), Pad );
+                        return 0;
+                    }
+                    SDL_JoystickSetVirtualButton( Virtual[Pad], B, Value ? SDL_PRESSED : SDL_RELEASED );
                 }
-                SDL_JoystickSetVirtualButton( Virtual[Pad], B, Value ? SDL_PRESSED : SDL_RELEASED );
             }
             else
             {

@@ -77,6 +77,7 @@ class UUC1ALAudioSubsystem : public UAudioSubsystem
 	UViewport* GetViewport();
 	void CleanUp();
 	void Render( int flags );
+	class FMovieAudioStream* OpenMovieAudio( INT Rate, INT Channels, UBOOL bExclusive );
 };
 
 /*-----------------------------------------------------------------------------

@@ -72,8 +72,8 @@ if(EMSCRIPTEN)
   # The web stack: SDL2 + GL4ES + WebRTC (no OpenGLDrv: no desktop GL in a browser).
   set(LINK_PACKAGES
     Engine Core Fire IpDrv WebRTCDrv XGame XInterface
-    GL4ESDrv ALAudio UC1ALAudio
-    zlib ogg vorbis
+    GL4ESDrv ALAudio UC1ALAudio UC1Movie
+    zlib theora ogg vorbis
   )
 else()
   # Native/Windows: every render driver this configure enabled links in; the choice is made at runtime.
@@ -87,7 +87,7 @@ else()
   if(UE_HAS_PIXODRV)
     list(APPEND LINK_PACKAGES PixoDrv)
   endif()
-  list(APPEND LINK_PACKAGES ALAudio UC1ALAudio zlib ogg vorbis)
+  list(APPEND LINK_PACKAGES ALAudio UC1ALAudio UC1Movie zlib theora ogg vorbis)
 endif()
 
 # WITH_SPEEX=0: ALAudio voice capture/VoIP disabled (no Speex dependency)

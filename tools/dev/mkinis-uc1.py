@@ -8,8 +8,8 @@ The disc's Default.ini/DefUser.ini (cooked as System/DefaultXbox.ini, DefUserXbo
   reads, left out), followed by the port's own keys of that section in the current Default.ini;
 - [URL] Port 7777 for the game (UT2003's and UC2's port; the Xbox's 1000 is a privileged port on Linux);
 - [Engine.GameEngine] TitleUpdate=True first (the Xbox Live Title Update's behaviour; False runs the disc's);
-- this port's driver sections added, each set's taken from its current Default.ini (the web and Android sets
-  keep their GL4ESDrv render device);
+- this port's own sections added (drivers, ufront, UC1Movie), each set's taken from its current Default.ini (the web
+  and Android sets keep their GL4ESDrv render device);
 - the [ConfigVersion] section first;
 - in DefUser.ini's [Engine.Input], the keyboard and the mouse bound to the pad's commands (KEYBOARD), on keys the disc
   leaves empty or binds to the debug keyboard's typing line.
@@ -26,7 +26,7 @@ CONFIG = os.path.join(HERE, '..', '..', 'Engine', 'Config')
 # Sections this port adds, copied from the current Default.ini.
 PORT_SECTIONS = ['SDL2Drv.SDL2Client', 'SDL2Drv.MenuPadKeys', 'ALAudio.ALAudioSubsystem', 'WebRTCDrv.WebRTCNetDriver',
                  'OpenGLDrv.OpenGLRenderDevice', 'PixoDrv.PixoRenderDevice', 'Engine.NullRenderDevice',
-                 'GL4ESDrv.GL4ESRenderDevice', 'ufront.Shadows', 'ufront.AutoFOV']
+                 'GL4ESDrv.GL4ESRenderDevice', 'ufront.Shadows', 'ufront.AutoFOV', 'UC1Movie']
 # The keyboard and the mouse: the pad's commands (the D-pad's moves, so that double-tap dodges work as on the D-pad),
 # on UT2003's PC keys where it had one (F1 scores, F2 personal stats, V voice menu, the wheel down for the next weapon,
 # End center view).
