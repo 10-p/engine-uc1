@@ -97,7 +97,8 @@ def split(p):
     check(all('vp=0 port=0' in l for l in o if 'port=0' in l and l.startswith('event')), "pad 0's events reach player one only")
     k = p.get('keyboard', [])
     ax = [float(re.search(r'aBaseY=(\S+)', l).group(1)) for l in k if l.startswith('axes vp=0')]
-    check(bool(ax) and all(abs(a - 87381.336) < 0.01 or abs(a - 174762.672) < 0.01 for a in ax if a),
+    # SSE float math (64-bit) lands one float step from the x87 result: the tolerance covers it.
+    check(bool(ax) and all(abs(a - 87381.336) < 0.02 or abs(a - 174762.672) < 0.02 for a in ax if a),
           "W is the D-pad's MoveForward for player one (87381 a tick)", str(ax[:4]))
     f = p.get('fullscreen', [])
     fs, frame = viewports(f, 'fullscreen')
