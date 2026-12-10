@@ -26,6 +26,9 @@ extern int QueueScreenShot; // sjs - label hack
 -----------------------------------------------------------------------------*/
 
 // A UC1 menu is up: the viewport's console has a current menu.
+// The game types LoadMap spawns for a deathmatch map, until it knows which one the game is.
+static AGameInfo* GUC1PreSpawnedGames[4];
+
 static UBOOL UC1MenuOpen( UViewport* Viewport )
 {
 	UConsole* Console = Viewport ? Cast<UConsole>(Viewport->Console) : NULL;
@@ -1685,6 +1688,22 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		Parse( *URL.Op(i), TEXT("GAME="), GameClassName, ARRAY_COUNT(GameClassName) );
 		Parse( *URL.Op(i), TEXT("MENU="), MenuClassName, ARRAY_COUNT(MenuClassName) ); // gam
 	}
+	// UC1 spawns the four game types a deathmatch map's linear-load recording carries, so that any of them can start
+	// from it, and keeps the one the game turns out to be (TU 0x000f7e24, 0x000f8303, 0x000f8e94).
+	static const TCHAR* UC1GameTypes[ARRAY_COUNT(GUC1PreSpawnedGames)] = { TEXT("xGame.xDeathmatch"), TEXT("xGame.xTeamGame"), TEXT("xGame.xSurvival"), TEXT("xGame.xEndScene") };
+	if( !Info->DefaultGameType.Len() || !appStricmp(*Info->DefaultGameType,UC1GameTypes[0]) || !appStricmp(*Info->DefaultGameType,UC1GameTypes[1])
+	||	!appStricmp(*Info->DefaultGameType,UC1GameTypes[2]) || !appStricmp(*Info->DefaultGameType,UC1GameTypes[3]) )
+	{
+		for( INT i=0; i<ARRAY_COUNT(GUC1PreSpawnedGames); i++ )
+		{
+			UClass* GameType = StaticLoadClass( AGameInfo::StaticClass(), NULL, UC1GameTypes[i], NULL, 0, PackageMap );
+			GUC1PreSpawnedGames[i] = GameType ? (AGameInfo*)GLevel->SpawnActor( GameType ) : NULL;
+		}
+	}
+	else
+		for( INT i=0; i<ARRAY_COUNT(GUC1PreSpawnedGames); i++ )
+			GUC1PreSpawnedGames[i] = NULL;
+
 	if( GLevel->IsServer() && !Info->Game )
 	{
 		// Get the GameInfo class.
@@ -1702,9 +1721,18 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 
         check(GameClass);
 
-		// Spawn the GameInfo.
+		// Spawn the GameInfo, unless it is one of the game types spawned above.
 		debugf( NAME_Log, TEXT("Game class is '%s'"), GameClass->GetName() );
-		Info->Game = (AGameInfo*)GLevel->SpawnActor( GameClass );
+		Info->Game = NULL;
+		if( GUC1PreSpawnedGames[0] )
+			for( INT i=0; i<ARRAY_COUNT(GUC1PreSpawnedGames); i++ )
+				if( GUC1PreSpawnedGames[i] && GUC1PreSpawnedGames[i]->GetClass()==GameClass )
+				{
+					Info->Game = GUC1PreSpawnedGames[i];
+					break;
+				}
+		if( !Info->Game )
+			Info->Game = (AGameInfo*)GLevel->SpawnActor( GameClass );
 		check(Info->Game!=NULL);
 	}
 	unguard;
@@ -1904,6 +1932,15 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		Info->bStartup = 0;
 	}
 	else GLevel->TimeSeconds = GLevel->GetLevelInfo()->TimeSeconds;
+
+	// The game types spawned for the recording that the game is not go again.
+	if( GUC1PreSpawnedGames[0] )
+		for( INT i=0; i<ARRAY_COUNT(GUC1PreSpawnedGames); i++ )
+		{
+			if( GUC1PreSpawnedGames[i] && GUC1PreSpawnedGames[i] != Info->Game )
+				GLevel->DestroyActor( GUC1PreSpawnedGames[i] );
+			GUC1PreSpawnedGames[i] = NULL;
+		}
 	unguard;
 
 	// Rearrange actors: static first, then others.
