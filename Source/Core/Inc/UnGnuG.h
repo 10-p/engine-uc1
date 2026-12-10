@@ -685,7 +685,7 @@ inline DWORD appCycles()
 #ifdef UE_NO_X86_INTRIN
 	// appCycles() is a microsecond counter here, so every clock()/unclock() pair, every `stat` timing and
 	// the `-benchmark` frame times measure real durations. This path covers Android arm64/armv7 too, so it
-	// is portable C: appSecondsSlow() (declared above, gettimeofday-based, self-initialising) is monotonic
+	// is portable C: appSecondsSlow() (declared above, monotonic-clock-based, self-initialising) is monotonic
 	// from ~0 on every platform that lands here. appInitTiming pins GSecondsPerCycle to 0.000001 on this
 	// same path. A DWORD of microseconds wraps every ~71 minutes; every caller takes an unsigned difference,
 	// which stays correct across a wrap.
