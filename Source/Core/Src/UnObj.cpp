@@ -3755,6 +3755,7 @@ UObject* UObject::StaticAllocateObject
 	Obj->ObjectFlags	 = InFlags;
     Obj->Name			 = InName==NAME_Transient ? InClass->GetFName() : InName; // sjs
 	Obj->Class			 = InClass;
+	Obj->bDeleteMe		 = 0;	// UC1's Object variable inside the header, which InitProperties leaves alone.
 
 	// Init the properties.
 	InitProperties( (BYTE*)Obj, InClass->GetPropertiesSize(), InClass, (BYTE*)InTemplate, InClass->GetPropertiesSize(), (InFlags&RF_NeedLoad) ? NULL : Obj, SuperObject );
