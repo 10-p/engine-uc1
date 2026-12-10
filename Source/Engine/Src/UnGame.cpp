@@ -448,10 +448,59 @@ ENGINE_API UBOOL UfrontCheatExec( UEngine* Engine, APlayerController* PC, const 
 ENGINE_API void UfrontFpsLogTick( UEngine* Engine );
 ENGINE_API UBOOL UfrontFpsLogExec( const TCHAR* Cmd, FOutputDevice& Ar );
 
+// UC1's Xbox Live queries (XLIVE ..., handled by the Xbox client, TU 0x00018f90 and the handlers it dispatches to):
+// Live is unavailable here, so every query gets the offline answer the menus expect.
+static UBOOL UC1ExecXLive( const TCHAR* Str, FOutputDevice& Ar )
+{
+	if( ParseCommand(&Str,TEXT("GETAUTHSTATE")) )
+		Ar.Log( TEXT("OFFLINE") );
+	else if( ParseCommand(&Str,TEXT("INDEX_IS_GUEST")) || ParseCommand(&Str,TEXT("IS_CROSS_TITLE_INVITE"))
+		|| ParseCommand(&Str,TEXT("NEEDMAP")) )
+		Ar.Log( TEXT("FALSE") );
+	else if( ParseCommand(&Str,TEXT("GET_LINK_ACTIVE")) )
+		Ar.Log( TEXT("TRUE") );
+	else if( ParseCommand(&Str,TEXT("GET_BANDWIDTH_PLAYER_COUNT")) )
+		Ar.Log( TEXT("16") );
+	else if( ParseCommand(&Str,TEXT("GET_GAMER_TAG")) || ParseCommand(&Str,TEXT("CLIENT_TRAVEL")) )
+		;
+	else
+		UC1_NOT_PORTED( 0x00018f90, TEXT("XLIVE verbs beyond the offline answers (Live is unavailable)") );
+	return 1;
+}
+
 UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	guard(UGameEngine::Exec);
 	const TCHAR* Str=Cmd;
+	if( ParseCommand( &Str, TEXT("XLIVE") ) )
+		return UC1ExecXLive( Str, Ar );
+	// TU 0x000f3f30: UC1's own engine verbs.
+	if( ParseCommand( &Str, TEXT("GET_LANGUAGE") ) )
+	{
+		Ar.Log( UObject::GetLanguage() );
+		return 1;
+	}
+	if( ParseCommand( &Str, TEXT("DONE_LANGUAGE_CHANGE") ) )
+	{
+		Ar.Log( TEXT("TRUE") );
+		return 1;
+	}
+	if( ParseCommand( &Str, TEXT("GET_HOST_DETAILS") ) || ParseCommand( &Str, TEXT("GET_HOST_PLAYER_COUNT") ) )
+	{
+		UC1_NOT_PORTED( 0x000f3f30, TEXT("GET_HOST_DETAILS / GET_HOST_PLAYER_COUNT") );
+		return 1;
+	}
+	if( ParseCommand( &Str, TEXT("REALLYDISCONNECT") ) )
+		return Exec( TEXT("DISCONNECT"), Ar );
+	if( ParseCommand( &Str, TEXT("MEMSTAT1") ) || ParseCommand( &Str, TEXT("MEMSTAT2") ) || ParseCommand( &Str, TEXT("MEMSTAT3") )
+		|| ParseCommand( &Str, TEXT("MEMSTAT4") ) || ParseCommand( &Str, TEXT("MEMSTAT5") ) || ParseCommand( &Str, TEXT("MEMSTAT6") ) )
+		return 1;	// Xbox memory statistics: no text on the PC.
+	if( ParseCommand( &Str, TEXT("DASHBOARD") ) )
+	{
+		debugf( NAME_Log, TEXT("DASHBOARD: there is no Xbox dashboard") );
+		return 1;
+	}
+	Str=Cmd;
 	// The web's ue_exec_command reaches this engine only (never the viewport or the player); the typed console
 	// takes the cheats in UPlayer::Exec, before the scripts.
 	if( UfrontCheatExec( this, NULL, Cmd, Ar ) )

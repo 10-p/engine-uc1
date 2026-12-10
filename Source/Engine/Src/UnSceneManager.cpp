@@ -933,9 +933,7 @@ FVector ASceneManager::GetLocation( TArray<FVector>* InSampleLocations, FLOAT In
 
 	FVector NewLocation;
 
-	if( CamOrientation.CamOrientation == CAMORIENT_Dolly )
-		NewLocation = CamOrientation.DollyWith->Location - DollyOffset;
-	else
+	// TU 0x0016f520: no dolly; the viewer's location or the sampled path.
 	{
 		NewLocation = Viewer->Location;
 
@@ -1092,10 +1090,7 @@ void ASceneManager::ChangeOrientation( FOrientation InOrientation )
 	CamOrientation.StartingRotation = Viewer->Rotation;
 	RotInterpolator.Start( CamOrientation.EaseInTime );
 
-	if( CamOrientation.CamOrientation == CAMORIENT_Dolly )
-		DollyOffset = CamOrientation.DollyWith->Location - Viewer->Location;
-	else
-		DollyOffset = FVector(0,0,0);
+	DollyOffset = FVector(0,0,0);
 
 	unguard;
 }

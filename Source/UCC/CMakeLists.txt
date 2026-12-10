@@ -14,7 +14,10 @@
 
 project(UCC CXX)
 
-set(SRC_FILES Src/UCC.cpp)
+# UC1LayoutChecks.cpp asserts every native class's C++ layout against UC1's script layout at compile time (generated
+# by tools/uc1-headers.py --checks); offsetof on protected members of non-standard-layout classes needs these flags.
+set(SRC_FILES Src/UCC.cpp Src/UC1LayoutChecks.cpp)
+set_source_files_properties(Src/UC1LayoutChecks.cpp PROPERTIES COMPILE_OPTIONS "-fno-access-control;-Wno-invalid-offsetof")
 
 add_executable(${PROJECT_NAME} ${SRC_FILES})
 

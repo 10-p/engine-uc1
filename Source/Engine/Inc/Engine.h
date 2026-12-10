@@ -171,7 +171,6 @@ struct ENGINE_API FOrientation
 	// Exposed in editor
 	INT	CamOrientation;
 	AActor* LookAt;
-	AActor* DollyWith;
 	FLOAT EaseInTime;
 	INT bReversePitch;
 	INT bReverseYaw;
@@ -183,14 +182,13 @@ struct ENGINE_API FOrientation
 	FRotator StartingRotation;		// The original rotation we were at when the change started
 
 	FOrientation()
-		: CamOrientation(CAMORIENT_FacePath), LookAt(NULL), DollyWith(NULL), EaseInTime(0), MA(NULL), bReverseYaw(0), bReversePitch(0), bReverseRoll(0)
+		: CamOrientation(CAMORIENT_FacePath), LookAt(NULL), EaseInTime(0), MA(NULL), bReverseYaw(0), bReversePitch(0), bReverseRoll(0)
 	{}
 
 	FOrientation& operator=( const FOrientation Other )
 	{
 		CamOrientation = Other.CamOrientation;
 		LookAt = Other.LookAt;
-		DollyWith = Other.DollyWith;
 		EaseInTime = Other.EaseInTime;
 		StartingRotation = Other.StartingRotation;
 		PctInStart = Other.PctInStart;
