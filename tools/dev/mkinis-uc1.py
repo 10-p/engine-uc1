@@ -3,13 +3,13 @@
 
 The disc's Default.ini/DefUser.ini (cooked as System/DefaultXbox.ini, DefUserXbox.ini) are taken as they are, with:
 - the Xbox drivers mapped to this port's (XboxDrv.XboxClient -> SDL2Drv.SDL2Client, D3DDrv -> OpenGLDrv,
-  XBoxAudio.XBoxAudioSubsystem -> ALAudio.ALAudioSubsystem; the load-save manager line is dropped);
+  XBoxAudio.XBoxAudioSubsystem -> ALAudio.ALAudioSubsystem, XboxDrv.XboxLoadSaveManager -> Engine.LoadSaveManager);
 - this port's driver sections added, each set's taken from its current Default.ini (the web and Android sets
   keep their GL4ESDrv render device);
 - the [ConfigVersion] section first.
 The [Engine.Input] pad bindings stay as the disc has them.
 
-  mkinis-uc1.py <cooked UC1 System dir> [<config version>]
+  mkinis-uc1.py <cooked UC1 System dir> [<config version>]   (default: the version Default.ini has now)
 """
 import os
 import re
@@ -69,7 +69,7 @@ def write_set(sysdir, version, setdir):
                 elif k == 'ViewportManager':
                     l = 'ViewportManager=SDL2Drv.SDL2Client'
                 elif k == 'LoadSaveManager':
-                    continue
+                    l = 'LoadSaveManager=Engine.LoadSaveManager'
                 new.append(l)
             lines = new
         if name == 'URL':
@@ -88,7 +88,11 @@ def write_set(sysdir, version, setdir):
 
 def main():
     sysdir = sys.argv[1]
-    version = sys.argv[2] if len(sys.argv) > 2 else '2'
+    if len(sys.argv) > 2:
+        version = sys.argv[2]
+    else:
+        m = re.search(r'^Version=(\d+)', open(os.path.join(CONFIG, 'Default.ini')).read(), re.M)
+        version = m.group(1)
     for sub in ('', 'web', 'android'):
         write_set(sysdir, version, os.path.join(CONFIG, sub))
 

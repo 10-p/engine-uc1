@@ -171,6 +171,24 @@ void UGameEngine::Init()
 
         InitForceFeedback();
 	}
+
+	// UC1's profiles and saved games: the manager [Engine.Engine] LoadSaveManager names (TU 0x000c9640, UClient::Init),
+	// made on a dedicated server too for the saved-game natives.
+	{
+		UClass* ManagerClass = ULoadSaveManager::StaticClass();
+		FString ManagerName;
+		if( GConfig->GetString( TEXT("Engine.Engine"), TEXT("LoadSaveManager"), ManagerName ) && ManagerName.Len() )
+		{
+			UClass* Configured = StaticLoadClass( ULoadSaveManager::StaticClass(), NULL, *ManagerName, NULL, LOAD_NoWarn|LOAD_Quiet, NULL );
+			if( Configured )
+				ManagerClass = Configured;
+			else
+				debugf( NAME_Warning, TEXT("LoadSaveManager %s not found: using %s"), *ManagerName, ManagerClass->GetPathName() );
+		}
+		ULoadSaveManager* LoadSaveManager = ConstructObject<ULoadSaveManager>( ManagerClass );
+		LoadSaveManager->AddToRoot();
+		LoadSaveManager->Init( this );
+	}
     
 	// Apply [ufront.Shadows] to the ShadowProjector class default before any level (and so any pawn and
 	// any shadow) exists; Engine.u is loaded by here. UnShadowProjector.cpp: the distance has to reach the
@@ -474,6 +492,9 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	const TCHAR* Str=Cmd;
 	if( ParseCommand( &Str, TEXT("XLIVE") ) )
 		return UC1ExecXLive( Str, Ar );
+	// LOADSAVE ...: profiles and saved games (the Xbox client hands them to its manager, TU 0x000c9c70).
+	if( GLoadSaveManager && GLoadSaveManager->Exec( Cmd, Ar ) )
+		return 1;
 	// TU 0x000f3f30: UC1's own engine verbs.
 	if( ParseCommand( &Str, TEXT("GET_LANGUAGE") ) )
 	{

@@ -408,6 +408,7 @@ struct FBatchReference
 #include "UnFluidSurface.h"		// Fluid Surface
 #include "UnStatGraph.h"		// Stat drawing utility.
 #include "UnCDKey.h"			// CD key validation.
+#include "UnLoadSaveManager.h"	// Profiles and saved games.
 
 /*-----------------------------------------------------------------------------
 	Hit proxies.
