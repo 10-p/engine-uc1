@@ -443,7 +443,9 @@ void UCanvas::WrappedPrint( ERenderStyle Style, INT& XL, INT& YL, UFont* Font, F
 			INT ChW, ChH;
 			GetCharSize(Font, Text[iTestWord], ChW, ChH);
 			TestXL              += (INT) ((FLOAT)(ChW + SpaceX + Font->Kerning) * ScaleX); // gam
-			TestYL               = (INT) ((FLOAT)(Max( TestYL, ChH + (INT)SpaceY)) * ScaleY); // gam
+			// The line height is the tallest glyph scaled once: UC1 rescales the running height at each glyph
+			// (TU 0x000d029e), which matches this only for scales up to 1.
+			TestYL               = Max( TestYL, (INT) ((FLOAT)(ChH + (INT)SpaceY) * ScaleY) ); // gam
 			if( TestXL>ClipX )
 				break;
 			iTestWord++;
