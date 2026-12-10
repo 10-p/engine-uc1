@@ -218,6 +218,9 @@ UBOOL UC2LoadSoundBank( const TCHAR* Path, FUC2SoundBank& Bank, FString& Error )
 				Sound->Volume += *G;
 			Sound->Pitch			= R.GetInt(TEXT("pitch"));
 			Sound->Category			= CategoryIndex( R.Get(TEXT("category")) );
+			Sound->Layer			= R.Get(TEXT("layer"));
+			if( Sound->Layer==TEXT("-") )
+				Sound->Layer = TEXT("");
 			Sound->bHeadroomBoost	= R.GetInt(TEXT("headroomboost"));
 			Sound->I3DL2			= R.GetInt(TEXT("i3dl2"));
 			Sound->bIs3D			= R.GetInt(TEXT("3d"));
@@ -282,6 +285,7 @@ UBOOL UC2LoadSoundBank( const TCHAR* Path, FUC2SoundBank& Bank, FString& Error )
 		{
 			FUC2Cue* Cue = new(Bank.Cues) FUC2Cue;
 			Cue->Name = R.Get(TEXT("name"));
+			Cue->bQueue = R.GetInt(TEXT("queue"));
 			ParseIntList( R.Get(TEXT("sounds")), Cue->Sounds, Cue->Weights );
 			for( INT i=0; i<Cue->Sounds.Num(); i++ )
 				if( Cue->Sounds(i)<0 || Cue->Sounds(i)>=Bank.Sounds.Num() )

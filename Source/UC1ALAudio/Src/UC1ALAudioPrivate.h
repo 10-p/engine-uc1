@@ -196,6 +196,7 @@ struct FUC2Sound
 	INT					Volume;			// mB, the sound's own volume plus its group's (the .xsb bakes both in)
 	INT					Pitch;			// cents
 	INT					Category;		// EUC2Category, or -1
+	FString				Layer;			// the XACT sound layer, empty for none
 	UBOOL				bHeadroomBoost;
 	INT					I3DL2;			// reverb send, mB
 	UBOOL				bIs3D;
@@ -212,8 +213,10 @@ struct FUC2Sound
 struct FUC2Cue
 {
 	FString			Name;
+	UBOOL			bQueue;			// waits for a playing cue of its sound's layer instead of stopping it
 	TArray<INT>		Sounds;
 	TArray<INT>		Weights;
+	FUC2Cue() : bQueue(0) {}
 };
 
 struct FUC2SoundBank
