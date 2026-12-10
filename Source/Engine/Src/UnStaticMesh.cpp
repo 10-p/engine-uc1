@@ -632,7 +632,11 @@ void UStaticMesh::PostLoad()
 	}
 
 	if(InternalVersion < STATICMESH_VERSION)
+	{
+		// UC1's meshes ship without their raw triangles: a rebuild here would leave them empty.
+		debugf( NAME_Warning, TEXT("Static mesh %s has version %i (engine %i): rebuilding"), GetPathName(), InternalVersion, STATICMESH_VERSION );
 		Build();
+	}
 	
 #endif
 	unguard;
