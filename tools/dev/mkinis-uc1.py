@@ -7,8 +7,10 @@ The disc's Default.ini/DefUser.ini (cooked as System/DefaultXbox.ini, DefUserXbo
 - [URL] Port 7777 for the game (UT2003's and UC2's port; the Xbox's 1000 is a privileged port on Linux);
 - this port's driver sections added, each set's taken from its current Default.ini (the web and Android sets
   keep their GL4ESDrv render device);
-- the [ConfigVersion] section first.
-The [Engine.Input] pad bindings stay as the disc has them.
+- the [ConfigVersion] section first;
+- in DefUser.ini's [Engine.Input], the keyboard and the mouse bound to the pad's commands (KEYBOARD), on keys the disc
+  leaves empty or binds to the debug keyboard's typing line.
+The [Engine.Input] pad bindings (Joy1-Joy16, JoyX, JoyY, JoyU, JoyV) stay as the disc has them.
 
   mkinis-uc1.py <cooked UC1 System dir> [<config version>]   (default: the version Default.ini has now)
 """
@@ -19,9 +21,19 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, '..', '..', 'Engine', 'Config')
 # Sections this port adds, copied from the current Default.ini.
-PORT_SECTIONS = ['SDL2Drv.SDL2Client', 'ALAudio.ALAudioSubsystem', 'WebRTCDrv.WebRTCNetDriver',
+PORT_SECTIONS = ['SDL2Drv.SDL2Client', 'SDL2Drv.MenuPadKeys', 'ALAudio.ALAudioSubsystem', 'WebRTCDrv.WebRTCNetDriver',
                  'OpenGLDrv.OpenGLRenderDevice', 'PixoDrv.PixoRenderDevice', 'Engine.NullRenderDevice',
                  'GL4ESDrv.GL4ESRenderDevice', 'ufront.Shadows', 'ufront.AutoFOV']
+# The keyboard and the mouse: the pad's commands (the D-pad's moves, so that double-tap dodges work as on the D-pad).
+# The mouse's motion is the right stick (SDL2Drv), so MouseX and MouseY stay unbound.
+KEYBOARD = [
+    ('W', 'MoveForward'), ('S', 'MoveBackward'), ('A', 'StrafeLeft'), ('D', 'StrafeRight'),
+    ('Up', 'MoveForward'), ('Down', 'MoveBackward'), ('Left', 'StrafeLeft'), ('Right', 'StrafeRight'),
+    ('Space', 'Jump'), ('LeftMouse', 'Fire'), ('RightMouse', 'AltFire'), ('MiddleMouse', 'CenterView'),
+    ('MouseWheelUp', 'NextWeapon'), ('MouseWheelDown', 'PrevWeapon'), ('E', 'NextWeapon'), ('Q', 'PrevWeapon'),
+    ('V', 'VoiceMenu'), ('Tab', 'ShowScores'), ('F1', 'ShowPersonalStats'), ('Escape', 'ShowMenu'),
+    ('B', 'NextFreeVoiceChannel'),
+]
 # Disc sections replaced by the port's.
 DROP_SECTIONS = ['XboxDrv.XboxClient', 'XBoxAudio.XBoxAudioSubsystem', 'D3DDrv.D3DRenderDevice']
 
@@ -84,6 +96,13 @@ def write_set(sysdir, version, setdir):
             out.append((name, port[name]))
     open(os.path.join(setdir, 'Default.ini'), 'w', newline='').write(render(out))
     user = sections(open(os.path.join(sysdir, 'DefUserXbox.ini'), encoding='latin-1').read())
+    keys = dict(KEYBOARD)
+    for name, lines in user:
+        if name == 'Engine.Input':
+            for i, l in enumerate(lines):
+                k = l.split('=', 1)[0]
+                if k in keys and (l == k + '=' or l == k + '=type'):
+                    lines[i] = '%s=%s' % (k, keys[k])
     open(os.path.join(setdir, 'DefUser.ini'), 'w', newline='').write(
         render([('ConfigVersion', ['Version=%s' % version])] + user))
 

@@ -16,7 +16,8 @@ leaves out the derived `UT2003.ini` / `User.ini` so an install copy cannot shado
 | Section | What it holds |
 |---------|---------------|
 | `[Engine.Engine]` | `ViewportManager=SDL2Drv.SDL2Client`; `RenderDevice` is `OpenGLDrv.OpenGLRenderDevice` in the native set (desktop OpenGL on Linux and Windows; Android has no OpenGLDrv, so startup replaces it with GL4ESDrv) and `GL4ESDrv.GL4ESRenderDevice` in the web set. The launcher's `-*RENDERER` switches pick another and persist it. |
-| `[SDL2Drv.SDL2Client]` | The client settings (window sizes, brightness, detail levels), `BorderlessFullscreen` (native desktop: True makes fullscreen SDL's desktop fullscreen at the display's own resolution and leaves `FullscreenViewportX/Y` as they are; False is exclusive fullscreen at the mode nearest them; `BUILD.md`), `UseJoystick` (game pads, on by default), `PadCursorSeconds` (the seconds a pad's left stick at full tilt takes the menu cursor across the viewport's width, 3.0), `PadWalkTilt` (with `PadTiltSpeed=False`, a switch the default inis leave out, the move stick tilted out of its deadzone but less than this walks, 0.5; 0 never). |
+| `[SDL2Drv.SDL2Client]` | The client settings (window sizes, brightness, detail levels), `BorderlessFullscreen` (native desktop: True makes fullscreen SDL's desktop fullscreen at the display's own resolution and leaves `FullscreenViewportX/Y` as they are; False is exclusive fullscreen at the mode nearest them; `BUILD.md`), the pads (`UseJoystick`, `PadRumble`, `PadsStartAtPlayerTwo`, `LogInput`), the mouse as the first player's right stick (`MouseLook`, `MouseLinear`, `MouseDegreesPerCount` 0.06, `MouseStickCounts` 3000, `MouseSmoothing` 0), `MenuPadKeys` and `SplitScreenFullDetail` (`BUILD.md`). |
+| `[SDL2Drv.MenuPadKeys]` | Keyboard keys that are pad buttons in UC1's menus: `BackSpace` B, `Delete` X, `Insert` Y, `Tab` Start, `PageUp`/`PageDown` the triggers. |
 | `[GL4ESDrv.GL4ESRenderDevice]` | Every GL4ESDrv option, listed in full, but `UseBicubicLightmaps` (True when absent) and `AsyncShaders` (False when absent; the launcher's Advanced "Async shader compilation" seeds it): read when the device first starts gl4es, it has gl4es build new fixed-function programs in the background and skip the draws that need one until it is built. `NumAASamples` is the MSAA sample count (0 = off): native 0, web 4. Web: `UseVBO=True` and `DefaultTexMipBias`. |
 | `[OpenGLDrv.OpenGLRenderDevice]` | The desktop GL renderer's options, matching GL4ESDrv's where shared: `NumAASamples=0`, `UseRenderTargets=True`, `LevelOfAnisotropy=16.0`. |
 | `[PixoDrv.PixoRenderDevice]` | The Pixomatic software renderer's options. |
@@ -37,9 +38,10 @@ leaves out the derived `UT2003.ini` / `User.ini` so an install copy cannot shado
   a master (no sockets); its browser lists servers through WebRTC discovery.
 - `[Engine.LevelInfo]`: `PhysicsDetailLevel=PDL_High`, `DecalStayScale=2.0`. `ReduceMouseLag=False` for every
   render device that has the key.
-- `DefUser.ini`: `[Engine.PlayerInput] MouseSmoothingMode=0` (the mouse turns the view 1:1); pad bindings
-  `Joy5`–`Joy16`, `JoyX` and `JoyY` for an SDL game controller (`Joy9`, the right stick's click, is Use); and
-  `[UnrealGame.UnrealPawn]` real player shadows (`bPlayerShadows=True`, `bBlobShadow=False`).
+- `DefUser.ini`: the disc's pad bindings as they are, and the keyboard and the mouse bound to the pad's commands
+  (WASD and the arrows the D-pad's moves, Space Jump, the mouse buttons Fire, AltFire and CenterView, the wheel and
+  E/Q the weapons, V VoiceMenu, Tab ShowScores, F1 ShowPersonalStats, Escape ShowMenu, B NextFreeVoiceChannel;
+  `tools/dev/mkinis-uc1.py`). The mouse's motion is the right stick, so `MouseX`/`MouseY` stay unbound.
 - A `DefUser.ini` change reaches only a new `User.ini`: `appInit` derives it only when it is absent.
 
 ## Config version
@@ -76,3 +78,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 2 | UC1's defaults: the disc's `Default.ini` and `DefUser.ini` with the Xbox drivers mapped to this port's (`tools/dev/mkinis-uc1.py`). |
 | 3 | `[Engine.Engine] LoadSaveManager=Engine.LoadSaveManager` (the disc's load-save manager line, mapped to the port's). |
 | 4 | `[URL] Port=7777` (the disc's 1000 is a privileged port on Linux). |
+| 5 | The keyboard and mouse bindings in `DefUser.ini`; `[SDL2Drv.SDL2Client]`'s pad, mouse and split-screen keys (`PadCursorSeconds` and `PadWalkTilt` gone) and `[SDL2Drv.MenuPadKeys]`. |
