@@ -2017,7 +2017,9 @@ struct FScopedAutoFov
 	,	Saved ( Viewport->Actor->FovAngle )
 	{
 		GAutoFovFrameBase = Saved;
-		Actor->FovAngle = ufrontEffectiveFov( Saved, Viewport->SizeX, Viewport->SizeY, 1 );
+		INT SizeX, SizeY;
+		ufrontAutoFovSize( Viewport, SizeX, SizeY );
+		Actor->FovAngle = ufrontEffectiveFov( Saved, SizeX, SizeY, 1 );
 	}
 	~FScopedAutoFov()
 	{
