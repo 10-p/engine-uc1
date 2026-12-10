@@ -3,6 +3,7 @@
 - [`../README.md`](../README.md) — what this port changes from the original source, how to build and run it, credits.
 - [`../BUILD.md`](../BUILD.md) — prerequisites, presets, options, Karma, the web build, drivers, the layout.
 - [`../Engine/Config/README.md`](../Engine/Config/README.md) — the tracked boot inis and their sections.
+- [`controls.md`](controls.md) — the game pad, the keyboard and the mouse, split screen and rebinding, for players.
 - [`../CLAUDE.md`](../CLAUDE.md) — the rules for changing this repository.
 
 ## Layout
