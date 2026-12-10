@@ -466,23 +466,37 @@ ENGINE_API UBOOL UfrontCheatExec( UEngine* Engine, APlayerController* PC, const 
 ENGINE_API void UfrontFpsLogTick( UEngine* Engine );
 ENGINE_API UBOOL UfrontFpsLogExec( const TCHAR* Cmd, FOutputDevice& Ar );
 
-// UC1's Xbox Live queries (XLIVE ..., handled by the Xbox client, TU 0x00018f90 and the handlers it dispatches to):
-// Live is unavailable here, so every query gets the offline answer the menus expect.
+// UC1's Xbox Live queries (XLIVE ..., handled by the Xbox client, TU 0x00018f90 and the handlers it dispatches to).
+// Live is unavailable here: each query gets what UC1 answers on a networked Xbox with no Live sign-in, no Live
+// account and no invite (a guest, no match, no content); the verbs that act on Live answer nothing.
 static UBOOL UC1ExecXLive( const TCHAR* Str, FOutputDevice& Ar )
 {
 	if( ParseCommand(&Str,TEXT("GETAUTHSTATE")) )
 		Ar.Log( TEXT("OFFLINE") );
-	else if( ParseCommand(&Str,TEXT("INDEX_IS_GUEST")) || ParseCommand(&Str,TEXT("IS_CROSS_TITLE_INVITE"))
-		|| ParseCommand(&Str,TEXT("NEEDMAP")) )
-		Ar.Log( TEXT("FALSE") );
-	else if( ParseCommand(&Str,TEXT("GET_LINK_ACTIVE")) )
+	else if( ParseCommand(&Str,TEXT("GET_LINK_ACTIVE")) || ParseCommand(&Str,TEXT("INDEX_IS_GUEST"))
+		|| ParseCommand(&Str,TEXT("IS_GUEST")) )
 		Ar.Log( TEXT("TRUE") );
+	else if( ParseCommand(&Str,TEXT("IS_CROSS_TITLE_INVITE")) )
+		Ar.Log( TEXT("FALSE") );
+	else if( ParseCommand(&Str,TEXT("NEEDMAP")) )
+	{
+		// TRUE when the map is not installed (the LAN browser then shows the missing-map menu).
+		FString Map;
+		TCHAR Filename[256];
+		Ar.Log( ParseToken(Str,Map,0) && !appFindPackageFile(*Map,NULL,Filename) ? TEXT("TRUE") : TEXT("FALSE") );
+	}
+	else if( ParseCommand(&Str,TEXT("NEW_CONTENT")) )
+		Ar.Log( TEXT("NO") );
 	else if( ParseCommand(&Str,TEXT("GET_BANDWIDTH_PLAYER_COUNT")) )
-		Ar.Log( TEXT("16") );
-	else if( ParseCommand(&Str,TEXT("GET_GAMER_TAG")) || ParseCommand(&Str,TEXT("CLIENT_TRAVEL")) )
-		;
-	else
-		UC1_NOT_PORTED( 0x00018f90, TEXT("XLIVE verbs beyond the offline answers (Live is unavailable)") );
+		Ar.Log( TEXT("4") );
+	else if( ParseCommand(&Str,TEXT("GETMATCHSTATE")) )
+		Ar.Log( TEXT("NONE") );
+	else if( ParseCommand(&Str,TEXT("GETQUERYCOUNT")) )
+		Ar.Log( TEXT("0") );
+	else if( ParseCommand(&Str,TEXT("QOS_REFRESH_RESULTS")) )
+		Ar.Log( TEXT("ERROR") );
+	else if( ParseCommand(&Str,TEXT("GET_RELAUNCH")) )
+		UC1_NOT_PORTED( 0x00018f90, TEXT("XLIVE GET_RELAUNCH (the relaunch options of the signed-in pads)") )
 	return 1;
 }
 
