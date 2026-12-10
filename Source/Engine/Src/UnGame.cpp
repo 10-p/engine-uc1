@@ -2063,6 +2063,14 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 		}
 	}
 
+	// UC1 renders the level only for menus that show it (TU 0x000ef1b2): the current menu, else the menu fading out.
+	{
+		UConsole* Console = Cast<UConsole>(Viewport->Console);
+		AMenu* Cur = Console ? Console->CurMenu : NULL;
+		AMenu* Prev = Console ? Console->PrevMenu : NULL;
+		Viewport->Canvas->bRenderLevel = Cur ? (Cur->bRenderLevel || (Prev && Prev->bRenderLevel)) : (!Prev || Prev->bRenderLevel);
+	}
+
 	// Determine the camera actor, location and rotation.
 	AActor*		CameraActor		= Viewport->Actor;
 	FVector		CameraLocation	= CameraActor->Location;
@@ -2235,6 +2243,19 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
             if ( Viewport->Canvas->pCanvasUtil ) // sjs
                 Viewport->Canvas->pCanvasUtil->Flush();
         }
+
+		// UC1 draws a full-screen-only current menu after the HUD (TU 0x000ef9e6). The Xbox also widens a split-screen
+		// viewport to the whole 640x480 frame for that draw; a viewport here always covers its window.
+		{
+			UConsole* Console = Cast<UConsole>(Viewport->Console);
+			if( Console && Console->CurMenu && Console->CurMenu->bFullscreenOnly )
+			{
+				Viewport->Canvas->Update();
+				Console->CurMenu->eventDrawMenu( Viewport->Canvas, 1 );
+				if( Viewport->Canvas->pCanvasUtil )
+					Viewport->Canvas->pCanvasUtil->Flush();
+			}
+		}
 
 		Viewport->Precaching = 1;
 
