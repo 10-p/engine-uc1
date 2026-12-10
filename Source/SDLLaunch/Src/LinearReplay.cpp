@@ -97,6 +97,8 @@ UBOOL FFileManagerLinearReplay::Setup( const TCHAR* CmdLine )
 	Parse( CmdLine, TEXT("-LINEARSRC="), SrcDir, ARRAY_COUNT(SrcDir) );
 	Parse( CmdLine, TEXT("-LINEARUMD="), UmdDir, ARRAY_COUNT(UmdDir) );
 	Parse( CmdLine, TEXT("-LINEAROUT="), OutDir, ARRAY_COUNT(OutDir) );
+	MapLin[0] = 0;
+	Parse( CmdLine, TEXT("-LINEARMAPLIN="), MapLin, ARRAY_COUNT(MapLin) );
 	if( !SrcDir[0] || !OutDir[0] )
 	{
 		printf( "linear replay: -linearsrc= and -linearout= are required\n" );
@@ -188,7 +190,7 @@ FString FFileManagerLinearReplay::GetString()
 // the archive's trailer and directory, which FFileManagerArc::Init reads first.
 void FFileManagerLinearReplay::OpenStream( const TCHAR* LinName )
 {
-	StreamName = FString(SrcDir) * LinName;
+	StreamName = (LinName[0]=='/') ? FString(LinName) : FString(SrcDir) * LinName;
 	TArray<BYTE> Raw;
 	if( !appLoadFileToArray( Raw, *StreamName, FM ) )
 		appErrorf( TEXT("Linear replay: can't read %s"), *StreamName );
@@ -293,7 +295,7 @@ void FFileManagerLinearReplay::BeginMapPhase()
 	CloseStream();
 	Phase = 2;
 	appStrcpy( GCmdLine, SavedCmdLine );
-	OpenStream( *(FString(MapName) + TEXT(".lin")) );
+	OpenStream( MapLin[0] ? MapLin : *(FString(MapName) + TEXT(".lin")) );
 	unguard;
 }
 
@@ -453,17 +455,20 @@ void FFileManagerLinearReplay::Finish()
 		CloseStream();
 	Phase = 3;
 
-	// Member images and the holes report.
+	// The images of the members the archive did not ship (the shipped ones the replay checked), and the holes report.
 	FString Holes;
 	for( INT i=0; i<Items.Num(); i++ )
 	{
 		FImage& Image = Images(i);
 		if( !Image.Touched )
 			continue;
-		FString Path = FString(OutDir) * ItemPath( i );
-		FString Dir = Path.Left( Path.InStr( TEXT("/"), 1 ) );
-		FM->MakeDirectory( *Dir, 1 );
-		appSaveArrayToFile( Image.Data, *Path, FM );
+		if( !Image.Shipped.Num() )
+		{
+			FString Path = FString(OutDir) * ItemPath( i );
+			FString Dir = Path.Left( Path.InStr( TEXT("/"), 1 ) );
+			FM->MakeDirectory( *Dir, 1 );
+			appSaveArrayToFile( Image.Data, *Path, FM );
+		}
 		Holes += FString::Printf( TEXT("%s size=%i read=%i shipped=%s"), *Items(i).Name, Items(i).Size, Image.BytesRead, Image.Shipped.Num() ? TEXT("yes") : TEXT("no") );
 		INT Start = INDEX_NONE, Count = 0;
 		for( INT p=0; p<=Items(i).Size; p++ )

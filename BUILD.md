@@ -91,7 +91,8 @@ warnings; exit code 1 when there is one), which a 64-bit game would stop on at l
 loads every object of each package, bulk data included, and logs how many it loaded (a load error stops it).
 `uc1-bin -linearreplay=<Map> -linearsrc=<dir> -linearumd=<dir> -linearout=<dir>` replays UC1's linear-load recordings
 (`common.lin`, then `<Map>.lin` from `-linearsrc`, which ends when `UGameEngine::Init` returns) through the engine as the
-Xbox launcher read them, and writes the archive members they hold under `-linearout` with `reads.txt`, `holes.txt` and
+Xbox launcher read them, and writes the archive members the shipped archive lacks (maps, their `.usx`) under `-linearout`
+(`-linearmaplin=<file>` names a map recording outside `-linearsrc`, as the DLC's are) with `reads.txt`, `holes.txt` and
 `summary.txt`; it stops at the first read that differs from the shipped member in `-linearumd`
 (Source/SDLLaunch/Src/LinearReplay.h). SIGTERM (Linux) or the console's Ctrl-C (Windows) asks a server to exit cleanly.
 

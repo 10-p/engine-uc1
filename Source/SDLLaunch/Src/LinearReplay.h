@@ -11,7 +11,7 @@
 	shipped archive's member (or from an earlier read of the same position).
 
 	uc1-bin -linearreplay=<Map> -linearsrc=<dir of the .lin files> -linearumd=<dir of the shipped members>
-	        -linearout=<output dir> [engine args]
+	        -linearout=<output dir> [-linearmaplin=<the map's .lin, when not in -linearsrc>] [engine args]
 =============================================================================*/
 
 class FFileManagerLinearReplay : public FFileManager
@@ -89,7 +89,7 @@ public:
 	FFileManager*  FM;
 	UBOOL          Active;
 	// Set before appInit, when no FString can be made yet.
-	TCHAR          MapName[256], SrcDir[1024], UmdDir[1024], OutDir[1024];
+	TCHAR          MapName[256], SrcDir[1024], UmdDir[1024], OutDir[1024], MapLin[1024];
 	TCHAR          SavedCmdLine[4096];
 	INT            Phase;			// 1 entry, 2 map, 3 finished.
 
