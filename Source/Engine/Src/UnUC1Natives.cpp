@@ -98,7 +98,9 @@ void ALevelInfo::execAllowStartMenu( FFrame& Stack, RESULT_DECL )
 	unguardexec;
 }
 
-// native simulated function QuickDecal( Vector point, Vector normal, float size, float Life, Texture tex )
+// native simulated function QuickDecal( Vector point, Vector normal, float size, float Life, Texture tex ): draws
+// nothing. UC1 creates an empty decal list on the level and passes the decal to its add, which is empty (TU 0x001751a0,
+// add 0x001cbe40); nothing else reads the list.
 void ALevelInfo::execQuickDecal( FFrame& Stack, RESULT_DECL )
 {
 	guard(ALevelInfo::execQuickDecal);
@@ -108,8 +110,6 @@ void ALevelInfo::execQuickDecal( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT(Life);
 	P_GET_OBJECT(UTexture,Tex);
 	P_FINISH;
-
-	UC1_NOT_PORTED( 0x001751a0, TEXT("ALevelInfo::execQuickDecal (the level's quick-decal manager)") );
 
 	unguardexec;
 }
