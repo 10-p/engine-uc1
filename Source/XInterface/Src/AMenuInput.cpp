@@ -499,6 +499,17 @@ UBOOL AMenuBase::EditBoxChar( FMenuEditBox* W, BYTE Key )
 	return 1;
 }
 
+// The edit box a typed printable character goes to: the focused one, else the default one (HandleInputKey's order).
+FMenuEditBox* AMenuBase::TypingEditBox()
+{
+	const FMenuNames& N = MenuNames();
+	if( FocusWidget() && IsMenuClass( FocusStruct(), N.MenuEditBox ) )
+		return (FMenuEditBox*)FocusWidget();
+	if( DefaultWidget() && IsMenuClass( DefaultStruct(), N.MenuEditBox ) )
+		return (FMenuEditBox*)DefaultWidget();
+	return NULL;
+}
+
 // Escape runs the script's HandleInputBack; Enter selects, or moves on when nothing handles it (TU 0x002095c0).
 UBOOL AMenuBase::EditBoxRawKey( FMenuEditBox* W, FName PropName, BYTE Key )
 {

@@ -8,6 +8,11 @@
 #include "SDL2Drv.h"
 #include "SDL2InputTest.h"
 
+#ifdef __EMSCRIPTEN__
+// SDL2Viewport.cpp: the page's paste events, typed in PumpEvents.
+void SDL2ListenWebPaste();
+#endif
+
 /*-----------------------------------------------------------------------------
     Class implementation.
 -----------------------------------------------------------------------------*/
@@ -156,6 +161,10 @@ void USDL2Client::Init( UEngine* InEngine )
 
     // Enable text input events for console/chat.
     SDL_EventState(SDL_TEXTINPUT, SDL_ENABLE);
+#ifdef __EMSCRIPTEN__
+    // A paste on the page (Ctrl+V, Shift+Insert, the browser's menu) comes as the page's paste event.
+    SDL2ListenWebPaste();
+#endif
 
     // Initialize scancode-to-EInputKey mapping table.
     USDL2Viewport::InitKeyMap();

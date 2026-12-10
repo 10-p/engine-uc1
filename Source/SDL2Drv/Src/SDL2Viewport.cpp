@@ -14,6 +14,33 @@
 #include "SDL2Drv.h"
 #include "SDL2InputTest.h"
 #include "UC1Pad.h"
+#include "UnPaste.h"
+
+#ifdef __EMSCRIPTEN__
+#include <pthread.h>
+
+// SDL2Paste.js: the page's paste events go to Callback on Thread with the pasted text (UTF-8, NUL-terminated), cut to
+// what MaxChars typed characters can need.
+extern "C" void uc1_web_listen_paste( bool (*Callback)( int EventType, void* Text, void* UserData ), pthread_t Thread,
+    int MaxChars );
+
+// The UTF-8 text of each paste the page handed over since the last PumpEvents. Only the engine's thread touches it: the
+// page's pastes arrive on it through Emscripten's proxying queue, as its key events do.
+static TArray<FString> GWebPastes;
+
+static bool WebPasteArrived( int EventType, void* Text, void* UserData )
+{
+    // The bytes as they are (TCHAR is 8-bit here): Paste decodes them as UTF-8.
+    new(GWebPastes) FString( (const TCHAR*)Text );
+    return 0;
+}
+
+// The page's paste event, whose text the page gives without asking for permission (SDL2Client's Init).
+void SDL2ListenWebPaste()
+{
+    uc1_web_listen_paste( WebPasteArrived, pthread_self(), PASTE_MAX_CHARACTERS );
+}
+#endif
 
 #if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
 #include <math.h>
@@ -1307,6 +1334,66 @@ static UBOOL KeyboardClosesLostController( UViewport* Viewport, BYTE Key )
 // The keys a keyboard press gave (a pad key in a menu), so that the release goes to the same key.
 static BYTE GKeyDownAs[IK_MAX];
 
+// One UTF-8 code point at P, which moves past it (0xFFFD for a malformed sequence).
+static DWORD DecodeUTF8( const char*& P )
+{
+    BYTE C = (BYTE)*P++;
+    if( C < 0x80 )
+        return C;
+    INT More = (C & 0xE0) == 0xC0 ? 1 : (C & 0xF0) == 0xE0 ? 2 : (C & 0xF8) == 0xF0 ? 3 : -1;
+    if( More < 0 )
+        return 0xFFFD;
+    DWORD Code = C & (0x3F >> More);
+    for( ; More > 0; More-- )
+    {
+        if( ((BYTE)*P & 0xC0) != 0x80 )
+            return 0xFFFD;
+        Code = (Code << 6) | ((BYTE)*P++ & 0x3F);
+    }
+    return Code;
+}
+
+#if !defined(__EMSCRIPTEN__)
+// The keys that paste: Ctrl+V (Ctrl+Shift+V too) and Shift+Insert, with neither Alt nor the system key.
+static UBOOL IsPasteKey( const SDL_Keysym& K )
+{
+    const UBOOL Ctrl = (K.mod & KMOD_CTRL) != 0, Shift = (K.mod & KMOD_SHIFT) != 0;
+    if( K.mod & (KMOD_ALT|KMOD_GUI) )
+        return 0;
+    return (K.sym == SDLK_v && Ctrl) || (K.sym == SDLK_INSERT && Shift && !Ctrl);
+}
+#endif
+
+//
+// A paste of UTF-8 text (NULL: none read): the characters typing gives of it (printable ASCII, as SDL_TEXTINPUT
+// types), at most PASTE_MAX_CHARACTERS, typed into the text field that has the keyboard (PasteText). From names the
+// paste in the input log; the text itself is never logged.
+//
+void USDL2Viewport::Paste( const char* Utf8, const TCHAR* From )
+{
+    guard(USDL2Viewport::Paste);
+    FString Text;
+    for( const char* P = Utf8 ? Utf8 : ""; *P && Text.Len() < PASTE_MAX_CHARACTERS; )
+    {
+        const DWORD C = DecodeUTF8( P );
+        if( C >= 0x20 && C < 0x7f )
+        {
+            TCHAR Ch[2] = { (TCHAR)C, 0 };
+            Text += Ch;
+        }
+    }
+    const EPasteTarget Target = PasteText( this, *Text );
+    if( GetOuterUSDL2Client()->LoggingInput() )
+    {
+        if( Target == PASTE_None )
+            debugf( SDL2INPUT, TEXT("paste: no text field takes typing (%s)"), From );
+        else
+            debugf( SDL2INPUT, TEXT("paste: %i characters into %s (%s)"), Text.Len(),
+                Target == PASTE_Console ? TEXT("the console's line") : TEXT("the menu's text field"), From );
+    }
+    unguard;
+}
+
 //
 // One SDL event of the window: the keyboard, the mouse and the window belong to the first viewport's player.
 //
@@ -1394,6 +1481,16 @@ void USDL2Viewport::HandleEvent( const SDL_Event& Ev )
         if( Client->LoggingInput() && PadKey != IK_None )
             debugf( SDL2INPUT, TEXT("menu key %s -> %s"), Input->GetKeyName( (EInputKey)Key ), Input->GetKeyName( (EInputKey)PadKey ) );
         CauseInputEvent( GKeyDownAs[Key], IST_Press );
+#if !defined(__EMSCRIPTEN__)
+        // The paste keys type the system clipboard after their press, which goes on as every press does; the
+        // clipboard is read only when a text field takes typing. The web's paste is the page's paste event.
+        if( IsPasteKey( Ev.key.keysym ) )
+        {
+            char* Clip = PasteTarget( this ) != PASTE_None ? SDL_GetClipboardText() : NULL;
+            Paste( Clip, Ev.key.keysym.sym == SDLK_INSERT ? TEXT("Shift+Insert") : TEXT("Ctrl+V") );
+            SDL_free( Clip );
+        }
+#endif
         break;
     }
 
@@ -1518,6 +1615,16 @@ void USDL2Client::PumpEvents()
         if( Viewport )
             Viewport->HandleEvent( Ev );
     }
+#ifdef __EMSCRIPTEN__
+    // The page's pastes, after the key events that came before them (the Ctrl+V of a paste among them).
+    for( INT i = 0; i < GWebPastes.Num(); i++ )
+    {
+        USDL2Viewport* Viewport = KeyboardViewport();
+        if( Viewport && Viewport->Actor )
+            Viewport->Paste( (const char*)*GWebPastes(i), TEXT("the page's paste") );
+    }
+    GWebPastes.Empty();
+#endif
     unguard;
 }
 

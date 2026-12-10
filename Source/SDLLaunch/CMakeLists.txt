@@ -277,6 +277,8 @@ if(EMSCRIPTEN)
     # are baked; the net shim's $ueNet rides in via each forwarder's __deps (the wasm imports the
     # ue_net_* symbols), so no DEFAULT_LIBRARY_FUNCS_TO_INCLUDE force-include is needed.
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/net-shim.js"
+    # The page's paste events, typed into the game's text fields (SDL2Drv).
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/Source/SDL2Drv/Src/SDL2Paste.js"
   )
   # Game assets live out of tree. UE_ASSETS_DIR (required) is the UC1 folder holding System/: the web
   # link embeds System/Build.ini from it, and System/Packages.md5 when the folder has one (UC1 ships none).
@@ -318,7 +320,8 @@ if(EMSCRIPTEN)
   set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
     "${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js"
     "${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js"
-    "${CMAKE_SOURCE_DIR}/vendor/glue/net-shim.js")
+    "${CMAKE_SOURCE_DIR}/vendor/glue/net-shim.js"
+    "${CMAKE_SOURCE_DIR}/Source/SDL2Drv/Src/SDL2Paste.js")
   string(REPLACE ";" " " PRELOAD_FLAGS_STR "${PRELOAD_FLAGS}")
   set_property(TARGET ${PROJECT_NAME} APPEND_STRING PROPERTY LINK_FLAGS " ${PRELOAD_FLAGS_STR}")
   set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".js")  # a bare loader, no shell page

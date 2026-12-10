@@ -210,6 +210,7 @@ class USDL2Viewport : public UViewport
     USDL2Viewport* GetWindowViewport();
 
     UBOOL CauseInputEvent( INT iKey, EInputAction Action, FLOAT Delta=0.0 );
+    void Paste( const char* Utf8, const TCHAR* From );
     virtual UBOOL TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen );
     TCHAR* GetLocalizedKeyName( EInputKey Key );
 };
