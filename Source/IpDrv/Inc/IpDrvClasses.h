@@ -87,17 +87,7 @@ public:
         ProcessEvent(FindFunctionChecked(IPDRV_Resolved),&Parms);
     }
     DECLARE_CLASS(AInternetLink,AInternetInfo,0|CLASS_Transient,IpDrv)
-	AInternetLink();
-	void Destroy();
-	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );	
-	SOCKET& GetSocket() 
-	{ 
-		return *(SOCKET*)&Socket;
-	}
-	FResolveInfo*& GetResolveInfo()
-	{
-		return *(FResolveInfo**)&PrivateResolveInfo;
-	}
+    #include "AInternetLink.h"
 };
 
 
@@ -149,10 +139,7 @@ public:
         ProcessEvent(FindFunctionChecked(IPDRV_ReceivedText),&Parms);
     }
     DECLARE_CLASS(AUdpLink,AInternetLink,0|CLASS_Transient,IpDrv)
-	AUdpLink();
-	void PostScriptDestroyed();
-	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );	
-	FSocketData GetSocketData();
+    #include "AUdpLink.h"
 };
 
 enum ELinkState
@@ -239,15 +226,7 @@ public:
         ProcessEvent(FindFunctionChecked(IPDRV_Accepted),NULL);
     }
     DECLARE_CLASS(ATcpLink,AInternetLink,0|CLASS_Transient,IpDrv)
-	ATcpLink();
-	void PostScriptDestroyed();
-	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );	
-
-	void CheckConnectionAttempt();
-	void CheckConnectionQueue();
-	void PollConnections();
-	UBOOL FlushSendBuffer();
-	void ShutdownConnection();
+    #include "ATcpLink.h"
 };
 
 
@@ -285,7 +264,7 @@ public:
         OutPort=Parms.OutPort;
     }
     DECLARE_CLASS(AMasterServerLink,AInfo,0|CLASS_Transient|CLASS_Config,IpDrv)
-	virtual UBOOL Poll( INT WaitTime ) { return 0; }
+    #include "AMasterServerLink.h"
 };
 
 enum EHeartbeatType
@@ -359,11 +338,7 @@ public:
         ProcessEvent(FindFunctionChecked(IPDRV_ConnectionFailed),&Parms);
     }
     DECLARE_CLASS(AMasterServerUplink,AMasterServerLink,0|CLASS_Transient|CLASS_Config,IpDrv)
-	// AActor interface
-	void Destroy();
-	void PostScriptDestroyed();
-	// AServerQueryLink interface
-	UBOOL Poll( INT WaitTime );
+    #include "AMasterServerUplink.h"
 };
 
 enum EPingCause
@@ -418,13 +393,7 @@ public:
         ProcessDelegate(IPDRV_OnReceivedPingInfo,&__OnReceivedPingInfo__Delegate,&Parms);
     }
     DECLARE_CLASS(AServerQueryClient,AMasterServerLink,0|CLASS_Transient|CLASS_Config,IpDrv)
-	// AActor interface
-	void Destroy();
-	void PostScriptDestroyed();
-	// MasterServerLink interface
-	UBOOL Poll( INT WaitTime );
-	// ServerQueryClient interface
-	void Init();
+    #include "AServerQueryClient.h"
 };
 
 enum EMOTDResponse
@@ -522,13 +491,7 @@ public:
         ProcessDelegate(IPDRV_OnQueryFinished,&__OnQueryFinished__Delegate,&Parms);
     }
     DECLARE_CLASS(AMasterServerClient,AServerQueryClient,0|CLASS_Transient|CLASS_Config,IpDrv)
-	// AActor interface
-	void Destroy();
-	void PostScriptDestroyed();
-	// MasterServerLink interface
-	UBOOL Poll( INT WaitTime );
-	// ServerQueryClient interface
-	void Init();
+    #include "AMasterServerClient.h"
 };
 
 #endif

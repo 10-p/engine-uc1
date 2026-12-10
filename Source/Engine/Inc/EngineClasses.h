@@ -1382,8 +1382,7 @@ public:
     BITFIELD bLoggingEnabled:1;
     class AAIMarker* myMarker GCC_PACK(4);
     DECLARE_CLASS(AAIScript,AKeypoint,0,Engine)
-	virtual INT AddMyMarker(AActor *S);
-	virtual void ClearMarker();
+    #include "AAIScript.h"
 };
 
 
@@ -1409,8 +1408,7 @@ public:
     TArrayNoInit<FSoundEmitter> SoundEmitters GCC_PACK(4);
     FLOAT AmbientVolume;
     DECLARE_CLASS(AAmbientSound,AKeypoint,0|CLASS_Config,Engine)
-    virtual void PostBeginPlay();
-	virtual UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );
+    #include "AAmbientSound.h"
 };
 
 
@@ -1550,7 +1548,7 @@ class ENGINE_API AReplicationInfo : public AInfo
 {
 public:
     DECLARE_CLASS(AReplicationInfo,AInfo,0,Engine)
-	INT* GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
+    #include "AReplicationInfo.h"
 };
 
 
@@ -2707,14 +2705,7 @@ public:
         ProcessEvent(FindFunctionChecked(ENGINE_VehicleStateReceived),NULL);
     }
     DECLARE_CLASS(AKVehicle,APawn,0|CLASS_Config,Engine)
-#ifdef WITH_KARMA
-	virtual void PostNetReceive();
-    virtual void PostEditChange();
-	virtual void setPhysics(BYTE NewPhysics, AActor *NewFloor, FVector NewFloorV);
-	virtual void TickSimulated( FLOAT DeltaSeconds );
-	virtual void TickAuthoritative( FLOAT DeltaSeconds );
-#endif
-
+    #include "AKVehicle.h"
 };
 
 
@@ -2869,9 +2860,7 @@ public:
     FLOAT Radius;
     FLOAT OscTime;
     DECLARE_CLASS(AFluidSurfaceOscillator,AActor,0,Engine)
-	void UpdateOscillation( FLOAT DeltaTime );
-	virtual void PostEditChange();
-	virtual void Destroy();
+    #include "AFluidSurfaceOscillator.h"
 };
 
 
@@ -3056,9 +3045,7 @@ public:
     FVector NeededJump[8];
     FLOAT CalculatedGravityZ[8];
     DECLARE_CLASS(AJumpDest,ANavigationPoint,0,Engine)
-	virtual void SetupForcedPath(APawn* Scout, UReachSpec* Path);
-	void ClearPaths();
-	UBOOL ReviewPath(APawn* Scout);
+    #include "AJumpDest.h"
 };
 
 
@@ -3070,8 +3057,7 @@ public:
     FLOAT JumpZModifier;
     class USound* JumpSound;
     DECLARE_CLASS(AJumpPad,ANavigationPoint,0,Engine)
-	void addReachSpecs(APawn * Scout, UBOOL bOnlyChanged);
-	void RenderEditorSelected(FLevelSceneNode* SceneNode,FRenderInterface* RI, FDynamicActor* FDA);
+    #include "AJumpPad.h"
 };
 
 
@@ -3121,7 +3107,7 @@ class ENGINE_API AAutoLadder : public ALadder
 {
 public:
     DECLARE_CLASS(AAutoLadder,ALadder,0,Engine)
-	virtual UBOOL IsIdentifiedAs(FName ActorName);
+    #include "AAutoLadder.h"
 };
 
 
@@ -3141,7 +3127,7 @@ class ENGINE_API AAIMarker : public ASmallNavigationPoint
 public:
     class AAIScript* markedScript GCC_PACK(4);
     DECLARE_CLASS(AAIMarker,ASmallNavigationPoint,0,Engine)
-	virtual UBOOL IsIdentifiedAs(FName ActorName);
+    #include "AAIMarker.h"
 };
 
 
@@ -3151,8 +3137,7 @@ public:
     class APickup* markedItem GCC_PACK(4);
     class AxPickUpBase* myPickupBase;
     DECLARE_CLASS(AInventorySpot,ASmallNavigationPoint,0,Engine)
-	virtual UBOOL IsIdentifiedAs(FName ActorName);
-    virtual AInventorySpot* GetAInventorySpot() { return this; } // sjs
+    #include "AInventorySpot.h"
 };
 
 
@@ -3220,9 +3205,7 @@ class ENGINE_API APathNode : public ANavigationPoint
 {
 public:
     DECLARE_CLASS(APathNode,ANavigationPoint,0,Engine)
-	virtual UBOOL ReviewPath(APawn* Scout);
-	virtual void CheckSymmetry(ANavigationPoint* Other);
-	virtual INT AddMyMarker(AActor *S);
+    #include "APathNode.h"
 };
 
 
@@ -3239,7 +3222,7 @@ class ENGINE_API AInventoryAttachment : public AActor
 public:
     BITFIELD bFastAttachmentReplication:1 GCC_PACK(4);
     DECLARE_CLASS(AInventoryAttachment,AActor,0|CLASS_NativeReplication,Engine)
-	INT* GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
+    #include "AInventoryAttachment.h"
 };
 
 
@@ -3311,7 +3294,7 @@ public:
     BITFIELD bClassBlocker:1;
     TArrayNoInit<class UClass*> BlockedClasses GCC_PACK(4);
     DECLARE_CLASS(ABlockingVolume,AVolume,0,Engine)
-    virtual UBOOL ShouldTrace(AActor *SourceActor, DWORD TraceFlags);
+    #include "ABlockingVolume.h"
 };
 
 
@@ -4822,7 +4805,7 @@ public:
     FLOAT ImpactInterval GCC_PACK(4);
     FLOAT LastImpactTime;
     DECLARE_CLASS(AKActor,AActor,0,Engine)
-	virtual void Spawned();
+    #include "AKActor.h"
 };
 
 
@@ -4883,26 +4866,7 @@ public:
         ProcessEvent(FindFunctionChecked(ENGINE_KForceExceed),&Parms);
     }
     DECLARE_CLASS(AKConstraint,AKActor,0,Engine)
-#ifdef WITH_KARMA
-    virtual MdtConstraintID getKConstraint() const;
-    virtual McdModelID getKModel() const;
-#endif
-
-#ifdef WITH_KARMA
-	virtual void physKarma(FLOAT DeltaTime);
-
-	virtual void PostEditChange();
-	virtual void PostEditMove();
-
-    virtual void KUpdateConstraintParams();
-
-	virtual void CheckForErrors(); // used for checking that this constraint is valid buring map build
-	virtual void RenderEditorSelected(FLevelSceneNode* SceneNode,FRenderInterface* RI, FDynamicActor* FDA);
-	virtual UBOOL CheckOwnerUpdated();
-
-	virtual void preKarmaStep(FLOAT DeltaTime) {};
-	virtual void postKarmaStep() {};
-#endif
+    #include "AKConstraint.h"
 };
 
 
@@ -4924,10 +4888,7 @@ public:
     FLOAT KSuspRef;
     FLOAT KWheelHeight;
     DECLARE_CLASS(AKCarWheelJoint,AKConstraint,0,Engine)
-#ifdef WITH_KARMA
-    virtual void KUpdateConstraintParams();
-	virtual void preKarmaStep(FLOAT DeltaTime);
-#endif
+    #include "AKCarWheelJoint.h"
 };
 
 
@@ -4938,9 +4899,7 @@ public:
     FLOAT KStiffness;
     FLOAT KDamping;
     DECLARE_CLASS(AKConeLimit,AKConstraint,0,Engine)
-#ifdef WITH_KARMA
-    virtual void KUpdateConstraintParams();
-#endif
+    #include "AKConeLimit.h"
 };
 
 enum EHingeType
@@ -4966,10 +4925,7 @@ public:
     BITFIELD KUseAltDesired:1 GCC_PACK(4);
     FLOAT KCurrentAngle GCC_PACK(4);
     DECLARE_CLASS(AKHinge,AKConstraint,0,Engine)
-#ifdef WITH_KARMA
-    virtual void KUpdateConstraintParams();
-	virtual void preKarmaStep(FLOAT DeltaTime);
-#endif
+    #include "AKHinge.h"
 };
 
 
@@ -5644,10 +5600,7 @@ public:
     BYTE ShadowDarkness;
     class UBitmapMaterial* BlobShadow;
     DECLARE_CLASS(UShadowBitmapMaterial,UBitmapMaterial,0,Engine)
-	virtual void Destroy();
-
-	virtual FBaseTexture* GetRenderInterface();
-	virtual UBitmapMaterial* Get(FTime Time,UViewport* Viewport);
+    #include "UShadowBitmapMaterial.h"
 };
 
 
@@ -5665,12 +5618,7 @@ public:
     DECLARE_FUNCTION(execDrawText);
     DECLARE_FUNCTION(execSetSize);
     DECLARE_CLASS(UScriptedTexture,UBitmapMaterial,0,Engine)
-	void Render(FRenderInterface* RI);
-
-	virtual UBitmapMaterial* Get(FTime Time,UViewport* Viewport);
-	virtual FBaseTexture* GetRenderInterface();
-	virtual void Destroy();
-	virtual void PostEditChange();
+    #include "UScriptedTexture.h"
 };
 
 struct ENGINE_API FTerrainMaterialLayer
@@ -5688,8 +5636,7 @@ public:
     BYTE RenderMethod;
     BITFIELD FirstPass:1 GCC_PACK(4);
     DECLARE_CLASS(UTerrainMaterial,URenderedMaterial,0,Engine)
-	virtual UMaterial* CheckFallback();
-	virtual UBOOL HasFallback();
+    #include "UTerrainMaterial.h"
 };
 
 
@@ -5748,10 +5695,7 @@ class ENGINE_API UConstantMaterial : public URenderedMaterial
 {
 public:
     DECLARE_CLASS(UConstantMaterial,URenderedMaterial,0,Engine)
-	//
-	// UConstantMaterial interface
-	//
-	virtual FColor GetColor(FLOAT TimeSeconds) { return FColor(0,0,0,0); }
+    #include "UConstantMaterial.h"
 };
 
 enum EColorFadeType
@@ -5770,10 +5714,7 @@ public:
     FLOAT FadePhase;
     BYTE ColorFadeType;
     DECLARE_CLASS(UFadeColor,UConstantMaterial,0,Engine)
-	//
-	// UConstantMaterial interface
-	//
-	virtual FColor GetColor(FLOAT TimeSeconds);
+    #include "UFadeColor.h"
 };
 
 
@@ -5782,10 +5723,7 @@ class ENGINE_API UConstantColor : public UConstantMaterial
 public:
     FColor Color GCC_PACK(4);
     DECLARE_CLASS(UConstantColor,UConstantMaterial,0,Engine)
-	//
-	// UConstantMaterial interface
-	//
-	virtual FColor GetColor(FLOAT TimeSeconds) { return Color; }
+    #include "UConstantColor.h"
 };
 
 enum EOutputBlending
@@ -5873,10 +5811,7 @@ public:
     FLOAT LastTime;
     FLOAT TotalTime;
     DECLARE_CLASS(UMaterialSequence,UModifier,0,Engine)
-	virtual void PostEditChange();
-	virtual UBOOL CheckCircularReferences( TArray<class UMaterial*>& History );
-	virtual void PreSetMaterial(FLOAT TimeSeconds);
-	virtual void Serialize(FArchive& Ar);
+    #include "UMaterialSequence.h"
 };
 
 
@@ -5886,8 +5821,7 @@ public:
     INT Current GCC_PACK(4);
     TArrayNoInit<class UMaterial*> Materials;
     DECLARE_CLASS(UMaterialSwitch,UModifier,0,Engine)
-	virtual void PostEditChange();
-	virtual UBOOL CheckCircularReferences( TArray<class UMaterial*>& History );
+    #include "UMaterialSwitch.h"
 };
 
 enum EFrameBufferBlending
@@ -5949,16 +5883,7 @@ public:
     BYTE TexCoordCount;
     BITFIELD TexCoordProjected:1 GCC_PACK(4);
     DECLARE_CLASS(UTexModifier,UModifier,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds) { return NULL; }
-
-	// Material interface.
-	virtual INT MaterialUSize();
-	virtual INT MaterialVSize();
-	virtual BYTE RequiredUVStreams();
-	virtual UBOOL RequiresNormal();
-	virtual UBOOL GetValidated();
-	virtual void SetValidated( UBOOL InValidated );
+    #include "UTexModifier.h"
 };
 
 
@@ -5967,7 +5892,7 @@ class ENGINE_API UTexCoordSource : public UTexModifier
 public:
     INT SourceChannel GCC_PACK(4);
     DECLARE_CLASS(UTexCoordSource,UTexModifier,0,Engine)
-	void PostEditChange();
+    #include "UTexCoordSource.h"
 };
 
 
@@ -5976,8 +5901,7 @@ class ENGINE_API UTexMatrix : public UTexModifier
 public:
     FMatrix Matrix GCC_PACK(4);
     DECLARE_CLASS(UTexMatrix,UTexModifier,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds) { return &Matrix; }
+    #include "UTexMatrix.h"
 };
 
 enum ETexEnvMapType
@@ -5992,8 +5916,7 @@ class ENGINE_API UTexEnvMap : public UTexModifier
 public:
     BYTE EnvMapType GCC_PACK(4);
     DECLARE_CLASS(UTexEnvMap,UTexModifier,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
+    #include "UTexEnvMap.h"
 };
 
 enum ETexOscillationType
@@ -6024,10 +5947,7 @@ public:
     FLOAT CurrentUJitter;
     FLOAT CurrentVJitter;
     DECLARE_CLASS(UTexOscillator,UTexModifier,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
-	// UObject interface
-	virtual void PostEditChange();
+    #include "UTexOscillator.h"
 };
 
 enum ERetriggerAction
@@ -6048,8 +5968,7 @@ public:
     BITFIELD Reverse:1 GCC_PACK(4);
     BITFIELD Triggered:1;
     DECLARE_CLASS(UTexOscillatorTriggered,UTexOscillator,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
+    #include "UTexOscillatorTriggered.h"
 };
 
 enum ETexRotationType
@@ -6073,18 +5992,7 @@ public:
     FRotator OscillationAmplitude;
     FRotator OscillationPhase;
     DECLARE_CLASS(UTexRotator,UTexModifier,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
-	void PostLoad()
-	{
-		Super::PostLoad();
-		//!!OLDVER
-		if( ConstantRotation )
-		{
-			ConstantRotation = 0;
-			TexRotationType = TR_ConstantlyRotating;
-		}
-	}
+    #include "UTexRotator.h"
 };
 
 
@@ -6097,8 +6005,7 @@ public:
     FLOAT UOffset;
     FLOAT VOffset;
     DECLARE_CLASS(UTexScaler,UTexModifier,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
+    #include "UTexScaler.h"
 };
 
 
@@ -6109,8 +6016,7 @@ public:
     FLOAT PanRate;
     FMatrix M;
     DECLARE_CLASS(UTexPanner,UTexModifier,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
+    #include "UTexPanner.h"
 };
 
 
@@ -6123,8 +6029,7 @@ public:
     BITFIELD Reverse:1 GCC_PACK(4);
     BITFIELD Triggered:1;
     DECLARE_CLASS(UTexPannerTriggered,UTexPanner,0,Engine)
-	// UTexModifier interface
-	virtual FMatrix* GetMatrix(FLOAT TimeSeconds);
+    #include "UTexPannerTriggered.h"
 };
 
 
@@ -6181,10 +6086,7 @@ class ENGINE_API UAnimNotify : public UObject
 public:
     INT Revision GCC_PACK(4);
     DECLARE_CLASS(UAnimNotify,UObject,0,Engine)
-	// AnimNotify interface.
-	virtual void Notify( UMeshInstance *Instance, AActor *Owner ) {};
-	// UObject interface.
-	virtual void PostEditChange();
+    #include "UAnimNotify.h"
 };
 
 
@@ -6193,8 +6095,7 @@ class ENGINE_API UAnimNotify_MatSubAction : public UAnimNotify
 public:
     class UMatSubAction* SubAction GCC_PACK(4);
     DECLARE_CLASS(UAnimNotify_MatSubAction,UAnimNotify,0,Engine)
-	// AnimNotify interface.
-	virtual void Notify( UMeshInstance *Instance, AActor *Owner );
+    #include "UAnimNotify_MatSubAction.h"
 };
 
 
@@ -6212,8 +6113,7 @@ public:
         ProcessEvent(FindFunctionChecked(ENGINE_Notify),&Parms);
     }
     DECLARE_CLASS(UAnimNotify_Scripted,UAnimNotify,0,Engine)
-	// AnimNotify interface.
-	virtual void Notify( UMeshInstance *Instance, AActor *Owner );
+    #include "UAnimNotify_Scripted.h"
 };
 
 
@@ -6222,8 +6122,7 @@ class ENGINE_API UAnimNotify_Script : public UAnimNotify
 public:
     FName NotifyName GCC_PACK(4);
     DECLARE_CLASS(UAnimNotify_Script,UAnimNotify,0,Engine)
-	// AnimNotify interface.
-	virtual void Notify( UMeshInstance *Instance, AActor *Owner );
+    #include "UAnimNotify_Script.h"
 };
 
 
@@ -6234,8 +6133,7 @@ public:
     FLOAT Volume;
     INT Radius;
     DECLARE_CLASS(UAnimNotify_Sound,UAnimNotify,0,Engine)
-	// AnimNotify interface.
-	virtual void Notify( UMeshInstance *Instance, AActor *Owner );
+    #include "UAnimNotify_Sound.h"
 };
 
 
@@ -6245,8 +6143,7 @@ public:
     FName DestroyTag GCC_PACK(4);
     BITFIELD bExpireParticles:1 GCC_PACK(4);
     DECLARE_CLASS(UAnimNotify_DestroyEffect,UAnimNotify,0,Engine)
-	// AnimNotify interface.
-	virtual void Notify( UMeshInstance *Instance, AActor *Owner );
+    #include "UAnimNotify_DestroyEffect.h"
 };
 
 
@@ -6263,8 +6160,7 @@ public:
     FVector DrawScale3D;
     class AActor* LastSpawnedEffect;
     DECLARE_CLASS(UAnimNotify_Effect,UAnimNotify,0,Engine)
-	// AnimNotify interface.
-	virtual void Notify( UMeshInstance *Instance, AActor *Owner );
+    #include "UAnimNotify_Effect.h"
 };
 
 
@@ -7025,13 +6921,7 @@ public:
         ProcessDelegate(ENGINE_OnAdminReply,&__OnAdminReply__Delegate,&Parms);
     }
     DECLARE_CLASS(UBaseGUIController,UInteraction,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(UBaseGUIController)
-
-	// The viewport changed size, or lost its input state: a GUI that keeps either resets it here.
-	virtual void ResolutionChanged(int ResX, int ResY) {}
-	virtual void ResetInput() {}
-	// A page waits for a raw key press (a key binding): a game pad's own keys go to it, not the menu.
-	virtual UBOOL RequiresRawJoystick() { return 0; }
+    #include "UBaseGUIController.h"
 };
 
 
@@ -7359,9 +7249,7 @@ public:
     BITFIELD bKAllowRotate:1;
     BITFIELD bDestroyOnSimError:1;
     DECLARE_CLASS(UKarmaParams,UKarmaParamsCollision,0,Engine)
-#ifdef WITH_KARMA
-    void PostEditChange();
-#endif
+    #include "UKarmaParams.h"
 };
 
 

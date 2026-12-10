@@ -89,7 +89,7 @@ public:
     BYTE ImpDrawMode;
     BYTE ImpLightMode;
     DECLARE_CLASS(UMeshEditProps,UMeshObject,0,UnrealEd)
-	void PostEditChange();
+    #include "UMeshEditProps.h"
 };
 
 
@@ -99,7 +99,7 @@ public:
     INT WBrowserAnimationPtr GCC_PACK(4);
     FLOAT GlobalCompression;
     DECLARE_CLASS(UAnimEditProps,UObject,0,UnrealEd)
-	void PostEditChange();
+    #include "UAnimEditProps.h"
 };
 
 struct UNREALED_API FNotifyInfo
@@ -117,7 +117,7 @@ public:
     INT WBrowserAnimationPtr;
     TArrayNoInit<FNotifyInfo> Notifys;
     DECLARE_CLASS(UNotifyProperties,UObject,0,UnrealEd)
-	void PostEditChange();
+    #include "UNotifyProperties.h"
 };
 
 
@@ -132,7 +132,7 @@ public:
     FName SequenceName;
     TArrayNoInit<FName> Groups;
     DECLARE_CLASS(USequEditProps,UObject,0,UnrealEd)
-	void PostEditChange();
+    #include "USequEditProps.h"
 };
 
 
@@ -143,7 +143,7 @@ public:
     INT LODStyle;
     INT RootZero;
     DECLARE_CLASS(USkelPrefsEditProps,UObject,0,UnrealEd)
-	void PostEditChange();
+    #include "USkelPrefsEditProps.h"
 };
 
 #endif
