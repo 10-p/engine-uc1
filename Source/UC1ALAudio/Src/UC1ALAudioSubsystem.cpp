@@ -145,9 +145,7 @@ struct FUC1AudioState
 	FString					SoundsDir;
 	FString					Suffix;			// "_DET" etc., empty for "int" (TU 0x00047ff0)
 	FUC2SoundBank*			Bank;			// Everything.uc2cues
-	TArray<FUC2WaveBank*>	WaveBanks;		// indexes read so far
-	TMap<FString,FString>	WaveBankFiles;	// bank name -> index file stem (ANNOUNCERMAIN_D -> ANNOUNCERMAIN_DET)
-	TArray<FString>			Registered;		// bank names registered the Xbox way (LoadWaveBank, TU 0x000499a0)
+	TArray<FUC2WaveBank*>	WaveBanks;		// the registered wave banks' indexes (LoadWaveBank, TU 0x000499a0)
 	TArray<FString>			RegisteredPackages;
 	TMap<FString,INT>		LoggedOnce;
 	INT						DecodedBytes, DecodedPeak, DecodedWaves, Evicted;
@@ -243,58 +241,23 @@ static FString UpperAnsi( const FString& In )
 	Wave banks.
 -----------------------------------------------------------------------------*/
 
-// Every wave bank index of the Sounds directory by the bank name in its header (a name has at most 15
-// characters, so a localised bank's file name is longer than it: ANNOUNCERMAIN_DET.uc2wb holds ANNOUNCERMAIN_D).
-static void ListWaveBankFiles( FUC1AudioState* S )
-{
-	guard(ListWaveBankFiles);
-	TArray<FString> Files = GFileManager->FindFiles( *(S->SoundsDir + TEXT("*.uc2wb")), 1, 0 );
-	for( INT i=0; i<Files.Num(); i++ )
-	{
-		FString Stem = Files(i).Left( Files(i).Len()-6 );
-		FString Name = UC2WaveBankName( *(S->SoundsDir + Files(i)) );
-		if( Name.Len() )
-			S->WaveBankFiles.Set( *Name.Caps(), *Stem );
-	}
-	unguard;
-}
-
+// A registered wave bank's index (registration reads it), or -1.
 static INT GetWaveBank( FUC1AudioState* S, const FString& Name )
 {
-	guard(GetWaveBank);
 	for( INT i=0; i<S->WaveBanks.Num(); i++ )
 		if( S->WaveBanks(i)->Name==Name )
 			return i;
-	const FString* Stem = S->WaveBankFiles.Find( Name.Caps() );
-	FString File = Stem ? *Stem : Name, Error;
-	File += TEXT(".uc2wb");
-	FUC2WaveBank* Bank = new FUC2WaveBank;
-	if( !UC2LoadWaveBank( *(S->SoundsDir + File), *Bank, Error ) )
-	{
-		delete Bank;
-		LogOnce( S, FString(TEXT("wb:")) + Name, FString::Printf( TEXT("wave bank %s not loaded (%s)"), *Name, *Error ) );
-		return -1;
-	}
-	Bank->File = File;
-	INT Missing = 0;
-	for( INT i=0; i<Bank->Waves.Num(); i++ )
-		Missing += Bank->Waves(i).bMissing ? 1 : 0;
-	debugf( NAME_DevSound, TEXT("UC1Audio: loaded wave bank %s from %s (%d waves%s%s)"), *Bank->Name, *File, Bank->Waves.Num(),
-		Missing ? *FString::Printf( TEXT(", %d missing"), Missing ) : TEXT(""), Bank->bStream ? TEXT(", streamed music") : TEXT("") );
-	return S->WaveBanks.AddItem( Bank );
-	unguard;
+	return -1;
 }
 
 static UBOOL IsRegistered( FUC1AudioState* S, const FString& BankName )
 {
-	for( INT i=0; i<S->Registered.Num(); i++ )
-		if( S->Registered(i)==BankName )
-			return 1;
-	return 0;
+	return GetWaveBank( S, BankName )>=0;
 }
 
 // LoadWaveBank (TU 0x000499a0): a package's wave bank, <PKG>_<LANG> when the language has one, else <PKG>; once
-// per package. Only registered banks play, as XACT plays no wave of a bank it does not have.
+// per package. Only registered banks play, as XACT plays no wave of a bank it does not have. The bank's name is the
+// one in its index (at most 15 characters: ANNOUNCERMAIN_DET.uc2wb holds ANNOUNCERMAIN_D).
 static void RegisterPackageBank( FUC1AudioState* S, const FString& Package )
 {
 	guard(RegisterPackageBank);
@@ -305,18 +268,27 @@ static void RegisterPackageBank( FUC1AudioState* S, const FString& Package )
 	new(S->RegisteredPackages) FString( Pkg );
 	FString Stem = S->Suffix.Len() && GFileManager->FileSize( *(S->SoundsDir + Pkg + S->Suffix + TEXT(".uc2wb")) )>0
 		? Pkg + S->Suffix : Pkg;
-	FString Name = UC2WaveBankName( *(S->SoundsDir + Stem + TEXT(".uc2wb")) );
-	if( !Name.Len() )
+	FString File = Stem + TEXT(".uc2wb"), Error;
+	FUC2WaveBank* Bank = new FUC2WaveBank;
+	if( !UC2LoadWaveBank( *(S->SoundsDir + File), *Bank, Error ) )
 	{
-		LogOnce( S, FString(TEXT("pkg:")) + Pkg, FString::Printf( TEXT("package %s has no wave bank (%s.uc2wb)"), *Pkg, *Stem ) );
+		delete Bank;
+		LogOnce( S, FString(TEXT("pkg:")) + Pkg, FString::Printf( TEXT("package %s has no wave bank (%s)"), *Pkg, *Error ) );
 		return;
 	}
-	if( !IsRegistered( S, Name ) )
+	if( IsRegistered( S, Bank->Name ) )
 	{
-		new(S->Registered) FString( Name );
-		S->WaveBankFiles.Set( *Name.Caps(), *Stem );
-		debugf( NAME_DevSound, TEXT("UC1Audio: registered wave bank %s (%s.uc2wb) for package %s"), *Name, *Stem, *Pkg );
+		delete Bank;
+		return;
 	}
+	Bank->File = File;
+	INT Missing = 0;
+	for( INT i=0; i<Bank->Waves.Num(); i++ )
+		Missing += Bank->Waves(i).bMissing ? 1 : 0;
+	debugf( NAME_DevSound, TEXT("UC1Audio: registered wave bank %s (%s, %d waves%s%s) for package %s"), *Bank->Name, *File,
+		Bank->Waves.Num(), Missing ? *FString::Printf( TEXT(", %d missing"), Missing ) : TEXT(""),
+		Bank->bStream ? TEXT(", streamed music") : TEXT(""), *Pkg );
+	S->WaveBanks.AddItem( Bank );
 	unguard;
 }
 
@@ -982,10 +954,9 @@ UBOOL UUC1ALAudioSubsystem::Init()
 		delete S->Bank;
 		S->Bank = NULL;
 	}
-	ListWaveBankFiles( S );
 	if( S->Bank )
-		debugf( NAME_Init, TEXT("UC1ALAudio: cue table %s: %d cues, %d sounds; %d wave bank indexes; language suffix %s"), *BankPath,
-			S->Bank->Cues.Num(), S->Bank->Sounds.Num(), S->WaveBankFiles.Num(), S->Suffix.Len() ? *S->Suffix : TEXT("none") );
+		debugf( NAME_Init, TEXT("UC1ALAudio: cue table %s: %d cues, %d sounds; language suffix %s"), *BankPath,
+			S->Bank->Cues.Num(), S->Bank->Sounds.Num(), S->Suffix.Len() ? *S->Suffix : TEXT("none") );
 	// The music bank is registered at start-up (D:\sounds\Music.xwb).
 	RegisterPackageBank( S, TEXT("MUSIC") );
 
@@ -1036,10 +1007,10 @@ UBOOL UUC1ALAudioSubsystem::Init()
 	// HRTF asked for explicitly, on or off (left to itself OpenAL Soft turns it on when it believes the output is
 	// headphones); UseHRTF=True also asks for the stereo-HRTF output mode.
 	ALCint Attribs[16] = { ALC_MAX_AUXILIARY_SENDS, 1, 0 };
+	INT n = 2;
 	const UBOOL bHasHRTF = GAL.alcIsExtensionPresent( S->Device, "ALC_SOFT_HRTF" );
 	if( bHasHRTF )
 	{
-		INT n = 2;
 		Attribs[n++] = ALC_HRTF_SOFT;
 		Attribs[n++] = UseHRTF ? ALC_TRUE : ALC_FALSE;
 		if( UseHRTF && GAL.alcIsExtensionPresent( S->Device, "ALC_SOFT_output_mode" ) )
@@ -1047,8 +1018,17 @@ UBOOL UUC1ALAudioSubsystem::Init()
 			Attribs[n++] = ALC_OUTPUT_MODE_SOFT;
 			Attribs[n++] = ALC_STEREO_HRTF_SOFT;
 		}
-		Attribs[n] = 0;
 	}
+	// The Xbox mixed every voice at 0 dB mix-bin headroom (XACT's engine start, TU 0x002c96a4), so loud moments add
+	// up past full scale; OpenAL Soft's limiter takes those peaks on every output format (its own default only
+	// covers integer ones).
+	const UBOOL bHasLimiter = GAL.alcIsExtensionPresent( S->Device, "ALC_SOFT_output_limiter" );
+	if( bHasLimiter )
+	{
+		Attribs[n++] = ALC_OUTPUT_LIMITER_SOFT;
+		Attribs[n++] = ALC_TRUE;
+	}
+	Attribs[n] = 0;
 	S->Context = GAL.alcCreateContext( S->Device, Attribs );
 	if( !S->Context || !GAL.alcMakeContextCurrent( S->Context ) )
 	{
@@ -1123,11 +1103,14 @@ UBOOL UUC1ALAudioSubsystem::Init()
 	ALCint HRTFActive = 0;
 	if( bHasHRTF )
 		GAL.alcGetIntegerv( S->Device, ALC_HRTF_SOFT, 1, &HRTFActive );
-	debugf( NAME_Init, TEXT("UC1ALAudio: %s on \"%s\" (backend %s) at %d Hz: %d sources, %d voices, reverb %s, HRTF %s%s"),
+	ALCint LimiterOn = 0;
+	if( bHasLimiter )
+		GAL.alcGetIntegerv( S->Device, ALC_OUTPUT_LIMITER_SOFT, 1, &LimiterOn );
+	debugf( NAME_Init, TEXT("UC1ALAudio: %s on \"%s\" (backend %s) at %d Hz: %d sources, %d voices, reverb %s, HRTF %s, output limiter %s%s"),
 		appFromAnsi((const ANSICHAR*)GAL.alGetString( AL_VERSION )), appFromAnsi(DeviceName ? DeviceName : ""),
 		S->Backend.Len() ? *S->Backend : TEXT("unknown"), OutRate, S->Sources.Num(), S->Voices.Num(),
 		!S->bEFX ? TEXT("off (no EFX: dry sound)") : S->bEAXReverb ? TEXT("EFX (EAX reverb)") : TEXT("EFX (standard reverb)"),
-		HRTFActive ? TEXT("on") : TEXT("off"), Wave.Len() ? *FString::Printf( TEXT(", writing %s"), *Wave ) : TEXT("") );
+		HRTFActive ? TEXT("on") : TEXT("off"), LimiterOn ? TEXT("on") : TEXT("off"), Wave.Len() ? *FString::Printf( TEXT(", writing %s"), *Wave ) : TEXT("") );
 	debugf( NAME_Init, TEXT("UC1ALAudio: volumes: music %.2f, sound %.2f, voice %.2f"), MusicVolume, SoundVolume, VoiceVolume );
 	USound::Audio = this;
 	return 1;
@@ -2098,8 +2081,8 @@ UBOOL UUC1ALAudioSubsystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 				Busy += S->Voices(i).Inst ? 1 : 0;
 			for( INT i=0; i<S->Sources.Num(); i++ )
 				Started += SourcePlaying( S, S->Sources(i) ) ? 1 : 0;
-			Ar.Logf( TEXT("UC1Audio: %d of %d sources playing, %d cue instances, %d of %d voices busy, %d wave banks read, %d registered"),
-				Started, S->Sources.Num(), S->Insts.Num(), Busy, S->Voices.Num(), S->WaveBanks.Num(), S->Registered.Num() );
+			Ar.Logf( TEXT("UC1Audio: %d of %d sources playing, %d cue instances, %d of %d voices busy, %d wave banks registered for %d packages"),
+				Started, S->Sources.Num(), S->Insts.Num(), Busy, S->Voices.Num(), S->WaveBanks.Num(), S->RegisteredPackages.Num() );
 			Ar.Logf( TEXT("UC1Audio: decoded-wave cache: %d KB now, %d KB at most (budget %d MB), %d waves decoded, %d buffers evicted"),
 				S->DecodedBytes>>10, S->DecodedPeak>>10, UC1_DECODED_BUDGET>>20, S->DecodedWaves, S->Evicted );
 			return 1;
