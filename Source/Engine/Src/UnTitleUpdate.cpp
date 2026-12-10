@@ -454,6 +454,24 @@ FString UC1TitleUpdateBeaconText( AGameInfo* Game, const FString& BeaconText )
 }
 
 /*-----------------------------------------------------------------------------
+	Multisampling (TU 0x001e1870; disc 0x001df1c0).
+-----------------------------------------------------------------------------*/
+
+// The disc multisamples every client and never a listen or dedicated server (disc 0x001df1e3); the Title Update
+// multisamples only with -FSAA (TU 0x001e18a0, 0x001e1939), here also when the ini asks for it. The Title Update's
+// other way to -FSAA, both sticks clicked during a movie (TU 0x0002fbdf), has no movie player to come from here.
+INT UC1MultisampleCount( INT Configured )
+{
+	guard(UC1MultisampleCount);
+	const TCHAR* CmdLine = appCmdLine();
+	UBOOL bServer = appStrfind( CmdLine, TEXT("?LISTEN") ) || ParseParam( CmdLine, TEXT("SERVER") );
+	if( Configured > 1 || bServer || (GTitleUpdate && !ParseParam( CmdLine, TEXT("FSAA") )) )
+		return Configured;
+	return 2;
+	unguard;
+}
+
+/*-----------------------------------------------------------------------------
 	A joining player's team (TU 0x00106899).
 -----------------------------------------------------------------------------*/
 

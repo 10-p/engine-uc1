@@ -25,6 +25,9 @@ ENGINE_API void UC1TitleUpdateWeaponTick( AWeapon* Weapon );
 ENGINE_API void UC1DrawTeamsUnbalanced( FPlayerSceneNode* Node, UViewport* Viewport );
 ENGINE_API void UC1DrawTeamsUnbalancedOverMenu( FPlayerSceneNode* Node, UViewport* Viewport );
 
+// The multisample count a client renders with, from the ini's.
+ENGINE_API INT UC1MultisampleCount( INT Configured );
+
 // The System Link beacon text of a host with auto-aim off names the host NoAA-<name>.
 ENGINE_API FString UC1TitleUpdateBeaconText( AGameInfo* Game, const FString& BeaconText );
 

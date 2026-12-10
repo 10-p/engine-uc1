@@ -1075,6 +1075,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
                 if( HaveOld )
                     AASamples = ( MsBuffers > 0 && MsSamples > 1 ) ? MsSamples : 0;
             }
+            AASamples = UC1MultisampleCount( AASamples );
             Attrs.antialias = AASamples > 1 ? 1 : 0;
             // NAME_Log: the inis suppress Init once the engine is up, and the viewport comes after. The
             // buffers/samples wording is the one the host's antialiasing check matches.
