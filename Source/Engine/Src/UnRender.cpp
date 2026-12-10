@@ -1917,7 +1917,31 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 		// saves/forces 1/restores, and multiplies), and a SaveConfig must never capture the factor.
 		if ( Viewport->Actor->myHUD )
 		{
-			AActor* Hud = Viewport->Actor->myHUD;
+			AHUD* Hud = Viewport->Actor->myHUD;
+
+			// UC1 sizes the HUD from the viewport before its PostRender (FPlayerSceneNode::Render, TU 0x00152cf0):
+			// both resolution scales are the viewport width over 640; a half-width split viewport also takes
+			// QuadScreenHudScale, and a split viewport's HUD canvas scales toward the screen's centre.
+			INT FrameX = 0, FrameY = 0;
+			Viewport->GetFrameSize( FrameX, FrameY );
+			Hud->ResScaleX = Viewport->SizeX * 0.0015625f;
+			if( Viewport->SizeX < FrameX )
+			{
+				Hud->HudCanvasCenterX = Viewport->OriginX == 0 ? 1.f : 0.f;
+				Hud->ResScaleX *= Hud->QuadScreenHudScale;
+			}
+			else
+				Hud->HudCanvasCenterX = 0.5f;
+			if( Viewport->SizeY < FrameY )
+				Hud->HudCanvasCenterY = Viewport->OriginY == 0 ? 1.f : 0.f;
+			else
+				Hud->HudCanvasCenterY = 0.5f;
+			Hud->ResScaleY = Hud->ResScaleX;
+
+			// The aspect correction is the whole screen's, so a split viewport's HUD keeps the full screen's size.
+			INT AspectX = 0, AspectY = 0;
+			ufrontAutoFovSize( Viewport, AspectX, AspectY );
+
 			UFloatProperty* HudScaleProp = FindField<UFloatProperty>( Hud->GetClass(), TEXT("HudScale") );
 			FLOAT  SavedHudScale = 0.f;
 			FLOAT* HudScalePtr   = NULL;
@@ -1926,7 +1950,7 @@ void FPlayerSceneNode::Render(FRenderInterface* RI)
 			{
 				HudScalePtr   = (FLOAT*)( (BYTE*)Hud + HudScaleProp->Offset );
 				SavedHudScale = *HudScalePtr;
-				*HudScalePtr  = SavedHudScale * ufrontHudScaleFactor( Viewport->SizeX, Viewport->SizeY );
+				*HudScalePtr  = SavedHudScale * ufrontHudScaleFactor( AspectX, AspectY );
 			}
 
 			Viewport->Actor->myHUD->eventPostRender(Viewport->Canvas);
