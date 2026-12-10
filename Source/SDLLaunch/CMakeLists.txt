@@ -276,36 +276,36 @@ if(EMSCRIPTEN)
     # ue_net_* symbols), so no DEFAULT_LIBRARY_FUNCS_TO_INCLUDE force-include is needed.
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/net-shim.js"
   )
-  # Game assets live out of tree. UE_ASSETS_DIR (required) is the UT2003 folder holding System/: the web
-  # link embeds System/Build.ini and System/Packages.md5 from it.
+  # Game assets live out of tree. UE_ASSETS_DIR (required) is the UC1 folder holding System/: the web
+  # link embeds System/Build.ini from it, and System/Packages.md5 when the folder has one (UC1 ships none).
   set(UE_ASSETS_DIR "" CACHE PATH
-      "UT2003 folder holding System/ (the web link embeds System/Build.ini and System/Packages.md5)")
+      "UC1 folder holding System/ (the web link embeds System/Build.ini and an optional System/Packages.md5)")
   if(NOT UE_ASSETS_DIR)
-    message(FATAL_ERROR "The web build needs -DUE_ASSETS_DIR=<UT2003 folder> (the one holding System/): "
-                        "its link embeds System/Build.ini and System/Packages.md5 from it.")
+    message(FATAL_ERROR "The web build needs -DUE_ASSETS_DIR=<UC1 folder> (the one holding System/): "
+                        "its link embeds System/Build.ini from it.")
   endif()
   # Fail at configure, not minutes later at the link, when the tree is not there (a fresh machine).
-  foreach(_f System/Build.ini System/Packages.md5)
-    if(NOT EXISTS "${UE_ASSETS_DIR}/${_f}")
-      message(FATAL_ERROR "UE_ASSETS_DIR: ${UE_ASSETS_DIR}/${_f} not found. "
-                          "Configure with -DUE_ASSETS_DIR=<UT2003 folder> (the one holding System/).")
-    endif()
-  endforeach()
+  if(NOT EXISTS "${UE_ASSETS_DIR}/System/Build.ini")
+    message(FATAL_ERROR "UE_ASSETS_DIR: ${UE_ASSETS_DIR}/System/Build.ini not found. "
+                        "Configure with -DUE_ASSETS_DIR=<UC1 folder> (the one holding System/).")
+  endif()
   # Preload the boot files into the wasm's .data (~30 KB, needed during appInit). The two config
   # templates come from the tracked web set in this repo (Engine/Config/web), not from the asset dir:
   #   * a game install's own System/*.ini is a native config (D3DDrv/WinDrv, desktop resolutions) and
   #     carries none of the web settings, notably the [WebRTCDrv.WebRTCNetDriver] section;
   #   * AllowDownloads is a per-class config property, so with no section it is never set (=> false)
   #     and every WebRTC transfer is refused with "Downloading 'x' not allowed".
-  # Engine/Config/*.ini (no subdir) is the native set. appInit derives UT2003.ini/User.ini from these
+  # Engine/Config/*.ini (no subdir) is the native set. appInit derives UC.ini/User.ini from these
   # two; the frontend's asset manifest excludes those derived names, so an install copy cannot shadow
-  # them. Build.ini/Packages.md5 come from the asset dir (install metadata, not config).
+  # them. Build.ini (and Packages.md5 where one exists) come from the asset dir (install metadata).
   set(PRELOAD_FLAGS
     "--preload-file ${CMAKE_SOURCE_DIR}/Engine/Config/web/Default.ini@/System/Default.ini"
     "--preload-file ${CMAKE_SOURCE_DIR}/Engine/Config/web/DefUser.ini@/System/DefUser.ini"
     "--preload-file ${UE_ASSETS_DIR}/System/Build.ini@/System/Build.ini"
-    "--preload-file ${UE_ASSETS_DIR}/System/Packages.md5@/System/Packages.md5"
   )
+  if(EXISTS "${UE_ASSETS_DIR}/System/Packages.md5")
+    list(APPEND PRELOAD_FLAGS "--preload-file ${UE_ASSETS_DIR}/System/Packages.md5@/System/Packages.md5")
+  endif()
   # The preloaded inis are inputs to the link step: without LINK_DEPENDS, editing Engine/Config/web/*
   # would leave a stale .data baked (cmake sees no source change and skips the relink).
   set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
@@ -428,7 +428,7 @@ endif()
 
 #-----------------------------------------------------------------------------
 # Output name: what the binary contains beyond the base set (karma variant and/or pixo), so the plain
-# build is `ut2003`. Emscripten keeps the default SDLLaunch name (.js suffix); the web harness depends
+# build is `uc1`. Emscripten keeps the default SDLLaunch name (.js suffix); the web harness depends
 # on it.
 #-----------------------------------------------------------------------------
 if(ANDROID)
@@ -436,7 +436,7 @@ if(ANDROID)
   # dlsym's SDL_main). Force the "lib" prefix (the root leaves the default prefix on Android).
   set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME UT2003 PREFIX "lib" SUFFIX ".so")
 elseif(NOT EMSCRIPTEN)
-  set(UE_BIN_NAME "ut2003")
+  set(UE_BIN_NAME "uc1")
   # The name says which physics: the default (recovered Karma) is unsuffixed because it is what ships,
   # and each deviation names itself (-nokarma, -legacykarma), so the arms of an A/B run (downloaded side
   # by side from one CI run) can be told apart.

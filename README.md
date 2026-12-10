@@ -44,9 +44,9 @@ needs network access: SDL2, OpenAL Soft, GL4ES and Karma are fetched.
    cmake --preset native && cmake --build --preset native -j$(nproc)
    ```
    It uses your default `gcc`/`g++`; to pick another, add `-DCMAKE_C_COMPILER=... -DCMAKE_CXX_COMPILER=...` to the first command.
-3. The result is `build-native/Source/SDLLaunch/ut2003-pixo.bin` plus `libopenal.so`, which must stay next to it.
+3. The result is `build-native/Source/SDLLaunch/uc1-pixo.bin` plus `libopenal.so`, which must stay next to it.
 
-**64-bit (x86_64):** use the `native64` preset instead of `native`, with the regular 64-bit libraries in place of the i386/lib32 ones. The result is `build-native64/Source/SDLLaunch/ut2003.bin`; it has no software renderer (Pixomatic is 32-bit only).
+**64-bit (x86_64):** use the `native64` preset instead of `native`, with the regular 64-bit libraries in place of the i386/lib32 ones. The result is `build-native64/Source/SDLLaunch/uc1.bin`; it has no software renderer (Pixomatic is 32-bit only).
 
 ### Windows x86 (cross-compiled from Linux)
 1. Install the MinGW-w64 i686 toolchain with the posix thread model: `g++-mingw-w64-i686-posix` (Debian/Ubuntu) or `mingw-w64-gcc` (Arch).
@@ -54,9 +54,9 @@ needs network access: SDL2, OpenAL Soft, GL4ES and Karma are fetched.
    ```
    cmake --preset windows && cmake --build --preset windows -j$(nproc)
    ```
-3. The result is `build-windows/Source/SDLLaunch/ut2003-pixo.exe` plus `pixomatic.dll` and `OpenAL32.dll`, which must stay next to it.
+3. The result is `build-windows/Source/SDLLaunch/uc1-pixo.exe` plus `pixomatic.dll` and `OpenAL32.dll`, which must stay next to it.
 
-**64-bit (x86_64):** use the `windows64` preset with the x86_64 MinGW toolchain (`g++-mingw-w64-x86-64-posix` on Debian/Ubuntu). The result is `build-windows64/Source/SDLLaunch/ut2003.exe` plus `OpenAL32.dll`; like `native64` it has no software renderer.
+**64-bit (x86_64):** use the `windows64` preset with the x86_64 MinGW toolchain (`g++-mingw-w64-x86-64-posix` on Debian/Ubuntu). The result is `build-windows64/Source/SDLLaunch/uc1.exe` plus `OpenAL32.dll`; like `native64` it has no software renderer.
 
 ### Windows x86 (MSYS2 on Windows)
 1. Install MSYS2 and open the `MINGW32` prompt.
@@ -75,7 +75,7 @@ needs network access: SDL2, OpenAL Soft, GL4ES and Karma are fetched.
 
 1. Install the retail UT2003 game files.
 2. Copy the files you built (see each platform above) to `UT2003/System`.
-3. Run `System/ut2003-pixo.bin` (Linux) or `System/ut2003-pixo.exe` (Windows). Pick a renderer with `-OPENGLRENDERER`, `-GL4ESRENDERER` or `-SOFTWARERENDERER`.
+3. Run `System/uc1-pixo.bin` (Linux) or `System/uc1-pixo.exe` (Windows). Pick a renderer with `-OPENGLRENDERER`, `-GL4ESRENDERER` or `-SOFTWARERENDERER`.
 
 The engine reads the game's folders through the paths in the ini of the `System` folder it runs from; the web link reads two files through `UE_ASSETS_DIR`.
 Headless check: `-SOFTWARERENDERER` under `Xvfb` (also under wine); `System/UT2003.log` should reach `XInterface.UT2MainMenu`.

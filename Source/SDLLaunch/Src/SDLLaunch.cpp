@@ -1131,8 +1131,8 @@ int main(int argc, char **argv)
 	INT ErrorLevel = 0;
 	GIsStarted     = 1;
 
-    // Initialize GModule.
-	strcpy( GModule, appToAnsi(TEXT("UT2003")) );
+    // Initialize GModule: the Xbox launcher's package name (UC.ini, UC.log, UC.int).
+	strcpy( GModule, appToAnsi(TEXT("UC")) );
 	appStrcpy( GPackage, appPackage() );
 
 	// Begin guarded code.

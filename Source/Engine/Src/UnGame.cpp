@@ -197,17 +197,17 @@ void UGameEngine::Init()
 	if( GUfrontLog )
 		printf("[ENGINE-DBG] Skipped Packages.md5 on Emscripten\n");
 #else
-	MD5Package = LoadPackage( NULL, TEXT("Packages.md5"), 0 );
+	// UC1 ships no Packages.md5: without one the package database stays empty and every package is accepted.
+	if( GFileManager->FileSize(TEXT("Packages.md5")) > 0 )
+		MD5Package = LoadPackage( NULL, TEXT("Packages.md5"), 0 );
+	else
+		debugf( NAME_Init, TEXT("No Packages.md5: package validation is off") );
 #endif
 
 	if (!MD5Package)
 	{
-#ifndef __EMSCRIPTEN__
-        appErrorf(LocalizeError(TEXT("FailedMD5Load"),TEXT("Engine")), TEXT("Packages.md5"));
-#else
         if( GUfrontLog )
-            printf("[ENGINE-DBG] MD5Package is NULL (expected on Emscripten)\n");
-#endif
+            printf("[ENGINE-DBG] MD5Package is NULL\n");
 	}
     else
     {
@@ -2395,6 +2395,10 @@ FLOAT UGameEngine::GetMaxTickRate()
 UBOOL UGameEngine::ValidatePackage(const TCHAR* GUID, const TCHAR* MD5)
 {
 	guard(UGameEngine::ValidatePackage);
+
+	// No package database (no Packages.md5): every package is valid.
+	if( PackageValidation.Num()==0 )
+		return true;
 
 	UBOOL ValidPackage = false;
 	UPackageCheckInfo *Info;

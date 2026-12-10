@@ -47,16 +47,17 @@ Configure with the preset, then build. Each preset has its own `build-<preset>/`
 
 ```bash
 cmake --preset native && cmake --build --preset native -j"$(nproc)"
-#   -> build-native/Source/SDLLaunch/ut2003-pixo.bin (+ libopenal.so beside it)
+#   -> build-native/Source/SDLLaunch/uc1-pixo.bin (+ libopenal.so beside it)
 
 source <emsdk>/emsdk_env.sh
-cmake --preset wasm-perf -DUE_ASSETS_DIR=<UT2003 folder> && cmake --build --preset wasm-perf -j"$(nproc)"
+cmake --preset wasm-perf -DUE_ASSETS_DIR=<UC1 folder> && cmake --build --preset wasm-perf -j"$(nproc)"
 #   -> build-wasm-perf/Source/SDLLaunch/SDLLaunch.{js,wasm,data} + meta.json + SDLLaunch.js.symbols
 ```
 
-`UE_ASSETS_DIR` is required by the web presets: it is the UT2003 folder holding `System/`, and the link embeds
-`System/Build.ini` and `System/Packages.md5` from it (the two boot inis come from `Engine/Config/web`). The
-configure stops early if the files are not there. The native presets read no assets at build time.
+`UE_ASSETS_DIR` is required by the web presets: it is the UC1 folder holding `System/`, and the link embeds
+`System/Build.ini` from it, and `System/Packages.md5` when it has one (UC1 ships none; the two boot inis come from
+`Engine/Config/web`). The configure stops early if `Build.ini` is not there. Without `Packages.md5` the engine keeps
+no package database and accepts every package. The native presets read no assets at build time.
 
 ## Presets
 
@@ -64,13 +65,13 @@ configure stops early if the files are not there. The native presets read no ass
 
 | Preset | What it builds | Output (in `build-<preset>/Source/SDLLaunch/`) |
 |---|---|---|
-| `native` | 32-bit Linux (the default width): SDL2Drv + OpenGLDrv + GL4ESDrv + PixoDrv in one binary, the recovered Karma | `ut2003-pixo.bin` |
-| `native64` | 64-bit Linux, the same engine and Karma at LP64; no Pixomatic (32-bit only) | `ut2003.bin` |
-| `native-sse` | 32-bit with SSE float math (`UE_FPMATH_SSE`), no Pixomatic: the pointer-width control of the Karma trace gate | `ut2003.bin` |
+| `native` | 32-bit Linux (the default width): SDL2Drv + OpenGLDrv + GL4ESDrv + PixoDrv in one binary, the recovered Karma | `uc1-pixo.bin` |
+| `native64` | 64-bit Linux, the same engine and Karma at LP64; no Pixomatic (32-bit only) | `uc1.bin` |
+| `native-sse` | 32-bit with SSE float math (`UE_FPMATH_SSE`), no Pixomatic: the pointer-width control of the Karma trace gate | `uc1.bin` |
 | `legacy-karma` | `native` with MathEngine's prebuilt i386 archives as the physics (`BUILD_KARMA_REF`): the A/B reference | `ut2003-legacykarma-pixo.bin` |
 | `native-nokarma` | `native` without physics (`USE_KARMA_DECOMP=OFF`) | `ut2003-nokarma-pixo.bin` |
-| `windows` | 32-bit Windows (MinGW-w64 cross) with Pixomatic and the recovered Karma | `ut2003-pixo.exe` + `pixomatic.dll` + `OpenAL32.dll` |
-| `windows64` | 64-bit Windows (LLP64) with the recovered Karma; no Pixomatic | `ut2003.exe` + `OpenAL32.dll` |
+| `windows` | 32-bit Windows (MinGW-w64 cross) with Pixomatic and the recovered Karma | `uc1-pixo.exe` + `pixomatic.dll` + `OpenAL32.dll` |
+| `windows64` | 64-bit Windows (LLP64) with the recovered Karma; no Pixomatic | `uc1.exe` + `OpenAL32.dll` |
 | `windows-nokarma` | `windows` without physics | `ut2003-nokarma-pixo.exe` |
 | `wasm` | the web dev build and the shipped `-debug` binary: `-O2 -g`, assertions, exception catching | `SDLLaunch.{js,wasm,data}` |
 | `wasm-debug` | `-O0 -g` (GL4ES stays `-O2`): when the optimiser is the suspect | same |
@@ -84,7 +85,7 @@ for Pixomatic. The web keeps the `SDLLaunch` name; Android builds `libUT2003.so`
 Every Linux and Windows preset also builds the command-line tool, headless (no render device, viewport or audio):
 `build-<preset>/Source/UCC/ucc-bin` on Linux, `ucc.exe` on Windows. It runs the dedicated server
 (`./ucc-bin server "DM-Antalus?game=XGame.xDeathMatch" -port=7777`) and the commandlets but `make` and the editor
-ones (no Editor target is built); it reads `UT2003.ini` and writes `ucc.log`. `ucc-bin verifyclasses` loads the
+ones (no Editor target is built); it reads `UC.ini` and writes `ucc.log`. `ucc-bin verifyclasses` loads the
 packages with native classes and lists every class whose script size is not its C++ size (`Native class layout:`
 warnings; exit code 1 when there is one), which a 64-bit game would stop on at load. SIGTERM (Linux) or the console's
 Ctrl-C (Windows) asks a server to exit cleanly.
@@ -97,7 +98,7 @@ anything else shipped beside them from their `System/` folder.
 | Option | Default | Effect |
 |---|---|---|
 | `UE_ALLOW_64BIT` | OFF | x86 Linux/Windows build x86_64 instead of `-m32` (`native64`, `windows64`). `UE_PTR_BYTES` is the width the build produces. |
-| `UE_ASSETS_DIR` | (none) | web presets: the UT2003 folder holding `System/` (required). |
+| `UE_ASSETS_DIR` | (none) | web presets: the UC1 folder holding `System/` (required). |
 | `UE_WEB_PERF`, `UE_WEB_DEBUG` | OFF | the web build mode: `-O3 -g0` / `-O0 -g`; neither = `-O2 -g`. Set by the presets. |
 | `UE_WEB_ASSERTIONS` | OFF | assertions + exception catching on top of the perf build (a diagnostic build). |
 | `UE_BUNDLED_OPENAL` | ON | native Linux: build openal-soft (EAX on) and put `libopenal.so` beside the binary; OFF dlopens the system library. |
@@ -390,9 +391,9 @@ adb shell am start -n com.ut2003.android/.MainActivity \
 
 ```bash
 # Every compiled-in device is in the native binary:
-nm -C build-native/Source/SDLLaunch/ut2003-pixo.bin | grep -c UOpenGLRenderDevice
-nm -C build-native/Source/SDLLaunch/ut2003-pixo.bin | grep -c UGL4ESRenderDevice
-nm -C build-native/Source/SDLLaunch/ut2003-pixo.bin | grep -c UPixoRenderDevice
+nm -C build-native/Source/SDLLaunch/uc1-pixo.bin | grep -c UOpenGLRenderDevice
+nm -C build-native/Source/SDLLaunch/uc1-pixo.bin | grep -c UGL4ESRenderDevice
+nm -C build-native/Source/SDLLaunch/uc1-pixo.bin | grep -c UPixoRenderDevice
 # The web artifact's descriptor:
 python3 -c "import json;print(json.load(open('build-wasm-perf/Source/SDLLaunch/meta.json'))['abiVersion'])"
 ```
@@ -415,9 +416,9 @@ python3 vendor/release/package.py notes --version 1.2.0 --kind release   # the r
 ```
 
 `archive <platform>` writes `ut2003-<version>-<platform>`: `linux-x86` (`.tar.gz`, from `build-native`:
-`ut2003-pixo.bin`, `libopenal.so` and `ucc-bin`), `linux-x86_64` (from `build-native64`: `ut2003.bin`, `libopenal.so`
-and `ucc-bin`), `windows-x86` (`.zip`, from `build-windows`: `ut2003-pixo.exe`, `pixomatic.dll`, `OpenAL32.dll` and
-`ucc.exe`) and `windows-x86_64` (from `build-windows64`: `ut2003.exe`, `OpenAL32.dll` and `ucc.exe`). Each holds
+`uc1-pixo.bin`, `libopenal.so` and `ucc-bin`), `linux-x86_64` (from `build-native64`: `uc1.bin`, `libopenal.so`
+and `ucc-bin`), `windows-x86` (`.zip`, from `build-windows`: `uc1-pixo.exe`, `pixomatic.dll`, `OpenAL32.dll` and
+`ucc.exe`) and `windows-x86_64` (from `build-windows64`: `uc1.exe`, `OpenAL32.dll` and `ucc.exe`). Each holds
 `System/` with those files and `Engine/Config/Default.ini` and `DefUser.ini`, and a `README.txt` for its platform.
 `archive android` copies the APK Gradle's `assembleRelease` wrote as `ut2003-<version>-android-test.apk`, or
 `-android-release.apk` with `--kind release`.

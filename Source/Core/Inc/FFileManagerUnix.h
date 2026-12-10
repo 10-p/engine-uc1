@@ -761,17 +761,9 @@ public:
 		appStrcat( tmp, TEXT("/Application Support") );
 		UE_MKDIR(appToAnsi(tmp));
 
-		#if DEMOVERSION
-			appStrcat( tmp, TEXT("/Unreal Tournament 2003 Demo") );
-		#else
-			appStrcat( tmp, TEXT("/Unreal Tournament 2003") );
-		#endif
+		appStrcat( tmp, TEXT("/Unreal Championship") );
 	#else
-		#if DEMOVERSION
-			appStrcat( tmp, TEXT("/.ut2003demo") );
-		#else
-			appStrcat( tmp, TEXT("/.ut2003") );
-		#endif
+		appStrcat( tmp, TEXT("/.uc1") );
 	#endif
 
         UE_MKDIR(appToAnsi(tmp));

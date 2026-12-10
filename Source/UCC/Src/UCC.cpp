@@ -217,7 +217,7 @@ int main( int argc, char* argv[] )
 			GLayoutWarnOnly = 1;
 
 		// Init engine core.
-		appInit( TEXT("UT2003"), CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
+		appInit( TEXT("UC"), CmdLine, &Malloc, &Log, &Error, &Warn, &FileManager, FConfigCacheIni::Factory, 1 );
 
 		// Launch the bug report monitor.
 #if ((WIN32) && (!defined _DEBUG))
