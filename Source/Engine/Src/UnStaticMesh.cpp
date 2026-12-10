@@ -8,7 +8,51 @@
 
 #include "EnginePrivate.h"
 
-#define STATICMESH_VERSION 10 // sjs - moved here from header, incremented appropriately for porting
+#define STATICMESH_VERSION 13 // UC1's (its meshes store 13 and ship without raw triangles to rebuild from)
+
+// UC1's collision data (licensee 0x1D on, TU 0x0019f3e0): the per-axis scale of the quantised node boxes and its
+// inverse, then triangles with 16-bit indices and nodes with 16-bit indices and a box quantised to 16 bits.
+static void SerializeUC1Collision( FArchive& Ar, UStaticMesh* Mesh, FVector& InvScale )
+{
+	// TU 0x001a0a00: four planes, then the vertex and material indices as 16-bit values.
+	INT Num = 0;
+	Ar << AR_INDEX(Num);
+	Mesh->CollisionTriangles.Empty( Num );
+	for( INT i=0; i<Num; i++ )
+	{
+		FStaticMeshCollisionTriangle& T = Mesh->CollisionTriangles( Mesh->CollisionTriangles.AddZeroed() );
+		Ar << T.Plane << T.SidePlanes[0] << T.SidePlanes[1] << T.SidePlanes[2];
+		_WORD Index[4];
+		for( INT k=0; k<4; k++ )
+			Ar << Index[k];
+		T.VertexIndices[0] = Index[0];
+		T.VertexIndices[1] = Index[1];
+		T.VertexIndices[2] = Index[2];
+		T.MaterialIndex = Index[3];
+	}
+
+	// TU 0x001a09b0: triangle, coplanar and child indices (0xffff: none), then the box as signed 16-bit multiples of
+	// InvScale (min x, y, z, max x, y, z; dequantised as TU 0x001a1c00 does).
+	Ar << AR_INDEX(Num);
+	Mesh->CollisionNodes.Empty( Num );
+	for( INT i=0; i<Num; i++ )
+	{
+		FStaticMeshCollisionNode& N = Mesh->CollisionNodes( Mesh->CollisionNodes.AddZeroed() );
+		_WORD Index[4];
+		SWORD Box[6];
+		for( INT k=0; k<4; k++ )
+			Ar << Index[k];
+		for( INT k=0; k<6; k++ )
+			Ar << Box[k];
+		N.TriangleIndex		= Index[0]==0xffff ? INDEX_NONE : Index[0];
+		N.CoplanarIndex		= Index[1]==0xffff ? INDEX_NONE : Index[1];
+		N.ChildIndices[0]	= Index[2]==0xffff ? INDEX_NONE : Index[2];
+		N.ChildIndices[1]	= Index[3]==0xffff ? INDEX_NONE : Index[3];
+		N.BoundingBox.Min	= FVector( Box[0] * InvScale.X, Box[1] * InvScale.Y, Box[2] * InvScale.Z );
+		N.BoundingBox.Max	= FVector( Box[3] * InvScale.X, Box[4] * InvScale.Y, Box[5] * InvScale.Z );
+		N.BoundingBox.IsValid = 1;
+	}
+}
 
 IMPLEMENT_CLASS(UStaticMesh);
 IMPLEMENT_CLASS(UStaticMeshInstance);
@@ -341,6 +385,12 @@ void UStaticMesh::Serialize(FArchive& Ar)
 	Ar	<< Sections
 		<< BoundingBox;
 
+	// UC1's packages: the quantisation scale of the collision boxes and its inverse.
+	UBOOL UC1Collision = Ar.IsLoading() && UC1_ARCHIVE(Ar) && Ar.LicenseeVer() >= 0x1D;
+	FVector CollisionScale(0,0,0), CollisionInvScale(0,0,0);
+	if( UC1Collision )
+		Ar << CollisionScale << CollisionInvScale;
+
 	if(Ar.Ver() < 74)
 	{
 		UModel*	TempModel = NULL;
@@ -381,9 +431,12 @@ void UStaticMesh::Serialize(FArchive& Ar)
 			<< UVStreams
 			<< IndexBuffer
 			<< WireframeIndexBuffer
-			<< CollisionModel
-			<< CollisionTriangles
-			<< CollisionNodes;
+			<< CollisionModel;
+		if( UC1Collision )
+			SerializeUC1Collision( Ar, this, CollisionInvScale );
+		else
+			Ar	<< CollisionTriangles
+				<< CollisionNodes;
 
 		if(Ar.Ver() < 114)
 			Ar 	<< UseSimpleLineCollision

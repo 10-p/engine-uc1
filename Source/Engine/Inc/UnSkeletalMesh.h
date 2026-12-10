@@ -517,6 +517,30 @@ struct AnalogTrack
 	TArray <FLOAT>   KeyTime;  // For each key, time when next key takes effect (measured from start of track.)
 	friend FArchive &operator<<( FArchive& Ar, AnalogTrack& A )
 	{
+		// UC1's packages (TU 0x0018e620) store the keys as 16-bit values: quaternion components in 1/16383 units,
+		// positions in 1/100 units (decoded as TU 0x00181b10 / 0x001865a0 do).
+		if( Ar.IsLoading() && UC1_ARCHIVE(Ar) )
+		{
+			Ar << A.Flags;
+			INT Num = 0;
+			Ar << AR_INDEX(Num);
+			A.KeyQuat.Empty( Num );
+			for( INT i=0; i<Num; i++ )
+			{
+				SWORD Q[4];
+				Ar << Q[0] << Q[1] << Q[2] << Q[3];
+				new(A.KeyQuat) FQuat( Q[0] / 16383.f, Q[1] / 16383.f, Q[2] / 16383.f, Q[3] / 16383.f );
+			}
+			Ar << AR_INDEX(Num);
+			A.KeyPos.Empty( Num );
+			for( INT i=0; i<Num; i++ )
+			{
+				SWORD P[3];
+				Ar << P[0] << P[1] << P[2];
+				new(A.KeyPos) FVector( P[0] / 100.f, P[1] / 100.f, P[2] / 100.f );
+			}
+			return Ar << A.KeyTime;
+		}
 		return Ar << A.Flags << A.KeyQuat << A.KeyPos << A.KeyTime;
 	}
 

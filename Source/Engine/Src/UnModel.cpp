@@ -92,7 +92,12 @@ ENGINE_API FArchive& operator<<( FArchive& Ar, FBspNode& N )
 	Ar << AR_INDEX(N.iCollisionBound) << AR_INDEX(N.iRenderBound);
 
 	if(Ar.Ver() >= 70)
-		Ar << N.ExclusiveSphereBound << N.InclusiveSphereBound;
+	{
+		// UC1's packages from licensee 0x1E on store no inclusive sphere (TU 0x0011b8e0); nothing reads it at run time.
+		Ar << N.ExclusiveSphereBound;
+		if( !UC1_ARCHIVE(Ar) || Ar.LicenseeVer() < 0x1E )
+			Ar << N.InclusiveSphereBound;
+	}
 
 	Ar << N.iZone[0] << N.iZone[1];
 	Ar << N.NumVertices;

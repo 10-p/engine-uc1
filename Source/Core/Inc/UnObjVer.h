@@ -33,9 +33,14 @@
 // Licensee Version Number.
 #define PACKAGE_FILE_VERSION_LICENSEE	0x1E
 
-// UC1's licensee version. From it on, a name-table entry is an INT16 character count, the characters and a NUL,
-// UProperty::ArrayDim is 16-bit, and property flag 0x80000000 (CPF_UC1Unused) is set on most members.
-#define PACKAGE_LICENSEE_UC1			0x1E
+// UC1's packages are version 119 with licensee 30 (a few animation packages: 28). In them a name-table entry is an
+// INT16 character count, the characters and a NUL, UProperty::ArrayDim is 16-bit, struct properties are binary
+// (UStruct::SerializeBin), and property flag 0x80000000 (CPF_UC1Unused) is set on most members.
+#define UC1_ARCHIVE(Ar)					((Ar).Ver()==119 && (Ar).LicenseeVer()>=0x1C)
+
+// Struct properties are tagged-property lists from UT2003's licensee version 0x1C on; before it and in UC1's
+// packages they are binary.
+#define STRUCTS_AS_TAGS(Ar)				((Ar).LicenseeVer() >= 0x1C && !UC1_ARCHIVE(Ar))
 #define VERSION_ENGINE_ONLY				0x00
 
 // The earliest file version which we can load with complete

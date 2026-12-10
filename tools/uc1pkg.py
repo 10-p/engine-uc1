@@ -1,4 +1,5 @@
-"""Reader for Unreal Engine 2 script packages: UC1 (version 119, licensee 30) and UT2003 (120/28).
+"""Reader for Unreal Engine 2 script packages: UC1 (version 119, licensee 30; some animation packages 28) and UT2003
+(120/28).
 
 Parses the summary, name/import/export tables and the script objects (classes, states, functions, structs, enums,
 consts, properties and text buffers) far enough to describe every class's fields in their stored order. The
@@ -143,7 +144,7 @@ class Package:
         self.names = []
         self.nameflags = []
         for _ in range(ncount):
-            if self.lic >= LIC_UC1:
+            if self.ver == 119 and self.lic >= 28:
                 n = r.i16()
                 if n >= 0:
                     s = self.d[r.p:r.p + n].decode('latin-1')
@@ -276,7 +277,7 @@ class Package:
             o.values = [self._name(r) for _ in range(n)]
             return
         if k.endswith('Property'):
-            if self.lic >= LIC_UC1:
+            if self.ver == 119 and self.lic >= 28:
                 o.arraydim = r.u16()
             else:
                 o.arraydim = r.i32()

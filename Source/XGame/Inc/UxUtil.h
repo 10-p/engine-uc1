@@ -1,5 +1,6 @@
+// C++ members of UxUtil, included in its class declaration. The record caches live in XUtil.cpp.
 
-class UDecoText* LoadDecoText( const TCHAR* TextName, INT ColumnCount );
-void GetPlayerList();
+static class UDecoText* LoadDecoText( const TCHAR* TextName, INT ColumnCount );
 
-void GenerateMutatorList( const TCHAR* MutatorManifestFile = NULL );
+// UObject interface.
+void LanguageChange();

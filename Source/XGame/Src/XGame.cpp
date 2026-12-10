@@ -29,13 +29,17 @@ IMPLEMENT_PACKAGE(XGame);
 #undef NAMES_ONLY
 // --- sjs
 
-IMPLEMENT_CLASS(UCachePlayers);
-IMPLEMENT_CLASS(UCacheMutators);
-IMPLEMENT_CLASS(UDecoText);
 IMPLEMENT_CLASS(UxUtil);
+IMPLEMENT_CLASS(UCacheGameTypes);
+IMPLEMENT_CLASS(UCacheMaps);
+IMPLEMENT_CLASS(UCachePlayers);
+IMPLEMENT_CLASS(UCacheWeapons);
+IMPLEMENT_CLASS(UCacheMutators);
+IMPLEMENT_CLASS(UCacheUpdater);
+IMPLEMENT_CLASS(UDecoText);
 IMPLEMENT_CLASS(AAimedAttachment);
-IMPLEMENT_CLASS(USpeciesType);
 
+// TU 0x0020e610
 void AAimedAttachment::performPhysics(FLOAT DeltaSeconds)
 {
 	guard(AAimedAttachment::performPhysics);

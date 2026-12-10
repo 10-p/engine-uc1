@@ -497,7 +497,7 @@ void UStruct::SerializeBin( FArchive& Ar, BYTE* Data, INT MaxReadBytes )
 		if( It->ShouldSerializeValue(Ar) )
 			for( Index=0; Index<It->ArrayDim; Index++ )
 			{				
-				if( Ar.LicenseeVer() >= 0x1c || !MaxReadBytes || !Ar.IsLoading() || Ar.Tell() < MaxReadPos )
+				if( STRUCTS_AS_TAGS(Ar) || !MaxReadBytes || !Ar.IsLoading() || Ar.Tell() < MaxReadPos )
 					It->SerializeItem( Ar, Data + It->Offset + Index*It->ElementSize, 0 );
 				else
 					debugf( NAME_Warning, TEXT("Binary-serialized struct property %s of %s does not exist on disk.  Skipping."), It->GetName(), GetName() );
@@ -594,10 +594,10 @@ void UStruct::SerializeTaggedProperties( FArchive& Ar, BYTE* Data, UClass* Defau
 				INT StartPos = Ar.Tell();							
 				Tag.SerializeTaggedProperty( Ar, Property, Data + Property->Offset + Tag.ArrayIndex*Property->ElementSize, Tag.Size );
 
-				if( Ar.LicenseeVer() < 0x1C )
+				if( !STRUCTS_AS_TAGS(Ar) )
 				{
-					// As of Ar.LicenseeVer()==0x1C, structs are serialized as tagged properties, so this backwards compatible
-					// code only applies to content saved before this.
+					// Binary structs (before licensee 0x1C, and UC1's): a struct whose layout lost members since it was
+					// saved is skipped to its tag's end.
 
 					// Seek back to the correct location in the file due to a mismatch between the UStructProperty's layout and 
 					// what was serialized with UStruct::SerializeBin()
@@ -1646,7 +1646,7 @@ struct FNativePlaceholder
 static const FNativePlaceholder GNativePlaceholders[] =
 {
 	// vtable, Index, HashNext, StateFrame, _Linker, _LinkerIndex: everything before Outer.
-	{ TEXT("Core"),   TEXT("Object"),    TEXT("ObjectInternal"), (INT)(sizeof(UObject) - sizeof(UObject*) - sizeof(DWORD) - sizeof(FName) - sizeof(UClass*)), PH_Member },
+	{ TEXT("Core"),   TEXT("Object"),    TEXT("ObjectInternal"), (INT)(sizeof(UObject) - sizeof(UObject*) - sizeof(DWORD) - sizeof(FName) - sizeof(UClass*) - sizeof(INT)), PH_Member },	// - Outer, ObjectFlags, Name, Class, bDeleteMe
 	{ TEXT("Core"),   TEXT("Subsystem"), TEXT("ExecVtbl"),       (INT)sizeof(FExec),         PH_Member },
 	{ TEXT("Engine"), TEXT("Player"),    TEXT("vfOut"),          (INT)sizeof(FOutputDevice), PH_Member },
 	{ TEXT("Engine"), TEXT("Player"),    TEXT("vfExec"),         (INT)sizeof(FExec),         PH_Member },

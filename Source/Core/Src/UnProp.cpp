@@ -123,7 +123,7 @@ void UProperty::Serialize( FArchive& Ar )
 	Super::Serialize( Ar );
 
 	// Archive the basic info.
-	if( Ar.LicenseeVer()>=PACKAGE_LICENSEE_UC1 )
+	if( UC1_ARCHIVE(Ar) )
 	{
 		_WORD Dim16 = ArrayDim;
 		Ar << Dim16;
@@ -1758,7 +1758,7 @@ void UStructProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes
 {
 	guardSlow(UStructProperty::SerializeItem);
 	if( !(Ar.IsLoading() || Ar.IsSaving()) || 
-		Ar.LicenseeVer() < 0x1C || 
+		!STRUCTS_AS_TAGS(Ar) || 
 		Struct->GetFName()==NAME_Vector ||
 		Struct->GetFName()==NAME_Rotator ||
 		Struct->GetFName()==NAME_Color )

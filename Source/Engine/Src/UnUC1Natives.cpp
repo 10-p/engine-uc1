@@ -125,3 +125,35 @@ void AGameInfo::execPreServerTravel( FFrame& Stack, RESULT_DECL )
 
 	unguardexec;
 }
+
+/*-----------------------------------------------------------------------------
+	UC1-only Engine classes.
+-----------------------------------------------------------------------------*/
+
+IMPLEMENT_CLASS(AMenu);
+IMPLEMENT_CLASS(AxVehicle);
+IMPLEMENT_CLASS(APlayerStats);
+IMPLEMENT_CLASS(ACoopInfo);
+IMPLEMENT_CLASS(AStationaryWeapons);
+
+// A change of bActive received from the server runs the script's Activated or Deactivated (TU 0x000c2dd0).
+void AStationaryWeapons::PostNetReceive()
+{
+	guard(AStationaryWeapons::PostNetReceive);
+	AActor::PostNetReceive();
+	if( bActive != bLastActive )
+	{
+		if( bActive )
+			eventActivated();
+		else
+			eventDeactivated();
+		bLastActive = bActive;
+	}
+	unguard;
+}
+
+// Replication runs from the script's replication block (UActorChannel::ReplicateActor).
+INT* AStationaryWeapons::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
+{
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
+}

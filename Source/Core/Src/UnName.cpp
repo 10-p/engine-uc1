@@ -237,7 +237,7 @@ CORE_API FArchive& operator<<( FArchive& Ar, FNameEntry& E )
 		}
 		E.Name[Count] = 0;
 	}
-	else if( Ar.LicenseeVer()>=PACKAGE_LICENSEE_UC1 )
+	else if( UC1_ARCHIVE(Ar) )
 	{
 		// INT16 character count (negative: UNICHAR characters), the characters, then a NUL.
 		SWORD Count = 0;

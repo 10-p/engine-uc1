@@ -944,6 +944,11 @@ UBOOL FWaveModInfo::ReadWaveInfo( TArray<BYTE>& WavData )
 	guard(FWaveModInfo::ReadWaveInfo);
 
 	FFormatChunk* FmtChunk;
+
+	// UC1's sounds carry no data (the audio is in XACT wave banks): nothing to read.
+	if( WavData.Num() < (INT)sizeof(FRiffWaveHeader) )
+		return 0;
+
 	FRiffWaveHeader* RiffHdr = (FRiffWaveHeader*)&WavData(0);
 	WaveDataEnd = &WavData(0) + WavData.Num();	
 	
