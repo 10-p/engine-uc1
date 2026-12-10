@@ -177,6 +177,14 @@ system library (`libopenal.so.1`; the retail `DefOpenAL32.dll` on Windows). The 
 never linked as DT_NEEDED. A run tree that takes the Linux binary takes `libopenal.so` with it. On Android it plays
 through OpenSL ES and is built without C++20 modules (`ALSOFT_ENABLE_MODULES=OFF`) and without RTKit.
 
+UC1's audio device is `UC1ALAudio.UC1ALAudioSubsystem` (`Source/UC1ALAudio`, the inis' `AudioDevice`): the Xbox's
+XACT subsystem on the same openal-soft (dlopen'd natively, linked on the web). It plays the shared cooker's output
+(`tools/cook-audio.py` of engine-uc2) beside `System/`: `Sounds/Everything.uc2cues` (the disc's `Everything.xsb`),
+`Sounds/<Bank>.uc2wb` + `.ogp` (its wave banks as Ogg Vorbis) and `Music/<Cue>.ogg` (the streamed music cues). Without
+`Everything.uc2cues` the game runs silent. `[UC1ALAudio.UC1ALAudioSubsystem] WaveFile=<file>` renders to a wave file
+through openal-soft's wave writer instead of a device (tests); `ucc-bin UC1ALAudio.UC1AudioCheck [PACKAGES=1]` decodes
+every cooked wave and resolves every cue (and every Sound object of `Sounds/*.uax`) without a device.
+
 ## Render devices and drivers
 
 | Switch | Render device | Built in |
@@ -469,7 +477,7 @@ It needs no display; its exit status is 0 when every check passes.
 
 | Dir | What |
 |---|---|
-| `Source/` | the engine C++: Core, Engine, Fire, IpDrv, XGame, XInterface, ALAudio, the render/viewport/net drivers, the `SDLLaunch`/`UCC` launchers (plus Epic's Windows/editor code the build does not compile) |
+| `Source/` | the engine C++: Core, Engine, Fire, IpDrv, XGame, XInterface, ALAudio, UC1ALAudio, the render/viewport/net drivers, the `SDLLaunch`/`UCC` launchers (plus Epic's Windows/editor code the build does not compile) |
 | `Thirdparty/` | zlib, Vorbis, the OpenAL headers, Pixomatic (the closed library, vendored on purpose), `metoolkit_dummy` (Epic's stub Karma libraries; the build does not use them) |
 | `Engine/Config/` | the tracked inis: the native set, `android/` (the set the APK installs) and `web/`, the set the web link embeds ([Engine/Config/README.md](Engine/Config/README.md)) |
 | `vendor/glue/` | the ABI header and shims the web build bakes in |

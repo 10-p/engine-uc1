@@ -915,6 +915,7 @@ add_subdirectory(Source/IpDrv)
 add_subdirectory(Source/XGame)
 add_subdirectory(Source/XInterface)
 add_subdirectory(Source/ALAudio)
+add_subdirectory(Source/UC1ALAudio)
 
 # Viewport and render drivers. The web builds SDL2Drv + GL4ESDrv (+ WebRTCDrv); the native
 # builds SDL2Drv + GL4ESDrv + OpenGLDrv (+ PixoDrv). The UE_HAS_* vars propagate to SDLLaunch below.
