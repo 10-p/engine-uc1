@@ -1670,6 +1670,16 @@ static const FNativePlaceholder GNativePlaceholders[] =
 	{ TEXT("IpDrv"),  TEXT("InternetLink"),         TEXT("PrivateResolveInfo"), (INT)sizeof(void*), PH_Member },	// FResolveInfo*
 	{ TEXT("IpDrv"),  TEXT("MasterServerLink"),     TEXT("LinkPtr"),         (INT)sizeof(void*), PH_Member },	// FMasterServerLink*
 	{ TEXT("IpDrv"),  TEXT("MasterServerClient"),   TEXT("MSLinkPtr"),       (INT)sizeof(void*), PH_Member },	// FMasterServerClientLink*
+	{ TEXT("XInterface"), TEXT("MenuBase"), TEXT("WidgetInFocus"), (INT)sizeof(void*), PH_Member },	// FMenuActiveWidget*
+	{ TEXT("XInterface"), TEXT("MenuBase"), TEXT("StructInFocus"), (INT)sizeof(void*), PH_Member },	// UStructProperty*
+	{ TEXT("XInterface"), TEXT("MenuBase"), TEXT("WidgetInAutoFocus"), (INT)sizeof(void*), PH_Member },	// FMenuActiveWidget*
+	{ TEXT("XInterface"), TEXT("MenuBase"), TEXT("StructInAutoFocus"), (INT)sizeof(void*), PH_Member },	// UStructProperty*
+	{ TEXT("XInterface"), TEXT("MenuBase"), TEXT("DefaultFocusWidget"), (INT)sizeof(void*), PH_Member },	// FMenuActiveWidget*
+	{ TEXT("XInterface"), TEXT("MenuBase"), TEXT("DefaultFocusStruct"), (INT)sizeof(void*), PH_Member },	// UStructProperty*
+	{ TEXT("XInterface"), TEXT("MenuBase"), TEXT("ClickWidget"), (INT)sizeof(void*), PH_Member },	// FMenuActiveWidget*
+	{ TEXT("XInterface"), TEXT("MenuScrollBar"), TEXT("PageUpArea"), (INT)sizeof(void*), PH_Member },	// FMenuActiveWidget*
+	{ TEXT("XInterface"), TEXT("MenuScrollBar"), TEXT("PageDownArea"), (INT)sizeof(void*), PH_Member },	// FMenuActiveWidget*
+	{ TEXT("XInterface"), TEXT("MenuVirtualKeyboard"), TEXT("pEditBox"), (INT)sizeof(void*), PH_Member },	// FMenuEditBox*
 	// Pointers and maps in hand-written declarations (noexport classes, typedef'd structs).
 	{ TEXT("Engine"), TEXT("ActorRenderDataPtr"),               TEXT("Ptr"), (INT)sizeof(void*), PH_Member },	// FDynamicActor*
 	{ TEXT("Engine"), TEXT("LightRenderDataPtr"),               TEXT("Ptr"), (INT)sizeof(void*), PH_Member },	// FDynamicLight*
