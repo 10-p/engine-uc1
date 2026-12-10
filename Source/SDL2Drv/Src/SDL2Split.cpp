@@ -214,7 +214,8 @@ void USDL2Client::RemoveLeavingViewports()
 // order of their pads (the lowest port first): one fills the window, two are one above the other, three are one on
 // top and two below, four are top-left, bottom-left, bottom-right, top-right. A menu that is not fullscreen-only is
 // drawn moved toward the window's centre by 5% of the viewport's width and 7.5% of its height. Leaving viewports
-// keep their rectangle. The detail drops for split screen as on the Xbox (TU 0x000288c0, 0x00028910).
+// keep their rectangle. The detail and the xEmitters' particles drop for split screen as on the Xbox (TU 0x000288c0,
+// 0x00028910).
 //
 void USDL2Client::UpdateSplit()
 {
@@ -248,6 +249,7 @@ void USDL2Client::UpdateSplit()
                     DecoLayers = 0;
                     if( Main->RenDev )
                         Main->RenDev->DetailTextures = 0;
+                    GParticleAtten = 0.5f;
                 }
             }
             else if( !SplitScreenFullDetail )
@@ -259,6 +261,7 @@ void USDL2Client::UpdateSplit()
                 DecoLayers = SavedDetail[3];
                 if( Main->RenDev )
                     Main->RenDev->DetailTextures = SavedDetail[4];
+                GParticleAtten = 1.f;
             }
         }
     }

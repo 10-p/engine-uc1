@@ -18,7 +18,7 @@
 const float	INV_255		=   1.0f/255.0f;
 const float PCL_DEAD	=	0.0f;
 
-extern float GParticleAtten;
+ENGINE_API extern FLOAT GParticleAtten;
 
 struct DynamicVertex
 {
