@@ -735,21 +735,20 @@ void ULevel::TickNetClient( FLOAT DeltaSeconds )
 	clock(GStats.DWORDStats(GEngineStats.STATS_Game_NetTickCycles));
 	if( NetDriver->ServerConnection->State==USOCK_Open )
 	{
-		/* Don't replicate any properties from client to server
+		// TU 0x0010a740: the channel of a local player's pawn replicates it to the server.
 		for( TMap<AActor*,UActorChannel*>::TIterator ItC(NetDriver->ServerConnection->ActorChannels); ItC; ++ItC )
 		{
 			guard(UpdateLocalActors);
 			UActorChannel* It = ItC.Value();
-			APawn* PlayerPawn = It->GetActor() ? It->GetActor()->GetAPawn() : NULL; // Cast<APawn>(It->GetActor());
+			APawn* PlayerPawn = It->GetActor() ? It->GetActor()->GetAPawn() : NULL;
 			if( PlayerPawn && PlayerPawn->Controller )
 			{
-				APlayerController* PC = PlayerPawn->Controller->GetAPlayerController();// Cast<APlayerController>(PlayerPawn->Controller);
-				if ( PC && PC->Player )
+				APlayerController* PC = PlayerPawn->Controller->GetAPlayerController();
+				if( PC && PC->Player )
 					It->ReplicateActor();
 			}
 			unguard;
 		}
-		*/
 	}
 	else if( NetDriver->ServerConnection->State==USOCK_Closed )
 	{
