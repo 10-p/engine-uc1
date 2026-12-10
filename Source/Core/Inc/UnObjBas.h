@@ -540,6 +540,12 @@ enum EDrawPivot
 
 // --- gam
 
+#if PLATFORM_64BITS
+// UC1's bDeleteMe leaves 4 bytes of tail padding at 8-byte alignment, which the pack(4) subclasses (and the script
+// layout) put their first member in: packing UObject on 4 makes its sizeof the offset they use. The explicit
+// padding after Index keeps every member at its naturally aligned offset.
+#pragma pack(push,4)
+#endif
 //
 // The base class of all objects.
 //
@@ -569,6 +575,9 @@ protected:
 private:
 	// Internal per-object variables.
 	INT						Index;				// Index of object into table.
+#if PLATFORM_64BITS
+	INT						Pad64;				// HashNext stays 8-aligned under pack(4).
+#endif
 	UObject*				HashNext;			// Next object in this hash bin.
 	FStateFrame*			StateFrame;			// Main script execution stack.
 	ULinkerLoad*			_Linker;			// Linker it came from, or NULL if none.
@@ -1148,6 +1157,9 @@ public:
 	}
 
 };
+#if PLATFORM_64BITS
+#pragma pack(pop)
+#endif
 
 /*----------------------------------------------------------------------------
 	Core templates.

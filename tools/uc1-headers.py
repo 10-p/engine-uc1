@@ -34,6 +34,10 @@ PTRINT_MEMBERS = {
     ('KarmaParamsCollision', 'KarmaData'), ('KarmaParams', 'KAng3'), ('KarmaParams', 'KTriList'),
     ('InternetLink', 'Socket'), ('InternetLink', 'RemoteSocket'), ('InternetLink', 'PrivateResolveInfo'),
     ('MasterServerLink', 'LinkPtr'), ('MasterServerClient', 'MSLinkPtr'), ('MenuVirtualKeyboard', 'pEditBox'),
+    # AMenuBase's focus/click pointers (FMenuActiveWidget*, UStructProperty*) and a scroll bar's page areas.
+    ('MenuBase', 'WidgetInFocus'), ('MenuBase', 'StructInFocus'), ('MenuBase', 'WidgetInAutoFocus'),
+    ('MenuBase', 'StructInAutoFocus'), ('MenuBase', 'DefaultFocusWidget'), ('MenuBase', 'DefaultFocusStruct'),
+    ('MenuBase', 'ClickWidget'), ('MenuScrollBar', 'PageUpArea'), ('MenuScrollBar', 'PageDownArea'),
 }
 PTRINT_ARRAYS = {('Actor', 'OctreeNodes')}
 

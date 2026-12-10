@@ -394,8 +394,8 @@ struct XINTERFACE_API FMenuScrollBar : public FMenuCheckBoxSprite
     FName OnScroll;
     FLOAT ClickX;
     FLOAT ClickY;
-    INT PageUpArea;
-    INT PageDownArea;
+    PTRINT PageUpArea;
+    PTRINT PageDownArea;
 };
 
 struct XINTERFACE_API FMenuActorLight
@@ -461,13 +461,13 @@ struct AMenuBase_eventPostEditChange_Parms
 class XINTERFACE_API AMenuBase : public AMenu
 {
 public:
-    INT WidgetInFocus GCC_PACK(4);
-    INT StructInFocus;
-    INT WidgetInAutoFocus;
-    INT StructInAutoFocus;
-    INT DefaultFocusWidget;
-    INT DefaultFocusStruct;
-    INT ClickWidget;
+    PTRINT WidgetInFocus GCC_PACK(4);
+    PTRINT StructInFocus;
+    PTRINT WidgetInAutoFocus;
+    PTRINT StructInAutoFocus;
+    PTRINT DefaultFocusWidget;
+    PTRINT DefaultFocusStruct;
+    PTRINT ClickWidget;
     FLOAT ResScaleX;
     FLOAT ResScaleY;
     FLOAT NormalToScreenScaleX;
