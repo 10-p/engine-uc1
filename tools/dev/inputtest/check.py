@@ -158,10 +158,21 @@ def rumble(p):
     check(motors('stop')[-1:] == [(0, 0)], 'rumble stop', str(motors('stop')))
 
 
+def travel(p):
+    log = open(sys.argv[2], errors='replace').read()
+    seg = log[log.find('log mark travel'):]
+    check('Critical' not in seg, 'travel: no critical error while the level changes')
+    check(re.search(r'ScriptLog: URL: Entry\?', seg) is not None, 'travel: the loading vignette got the new URL')
+    check('log mark arrived' in log, 'travel: the game runs on in the new level')
+    a = p.get('arrived', [])
+    check(any(re.match(r'vp game 0 .* actor=(?!None)', l) for l in a), "travel: player one has the new level's player")
+    check(events(a, 0) == ['Joy1 Press', 'Joy1 Release'], "travel: the pad reaches the new level's player", str(events(a, 0)))
+
+
 def main():
     scen, log = sys.argv[1], sys.argv[2]
     p = parts(log)
-    {'pads-menu': pads_menu, 'split': split, 'mouse': mouse, 'rumble': rumble}[scen](p)
+    {'pads-menu': pads_menu, 'split': split, 'mouse': mouse, 'rumble': rumble, 'travel': travel}[scen](p)
     print('%d failed' % len(FAILED))
     sys.exit(1 if FAILED else 0)
 

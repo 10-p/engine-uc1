@@ -450,10 +450,11 @@ drive up to four virtual SDL game controllers, the mouse and keys, run console c
 pawn; every pad event, axis, rumble change and the player's input axes are logged (`SDL2Input` lines).
 
 `tools/dev/inputtest/all.sh <run-tree> <out-dir>` runs the channel's scenarios (`pads-menu.scen` on the menu level,
-`split.scen`, `mouse.scen` and `rumble.scen` on a game) under Xvfb and checks each log with `check.py`: the pads'
-events in the menu level's merge mode, the repeat and the trigger threshold, a split-screen player joining with
-Start and the layout, each pad reaching its own player, the keyboard's moves, the mouse's turn rate through the
-player's look curve, and the rumble table on the pad.
+`split.scen`, `mouse.scen` and `rumble.scen` on a game, `travel.scen` from the menu level to a game) under Xvfb and
+checks each log with `check.py`: the pads' events in the menu level's merge mode, the repeat and the trigger
+threshold, a split-screen player joining with Start and the layout, each pad reaching its own player, the keyboard's
+moves, the mouse's turn rate through the player's look curve, the rumble table on the pad, and a level change with
+its loading vignette.
 
 `uc1-padtest` (built beside SDL2Drv, `build-native/Source/SDL2Drv/uc1-padtest.bin`) is the pad layer's headless test:
 it drives `UC1Pad.cpp` with virtual controllers and checks the event stream against UC1's (button map, threshold,
