@@ -317,17 +317,17 @@ void APlayerController::execClientHearSound( FFrame& Stack, RESULT_DECL )
 		if( Actor && Actor->bDeleteMe )
 			Actor = NULL;
 
-		// First person sound attenuation hack.
-		INT Flags = 0;
-		if ( !Attenuate && Actor )
+		// TU 0x0017bc60: the sound plays for this player's viewport (its index among the client's viewports), and
+		// a sound without attenuation from what this player's view target owns is 2D.
+		INT Flags = 0, ViewportIndex = 0;
+		UViewport* Viewport = Cast<UViewport>( Player );
+		if( Viewport )
 		{
-			UViewport* Viewport = NULL;
-			if( GetLevel()->Engine->Audio )
-				Viewport = GetLevel()->Engine->Audio->GetViewport();
-			if( Viewport && Actor->IsOwnedBy( Viewport->Actor->GetViewTarget() ) )
+			ViewportIndex = Max( Viewport->GetOuterUClient()->Viewports.FindItemIndex( Viewport ), 0 );
+			if( !Attenuate && Actor && Viewport->Actor && Actor->IsOwnedBy( Viewport->Actor->GetViewTarget() ) )
 				Flags |= SF_No3D;
 		}
-		GetLevel()->Engine->Audio->PlaySound( Actor, Id, Sound, SoundLocation, Volume, Radius ? Radius : Sound->GetRadius(), Pitch, Flags, 0.f ); // sjs
+		GetLevel()->Engine->Audio->PlaySound( Actor, Id, Sound, SoundLocation, Volume, Radius ? Radius : Sound->GetRadius(), Pitch, Flags, 0.f, 0.f, ViewportIndex ); // sjs
 	}
 	unguardexec;
 }

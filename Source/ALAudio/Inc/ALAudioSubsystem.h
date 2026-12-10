@@ -210,7 +210,7 @@ class ALAUDIO_API UALAudioSubsystem : public UAudioSubsystem
 	void Update( FSceneNode* SceneNode );
 	void RegisterSound( USound* Sound );
 	void UnregisterSound( USound* Sound );
-	UBOOL PlaySound( AActor* Actor, INT Id, USound* Sound, FVector Location, FLOAT Volume, FLOAT Radius, FLOAT Pitch, INT Flags, FLOAT FadeDuration, FLOAT Priority = 0.f );
+	UBOOL PlaySound( AActor* Actor, INT Id, USound* Sound, FVector Location, FLOAT Volume, FLOAT Radius, FLOAT Pitch, INT Flags, FLOAT FadeDuration, FLOAT Priority = 0.f, INT ViewportIndex = 0 );
 	UBOOL StopSound( AActor* Actor, USound* Sound );
 	
 	INT PlayMusic( FString Song, FLOAT FadeInTime );

@@ -794,7 +794,7 @@ void UALAudioSubsystem::Render( int flags ) // sjs
 //
 // UALAudioSubsystem::PlaySound
 //
-UBOOL UALAudioSubsystem::PlaySound( AActor* Actor, INT Id, USound* Sound, FVector Location, FLOAT Volume, FLOAT Radius, FLOAT Pitch, INT Flags, FLOAT FadeDuration, FLOAT InPriority )
+UBOOL UALAudioSubsystem::PlaySound( AActor* Actor, INT Id, USound* Sound, FVector Location, FLOAT Volume, FLOAT Radius, FLOAT Pitch, INT Flags, FLOAT FadeDuration, FLOAT InPriority, INT ViewportIndex )
 {
 	guard(UALAudioSubsystem::PlaySound);
 
