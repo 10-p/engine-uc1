@@ -4,6 +4,7 @@
 The disc's Default.ini/DefUser.ini (cooked as System/DefaultXbox.ini, DefUserXbox.ini) are taken as they are, with:
 - the Xbox drivers mapped to this port's (XboxDrv.XboxClient -> SDL2Drv.SDL2Client, D3DDrv -> OpenGLDrv,
   XBoxAudio.XBoxAudioSubsystem -> ALAudio.ALAudioSubsystem, XboxDrv.XboxLoadSaveManager -> Engine.LoadSaveManager);
+- [URL] Port 7777 for the game (UT2003's and UC2's port; the Xbox's 1000 is a privileged port on Linux);
 - this port's driver sections added, each set's taken from its current Default.ini (the web and Android sets
   keep their GL4ESDrv render device);
 - the [ConfigVersion] section first.
@@ -73,7 +74,8 @@ def write_set(sysdir, version, setdir):
                 new.append(l)
             lines = new
         if name == 'URL':
-            lines = [('EXEName=uc1-bin' if l.startswith('EXEName=') else l) for l in lines]
+            lines = [('EXEName=uc1-bin' if l.startswith('EXEName=') else
+                      'Port=7777' if l.startswith('Port=') else l) for l in lines]
         out.append((name, lines))
         if name == 'IpDrv.TcpNetDriver':
             out.append(('WebRTCDrv.WebRTCNetDriver', port['WebRTCDrv.WebRTCNetDriver']))
