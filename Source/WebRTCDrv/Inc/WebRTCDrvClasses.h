@@ -11,6 +11,7 @@
 
 #define AUTO_INITIALIZE_REGISTRANTS_WEBRTCDRV \
 	UWebRTCNetDriver::StaticClass(); \
-	UWebRTCConnection::StaticClass();
+	UWebRTCConnection::StaticClass(); \
+	WebRTCLan_Install();
 
 #endif // _WEBRTCDRVCLASSES_H_

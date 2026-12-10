@@ -10,7 +10,7 @@ set(SRC_FILES
   "Src/WebRTCDrv.cpp"
   "Src/WebRTCNetDriver.cpp"
   "Src/WebRTCConnection.cpp"
-  "Src/WebRTCDiscovery.cpp"
+  "Src/WebRTCLan.cpp"
 )
 
 add_library(${PROJECT_NAME} ${LIB_TYPE} ${SRC_FILES})
@@ -19,6 +19,9 @@ add_library(${PROJECT_NAME} ${LIB_TYPE} ${SRC_FILES})
 target_include_directories(${PROJECT_NAME}
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Inc ${CMAKE_SOURCE_DIR}/vendor/glue
   PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Src
+  # The AUdpLink hook table (Source/IpDrv/Inc/UdpLinkWeb.h) that Src/WebRTCLan.cpp fills in. Header only: IpDrv
+  # calls through the table, so neither library links the other.
+  PRIVATE ${CMAKE_SOURCE_DIR}/Source/IpDrv/Inc
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
