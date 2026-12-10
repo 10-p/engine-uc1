@@ -11,7 +11,7 @@ ENGINE_API FMenuPasteFunc GMenuPaste = NULL;
 // Whether the console's line takes typed characters: Console.uc's Typing state (bTyping) or the console window of
 // ExtendedConsole (state ConsoleVisible, which leaves bTyping alone). Its KeyType then takes them before a menu's.
 //
-static UBOOL ConsoleTyping( UConsole* Console )
+ENGINE_API UBOOL ConsoleTyping( UConsole* Console )
 {
 	if( !Console )
 		return 0;

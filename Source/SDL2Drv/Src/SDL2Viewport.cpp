@@ -1309,7 +1309,7 @@ BYTE USDL2Viewport::MenuPadKey( BYTE Key )
     }
     AMenu* Menu = ShownMenu( this );
     UConsole* Console = Cast<UConsole>( this->Console );
-    if( !Menu || Menu->bRawKeyboardInput || (Console && Console->bTyping) || IsVirtualKeyboard( Menu ) )
+    if( !Menu || Menu->bRawKeyboardInput || ConsoleTyping( Console ) || IsVirtualKeyboard( Menu ) )
         return IK_None;
     return GMenuPadKeys[Key];
     unguard;

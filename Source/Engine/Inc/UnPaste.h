@@ -25,6 +25,8 @@ enum EPasteTarget
 typedef UBOOL (*FMenuPasteFunc)( UViewport* Viewport, const TCHAR* Text );
 ENGINE_API extern FMenuPasteFunc GMenuPaste;
 
+// Whether the console's line takes typed characters (Console.uc's state Typing, ExtendedConsole's ConsoleVisible).
+ENGINE_API UBOOL ConsoleTyping( UConsole* Console );
 // Where a paste on Viewport would go now.
 ENGINE_API EPasteTarget PasteTarget( UViewport* Viewport );
 // Types Text there (characters the keyboard types: the client converts) and says where it went.
