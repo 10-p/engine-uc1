@@ -1354,6 +1354,8 @@ void USDL2Viewport::HandleEvent( const SDL_Event& Ev )
                 break;
             GToggleEnterHeld = 0;
         }
+        // Backspace is also a typed character (8), as on Windows: a menu's edit box erases with it.
+        const UBOOL Typed = Key == IK_Backspace && Client->Engine->Key( this, IK_Backspace, 8 );
         if( Ev.key.repeat )
         {
             // The system's key repeat: the console's typing line and the menus' text take it again; the game's
@@ -1364,7 +1366,8 @@ void USDL2Viewport::HandleEvent( const SDL_Event& Ev )
         }
         if( KeyboardClosesLostController( this, Key ) )
             break;
-        const BYTE PadKey = MenuPadKey( Key );
+        // A key an edit box typed with stays itself.
+        const BYTE PadKey = Typed ? (BYTE)IK_None : MenuPadKey( Key );
         GKeyDownAs[Key] = PadKey != IK_None ? PadKey : Key;
         if( Client->LoggingInput() && PadKey != IK_None )
             debugf( SDL2INPUT, TEXT("menu key %s -> %s"), Input->GetKeyName( (EInputKey)Key ), Input->GetKeyName( (EInputKey)PadKey ) );
