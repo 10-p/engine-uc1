@@ -1123,9 +1123,7 @@ void UActorChannel::ReplicateActor()
 	BYTE*   CompareBin = Recent.Num() ? &Recent(0) : &ActorClass->Defaults(0);
 	INT     iCount     = ClassCache->RepProperties.Num();
 	LastRep            = Actor->GetOptimizedRepList( CompareBin, &Retirement(0), Reps, Connection->PackageMap,this );
-	// Every replicated property's condition, whether or not script dirtied the actor: no class replicates natively
-	// here, so movement and the other properties C++ changes are sent through their script conditions, which test
-	// bNetDirty where UC1's replication blocks want it.
+	if( Actor->bNetDirty )
 	{
 		for( INT iField=0; iField<iCount; iField++  )
 		{

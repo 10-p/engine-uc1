@@ -158,9 +158,3 @@ void AStationaryWeapons::PostNetReceive()
 	}
 	unguard;
 }
-
-// Replication runs from the script's replication block (UActorChannel::ReplicateActor).
-INT* AStationaryWeapons::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
-{
-	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-}
