@@ -22,6 +22,7 @@ leaves out the derived `UT2003.ini` / `User.ini` so an install copy cannot shado
 | `[OpenGLDrv.OpenGLRenderDevice]` | The desktop GL renderer's options, matching GL4ESDrv's where shared: `NumAASamples=0`, `UseRenderTargets=True`, `LevelOfAnisotropy=16.0`. |
 | `[PixoDrv.PixoRenderDevice]` | The Pixomatic software renderer's options. |
 | `[ALAudio.ALAudioSubsystem]` | OpenAL Soft: `UseEAX=True` (its effects), `UseHRTF=False` (headphone virtualisation, the player's choice). |
+| `[UC1ALAudio.UC1ALAudioSubsystem]` | The audio device (`[Engine.Engine] AudioDevice`): the disc's `[XBoxAudio.XBoxAudioSubsystem]` values (`Channels`, `MusicVolume`, `SoundVolume`, `VoiceVolume`, which UC1's audio menu reads and writes, `ReverseStereo`, `UsePrecache`) and the device's own keys: `OutputDevice` (empty: the default), `WaveFile` (render to a file instead, tests), `MaxVoices`, `UseEFX` (the zones' reverb), `UseHRTF` (headphone virtualisation, the player's choice), `CueLog` (a DevSound line per sound). `Backends` stays the compiled per-platform order. |
 | `[WebRTCDrv.WebRTCNetDriver]` | The browser-to-browser net driver: downloads allowed, 1000000 rates, 120 Hz tick, 256 MB download cap. |
 | `[ufront.AutoFOV]` | Aspect-correct field of view (`AutoFOV` 0 off, 1 Hor+, 2 adaptive) and its reference aspect; the ini comments describe each key. |
 | `[ufront.Shadows]` | Pawn-shadow `CullDistance` (4800 in every set; retail 1200) and `FadeExponent` (2.0). |
@@ -80,3 +81,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 4 | `[URL] Port=7777` (the disc's 1000 is a privileged port on Linux). |
 | 5 | The keyboard and mouse bindings in `DefUser.ini`; `[SDL2Drv.SDL2Client]`'s pad, mouse and split-screen keys (`PadCursorSeconds` and `PadWalkTilt` gone) and `[SDL2Drv.MenuPadKeys]`. |
 | 6 | UT2003's PC keys in `DefUser.ini`: F1 ShowScores, F2 ShowPersonalStats, End CenterView, the mouse wheel down for the next weapon and up for the previous one. |
+| 7 | `[Engine.Engine] AudioDevice=UC1ALAudio.UC1ALAudioSubsystem` (UC1's XACT sound from the cooked banks) and its `[UC1ALAudio.UC1ALAudioSubsystem]` section: the disc's audio values and the port's device keys. |
