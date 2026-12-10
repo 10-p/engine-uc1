@@ -8,7 +8,7 @@
 set -u
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(cd "$repo/.." && pwd)
-g=${GHIDRA_HOME:-/home/ion/tools/ghidra_12.1.3_PUBLIC}
+g=${GHIDRA_HOME:-$HOME/tools/ghidra_12.1.3_PUBLIC}
 [ -x "$g/support/analyzeHeadless" ] || { echo "Ghidra not found (set GHIDRA_HOME)"; exit 2; }
 h=$work/tools/ghidra-home
 mkdir -p "$h/config" "$h/cache" "$h/data" "$h/home" "$h/tmp" "$work/analysis/ghidra/proj"
