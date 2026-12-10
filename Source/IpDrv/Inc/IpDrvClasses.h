@@ -19,14 +19,12 @@
 AUTOGENERATE_NAME(Accepted)
 AUTOGENERATE_NAME(Closed)
 AUTOGENERATE_NAME(ConnectionFailed)
-AUTOGENERATE_NAME(GetMasterServer)
 AUTOGENERATE_NAME(LogStatLine)
-AUTOGENERATE_NAME(OnPingTimeout)
 AUTOGENERATE_NAME(OnQueryFinished)
-AUTOGENERATE_NAME(OnReceivedMOTDData)
-AUTOGENERATE_NAME(OnReceivedPingInfo)
+AUTOGENERATE_NAME(OnReceivedPing)
 AUTOGENERATE_NAME(OnReceivedServer)
 AUTOGENERATE_NAME(Opened)
+AUTOGENERATE_NAME(PingServer)
 AUTOGENERATE_NAME(ReceivedBinary)
 AUTOGENERATE_NAME(ReceivedLine)
 AUTOGENERATE_NAME(ReceivedText)
@@ -60,12 +58,12 @@ struct AInternetLink_eventResolved_Parms
 class IPDRV_API AInternetLink : public AInternetInfo
 {
 public:
-    BYTE LinkMode GCC_PACK(4);
-    PTRINT Socket;
+    PTRINT Socket GCC_PACK(4);
     INT Port;
     PTRINT RemoteSocket;
     PTRINT PrivateResolveInfo;
     INT DataPending;
+    BYTE LinkMode;
     BYTE ReceiveMode;
     DECLARE_FUNCTION(execGetLocalIP);
     DECLARE_FUNCTION(execGameSpyGameName);
@@ -111,6 +109,9 @@ class IPDRV_API AUdpLink : public AInternetLink
 {
 public:
     INT BroadcastAddr GCC_PACK(4);
+    FStringNoInit LocalXSessionID;
+    FStringNoInit LocalXExchangeKey;
+    FStringNoInit LocalXHostAddr;
     DECLARE_FUNCTION(execReadBinary);
     DECLARE_FUNCTION(execReadText);
     DECLARE_FUNCTION(execSendBinary);
@@ -181,10 +182,10 @@ struct ATcpLink_eventAccepted_Parms
 class IPDRV_API ATcpLink : public AInternetLink
 {
 public:
-    BYTE LinkState GCC_PACK(4);
-    FIpAddr RemoteAddr;
-    class UClass* AcceptClass;
+    class UClass* AcceptClass GCC_PACK(4);
     TArrayNoInit<BYTE> SendFIFO;
+    FIpAddr RemoteAddr;
+    BYTE LinkState;
     DECLARE_FUNCTION(execReadBinary);
     DECLARE_FUNCTION(execReadText);
     DECLARE_FUNCTION(execSendBinary);
@@ -230,40 +231,12 @@ public:
 };
 
 
-class IPDRV_API AMasterServerGameStats : public AGameStats
-{
-public:
-    class AMasterServerUplink* Uplink GCC_PACK(4);
-    DECLARE_CLASS(AMasterServerGameStats,AGameStats,0,IpDrv)
-    NO_DEFAULT_CONSTRUCTOR(AMasterServerGameStats)
-};
-
-
-struct AMasterServerLink_eventGetMasterServer_Parms
-{
-    FString OutAddress;
-    INT OutPort;
-};
 class IPDRV_API AMasterServerLink : public AInfo
 {
 public:
     PTRINT LinkPtr GCC_PACK(4);
-    INT LANPort;
-    INT LANServerPort;
-    INT CurrentMasterServer;
-    INT MasterServerPort[5];
-    FStringNoInit MasterServerAddress[5];
     DECLARE_FUNCTION(execPoll);
-    void eventGetMasterServer(FString& OutAddress, INT& OutPort)
-    {
-        AMasterServerLink_eventGetMasterServer_Parms Parms;
-        Parms.OutAddress=OutAddress;
-        Parms.OutPort=OutPort;
-        ProcessEvent(FindFunctionChecked(IPDRV_GetMasterServer),&Parms);
-        OutAddress=Parms.OutAddress;
-        OutPort=Parms.OutPort;
-    }
-    DECLARE_CLASS(AMasterServerLink,AInfo,0|CLASS_Transient|CLASS_Config,IpDrv)
+    DECLARE_CLASS(AMasterServerLink,AInfo,0|CLASS_Transient,IpDrv)
     #include "AMasterServerLink.h"
 };
 
@@ -279,8 +252,7 @@ enum EMasterToServer
     MTS_ClientChallenge     =0,
     MTS_ClientAuthFailed    =1,
     MTS_Shutdown            =2,
-    MTS_MatchID             =3,
-    MTS_MAX                 =4,
+    MTS_MAX                 =3,
 };
 enum EServerToMaster
 {
@@ -294,126 +266,52 @@ enum EServerToMaster
 struct AMasterServerUplink_eventLogStatLine_Parms
 {
     FString StatLine;
-    BITFIELD ReturnValue;
 };
 struct AMasterServerUplink_eventRefresh_Parms
 {
 };
 struct AMasterServerUplink_eventConnectionFailed_Parms
 {
-    BITFIELD bShouldReconnect;
 };
 class IPDRV_API AMasterServerUplink : public AMasterServerLink
 {
 public:
-    FServerResponseLine ServerState GCC_PACK(4);
-    class AMasterServerGameStats* GameStats;
+    INT MasterServerPort GCC_PACK(4);
     class AUdpLink* GamespyQueryLink;
-    INT MatchID;
-    FLOAT ReconnectTime;
-    BITFIELD bReconnectPending:1 GCC_PACK(4);
-    BITFIELD DoUplink:1;
+    TArrayNoInit<FString> StatBuffer;
+    FServerResponseLine ServerState;
+    FStringNoInit MasterServerAddress;
+    BITFIELD DoUplink:1 GCC_PACK(4);
     BITFIELD UplinkToGamespy:1;
     BITFIELD SendStats:1;
     BITFIELD ServerBehindNAT:1;
-    BITFIELD DoLANBroadcast:1;
     DECLARE_FUNCTION(execLogStatLine);
     DECLARE_FUNCTION(execReconnect);
-    BITFIELD eventLogStatLine(const FString& StatLine)
+    void eventLogStatLine(const FString& StatLine)
     {
         AMasterServerUplink_eventLogStatLine_Parms Parms;
-        Parms.ReturnValue=0;
         Parms.StatLine=StatLine;
         ProcessEvent(FindFunctionChecked(IPDRV_LogStatLine),&Parms);
-        return Parms.ReturnValue;
     }
     void eventRefresh()
     {
         ProcessEvent(FindFunctionChecked(IPDRV_Refresh),NULL);
     }
-    void eventConnectionFailed(BITFIELD bShouldReconnect)
+    void eventConnectionFailed()
     {
-        AMasterServerUplink_eventConnectionFailed_Parms Parms;
-        Parms.bShouldReconnect=bShouldReconnect;
-        ProcessEvent(FindFunctionChecked(IPDRV_ConnectionFailed),&Parms);
+        ProcessEvent(FindFunctionChecked(IPDRV_ConnectionFailed),NULL);
     }
     DECLARE_CLASS(AMasterServerUplink,AMasterServerLink,0|CLASS_Transient|CLASS_Config,IpDrv)
     #include "AMasterServerUplink.h"
 };
 
-enum EPingCause
-{
-    PC_Unknown              =0,
-    PC_Clicked              =1,
-    PC_AutoPing             =2,
-    PC_LANBroadcast         =3,
-    PC_MAX                  =4,
-};
-enum EQueryInterfaceCommand
-{
-    QI_Ping                 =0,
-    QI_Rules                =1,
-    QI_Players              =2,
-    QI_RulesAndPlayers      =3,
-    QI_MAX                  =4,
-};
-
-struct AServerQueryClient_eventOnPingTimeout_Parms
-{
-    INT ListID;
-    BYTE PingCause;
-};
-struct AServerQueryClient_eventOnReceivedPingInfo_Parms
-{
-    INT ListID;
-    BYTE PingCause;
-    FServerResponseLine S;
-};
-class IPDRV_API AServerQueryClient : public AMasterServerLink
-{
-public:
-    BITFIELD bLANQuery:1 GCC_PACK(4);
-    FScriptDelegate __OnReceivedPingInfo__Delegate GCC_PACK(4);
-    FScriptDelegate __OnPingTimeout__Delegate;
-    DECLARE_FUNCTION(execCancelPings);
-    DECLARE_FUNCTION(execPingServer);
-    void delegateOnPingTimeout(INT ListID, BYTE PingCause)
-    {
-        AServerQueryClient_eventOnPingTimeout_Parms Parms;
-        Parms.ListID=ListID;
-        Parms.PingCause=PingCause;
-        ProcessDelegate(IPDRV_OnPingTimeout,&__OnPingTimeout__Delegate,&Parms);
-    }
-    void delegateOnReceivedPingInfo(INT ListID, BYTE PingCause, FServerResponseLine S)
-    {
-        AServerQueryClient_eventOnReceivedPingInfo_Parms Parms;
-        Parms.ListID=ListID;
-        Parms.PingCause=PingCause;
-        Parms.S=S;
-        ProcessDelegate(IPDRV_OnReceivedPingInfo,&__OnReceivedPingInfo__Delegate,&Parms);
-    }
-    DECLARE_CLASS(AServerQueryClient,AMasterServerLink,0|CLASS_Transient|CLASS_Config,IpDrv)
-    #include "AServerQueryClient.h"
-};
-
-enum EMOTDResponse
-{
-    MR_MOTD                 =0,
-    MR_MandatoryUpgrade     =1,
-    MR_OptionalUpgrade      =2,
-    MR_NewServer            =3,
-    MR_IniSetting           =4,
-    MR_Command              =5,
-    MR_MAX                  =6,
-};
 enum EResponseInfo
 {
     RI_AuthenticationFailed =0,
     RI_ConnectionFailed     =1,
     RI_ConnectionTimeout    =2,
     RI_Success              =3,
-    RI_MustUpgrade          =4,
-    RI_MAX                  =5,
+    RI_MAX                  =4,
 };
 enum EQueryType
 {
@@ -424,13 +322,6 @@ enum EQueryType
     QT_GreaterThan          =4,
     QT_GreaterThanEquals    =5,
     QT_MAX                  =6,
-};
-enum EClientToMaster
-{
-    CTM_Query               =0,
-    CTM_GetMOTD             =1,
-    CTM_QueryUpgrade        =2,
-    CTM_MAX                 =3,
 };
 struct IPDRV_API FQueryData
 {
@@ -444,53 +335,64 @@ struct IPDRV_API FQueryData
 };
 
 
-struct AMasterServerClient_eventOnReceivedMOTDData_Parms
-{
-    BYTE Command;
-    FString Value;
-};
 struct AMasterServerClient_eventOnReceivedServer_Parms
 {
+    FServerResponseLine S;
+};
+struct AMasterServerClient_eventOnReceivedPing_Parms
+{
+    INT ServerID;
     FServerResponseLine S;
 };
 struct AMasterServerClient_eventOnQueryFinished_Parms
 {
     BYTE ResponseInfo;
-    INT Info;
 };
-class IPDRV_API AMasterServerClient : public AServerQueryClient
+struct AMasterServerClient_eventPingServer_Parms
+{
+    INT ServerID;
+    FString IP;
+    INT Port;
+};
+class IPDRV_API AMasterServerClient : public AMasterServerLink
 {
 public:
-    PTRINT MSLinkPtr GCC_PACK(4);
+    INT ResultCount GCC_PACK(4);
     TArrayNoInit<FQueryData> Query;
-    INT ResultCount;
     FScriptDelegate __OnQueryFinished__Delegate;
+    FScriptDelegate __OnReceivedPing__Delegate;
     FScriptDelegate __OnReceivedServer__Delegate;
-    FScriptDelegate __OnReceivedMOTDData__Delegate;
-    DECLARE_FUNCTION(execLaunchAutoUpdate);
+    DECLARE_FUNCTION(execPingServer);
     DECLARE_FUNCTION(execStop);
     DECLARE_FUNCTION(execStartQuery);
-    void delegateOnReceivedMOTDData(BYTE Command, const FString& Value)
-    {
-        AMasterServerClient_eventOnReceivedMOTDData_Parms Parms;
-        Parms.Command=Command;
-        Parms.Value=Value;
-        ProcessDelegate(IPDRV_OnReceivedMOTDData,&__OnReceivedMOTDData__Delegate,&Parms);
-    }
     void delegateOnReceivedServer(FServerResponseLine S)
     {
         AMasterServerClient_eventOnReceivedServer_Parms Parms;
         Parms.S=S;
         ProcessDelegate(IPDRV_OnReceivedServer,&__OnReceivedServer__Delegate,&Parms);
     }
-    void delegateOnQueryFinished(BYTE ResponseInfo, INT Info)
+    void delegateOnReceivedPing(INT ServerID, FServerResponseLine S)
+    {
+        AMasterServerClient_eventOnReceivedPing_Parms Parms;
+        Parms.ServerID=ServerID;
+        Parms.S=S;
+        ProcessDelegate(IPDRV_OnReceivedPing,&__OnReceivedPing__Delegate,&Parms);
+    }
+    void delegateOnQueryFinished(BYTE ResponseInfo)
     {
         AMasterServerClient_eventOnQueryFinished_Parms Parms;
         Parms.ResponseInfo=ResponseInfo;
-        Parms.Info=Info;
         ProcessDelegate(IPDRV_OnQueryFinished,&__OnQueryFinished__Delegate,&Parms);
     }
-    DECLARE_CLASS(AMasterServerClient,AServerQueryClient,0|CLASS_Transient|CLASS_Config,IpDrv)
+    void eventPingServer(INT ServerID, const FString& IP, INT Port)
+    {
+        AMasterServerClient_eventPingServer_Parms Parms;
+        Parms.ServerID=ServerID;
+        Parms.IP=IP;
+        Parms.Port=Port;
+        ProcessEvent(FindFunctionChecked(IPDRV_PingServer),&Parms);
+    }
+    DECLARE_CLASS(AMasterServerClient,AMasterServerLink,0|CLASS_Transient,IpDrv)
     #include "AMasterServerClient.h"
 };
 
@@ -522,11 +424,9 @@ AUTOGENERATE_FUNCTION(ATcpLink,-1,execBindPort);
 AUTOGENERATE_FUNCTION(AMasterServerUplink,-1,execLogStatLine);
 AUTOGENERATE_FUNCTION(AMasterServerUplink,-1,execReconnect);
 AUTOGENERATE_FUNCTION(AMasterServerLink,-1,execPoll);
-AUTOGENERATE_FUNCTION(AMasterServerClient,-1,execLaunchAutoUpdate);
+AUTOGENERATE_FUNCTION(AMasterServerClient,-1,execPingServer);
 AUTOGENERATE_FUNCTION(AMasterServerClient,-1,execStop);
 AUTOGENERATE_FUNCTION(AMasterServerClient,-1,execStartQuery);
-AUTOGENERATE_FUNCTION(AServerQueryClient,-1,execCancelPings);
-AUTOGENERATE_FUNCTION(AServerQueryClient,-1,execPingServer);
 
 #ifndef NAMES_ONLY
 #undef AUTOGENERATE_NAME
@@ -544,11 +444,9 @@ AUTOGENERATE_FUNCTION(AServerQueryClient,-1,execPingServer);
 DECLARE_NATIVE_TYPE(IpDrv,AUdpLink);
 DECLARE_NATIVE_TYPE(IpDrv,AInternetLink);
 DECLARE_NATIVE_TYPE(IpDrv,ATcpLink);
-DECLARE_NATIVE_TYPE(IpDrv,AMasterServerGameStats);
 DECLARE_NATIVE_TYPE(IpDrv,AMasterServerUplink);
 DECLARE_NATIVE_TYPE(IpDrv,AMasterServerLink);
 DECLARE_NATIVE_TYPE(IpDrv,AMasterServerClient);
-DECLARE_NATIVE_TYPE(IpDrv,AServerQueryClient);
 
 #define AUTO_INITIALIZE_REGISTRANTS_IPDRV \
 	AUdpLink::StaticClass(); \
@@ -561,15 +459,12 @@ DECLARE_NATIVE_TYPE(IpDrv,AServerQueryClient);
 	UTcpipConnection::StaticClass(); \
 	ATcpLink::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindIpDrvATcpLinkNative; \
-	AMasterServerGameStats::StaticClass(); \
 	AMasterServerUplink::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindIpDrvAMasterServerUplinkNative; \
 	AMasterServerLink::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindIpDrvAMasterServerLinkNative; \
 	AMasterServerClient::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindIpDrvAMasterServerClientNative; \
-	AServerQueryClient::StaticClass(); \
-	GNativeLookupFuncs[Lookup++] = &FindIpDrvAServerQueryClientNative; \
 	UHTTPDownload::StaticClass(); \
 
 #endif // IpDrv_NATIVE_DEFS
@@ -633,20 +528,12 @@ IMPLEMENT_NATIVE_HANDLER(IpDrv,AMasterServerLink);
 
 NATIVE_INFO(AMasterServerClient) GIpDrvAMasterServerClientNatives[] = 
 { 
-	MAP_NATIVE(AMasterServerClient,execLaunchAutoUpdate)
+	MAP_NATIVE(AMasterServerClient,execPingServer)
 	MAP_NATIVE(AMasterServerClient,execStop)
 	MAP_NATIVE(AMasterServerClient,execStartQuery)
 	{NULL,NULL}
 };
 IMPLEMENT_NATIVE_HANDLER(IpDrv,AMasterServerClient);
-
-NATIVE_INFO(AServerQueryClient) GIpDrvAServerQueryClientNatives[] = 
-{ 
-	MAP_NATIVE(AServerQueryClient,execCancelPings)
-	MAP_NATIVE(AServerQueryClient,execPingServer)
-	{NULL,NULL}
-};
-IMPLEMENT_NATIVE_HANDLER(IpDrv,AServerQueryClient);
 
 #endif // NATIVES_ONLY
 #endif // __STATIC_LINK

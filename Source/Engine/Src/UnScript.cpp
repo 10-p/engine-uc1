@@ -16,22 +16,6 @@ Revision history:
 #include "xForceFeedback.h" // jdf
 
 
-void AActor::execDebugClock( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execDebugClock);
-	P_FINISH;
-	clock(GStats.DWORDStats(GEngineStats.STATS_Game_ScriptDebugTime));
-	unguard;
-}
-
-void AActor::execDebugUnclock( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execDebugUnclock);
-	P_FINISH;
-	unclock(GStats.DWORDStats(GEngineStats.STATS_Game_ScriptDebugTime));
-	unguard;
-}
-
 // 
 // Generalize animation retrieval to work for both skeletal meshes (animation sits in Actor->SkelAnim->AnimSeqs) and
 // classic meshes (Mesh->AnimSeqs) For backwards compatibility....
@@ -259,18 +243,6 @@ void APlayerController::execGetPlayerNetworkAddress( FFrame& Stack, RESULT_DECL 
 }
 
 
-void APlayerController::execGetServerNetworkAddress( FFrame& Stack, RESULT_DECL )
-{
-	guard(APlayerController::execGetPlayerNetworkAddress);
-	P_FINISH;
-
-	if( GetLevel() && GetLevel()->NetDriver && GetLevel()->NetDriver->ServerConnection )
-		*(FString*)Result = GetLevel()->NetDriver->ServerConnection->LowLevelGetRemoteAddress();
-	else
-		*(FString*)Result = TEXT("");
-	unguard;
-}
-
 
 void APlayerController::execCopyToClipboard( FFrame& Stack, RESULT_DECL )
 {
@@ -290,18 +262,6 @@ void APlayerController::execPasteFromClipboard( FFrame& Stack, RESULT_DECL )
 	unguard;
 }
 
-void ALevelInfo::execDetailChange( FFrame& Stack, RESULT_DECL )
-{
-	guard(ALevelInfo::execDetailChange);
-
-	P_GET_BYTE(NewDetailMode);
-	P_FINISH;
-
-	XLevel->DetailChange((EDetailMode)NewDetailMode);
-
-	unguard;
-}
-
 void ALevelInfo::execGetLocalURL( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(ALevelInfo::execGetLocalURL);
@@ -309,20 +269,6 @@ void ALevelInfo::execGetLocalURL( FFrame& Stack, RESULT_DECL )
 	P_FINISH;
 
 	*(FString*)Result = GetLevel()->URL.String();
-
-	unguardexecSlow;
-}
-
-void ALevelInfo::execIsDemoBuild( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(ALevelInfo::execIsDemoBuild);
-	P_FINISH;
-
-#if DEMOVERSION
-	*(UBOOL*)Result = 1;
-#else
-	*(UBOOL*)Result = 0;
-#endif
 
 	unguardexecSlow;
 }
@@ -336,24 +282,6 @@ void ALevelInfo::execGetAddressURL( FFrame& Stack, RESULT_DECL )
 	*(FString*)Result = FString::Printf( TEXT("%s:%i"), *GetLevel()->URL.Host, GetLevel()->URL.Port );
 
 	unguardexecSlow;
-}
-
-void ALevelInfo::execIsEntry( FFrame& Stack, RESULT_DECL )
-{
-	guard(ALevelInfo::execIsEntry);
-	P_FINISH;
-
-	*(UBOOL*)Result = 0;
-
-	if(!XLevel || !XLevel->Engine)
-		return;
-
-	UGameEngine* GameEngine = Cast<UGameEngine>(XLevel->Engine);
-
-	if( GameEngine &&  ( GameEngine->GLevel == GameEngine->GEntry ) )
-		*(UBOOL*)Result = 1;
-
-	unguard;
 }
 
 ///////////////////////////
@@ -765,21 +693,6 @@ void AActor::execLinkMesh( FFrame& Stack, RESULT_DECL )
 		APawn *P = Cast<APawn>(this);
 		if ( P && (P->HeadScale != 1.f) )
 			P->eventSetHeadScale(P->HeadScale);
-	}
-	unguardexecSlow;
-}
-
-void AActor::execBoneRefresh( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execBoneRefresh);	
-	P_FINISH;		
-	if( Mesh && Mesh->IsA(USkeletalMesh::StaticClass()) )
-	{
-		((USkeletalMeshInstance*)Mesh->MeshGetInstance(this))->ForceBoneRefresh();
-	}		
-	else
-	{
-		debugf(TEXT("Actor %s has no valid skeletal mesh yet !!!"),this->GetName()); //#SKEL
 	}
 	unguardexecSlow;
 }
@@ -1513,6 +1426,8 @@ void AActor::execStopAllMusic( FFrame& Stack, RESULT_DECL )
 	unguardexecSlow;
 }
 
+// TU 0x00177e40: UC1 adds SuppressInstigator (the instigator's own player does not hear it), and a zero radius is
+// the sound's own.
 void AActor::execPlaySound( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execPlaySound);
@@ -1525,13 +1440,14 @@ void AActor::execPlaySound( FFrame& Stack, RESULT_DECL )
 	P_GET_FLOAT_OPTX(Radius,TransientSoundRadius);
 	P_GET_FLOAT_OPTX(Pitch,1.0f);
 	P_GET_UBOOL_OPTX(Attenuate,1);
+	P_GET_UBOOL_OPTX(SuppressInstigator,0);
 	P_FINISH;
 
 	if( !Sound )
 		return;
 
-    if ( Radius == 0.0f ) // sjs
-        Radius = Sound->GetRadius() * 0.15f; //!!vogel: FUDGE HACK 
+    if ( Radius == 0.0f )
+        Radius = Sound->GetRadius();
 
 	if ( Instigator && ((Instigator == this) || (Instigator == Owner)) )
 		Volume *= Instigator->SoundDampening;
@@ -1563,11 +1479,12 @@ void AActor::execPlaySound( FFrame& Stack, RESULT_DECL )
 	}
 	else
 	{
-		// Propagate to all player actors.
+		// Propagate to the players, and to every controller but the instigator's.
+		AController* InstigatorController = Instigator ? Instigator->Controller : NULL;
 		for( AController* Hearer=Level->ControllerList; Hearer; Hearer=Hearer->nextController )
 		{
-			if( Hearer->bIsPlayer )
-				Hearer->CheckHearSound(this, Id, Sound, Parameters, Radius ? Radius : Sound->GetRadius(), Attenuate ); // sjs
+			if( (Hearer->bIsPlayer && !SuppressInstigator) || !InstigatorController || InstigatorController != Hearer )
+				Hearer->CheckHearSound(this, Id, Sound, Parameters, Radius ? Radius : Sound->GetRadius(), Attenuate );
 		}
 	}
 	unguardexecSlow;
@@ -1670,19 +1587,19 @@ void APlayerController::execLeaveVoiceChat( FFrame& Stack, RESULT_DECL )
 	unguardexec;
 }
 
+// native function ChangeVoiceChatter( XboxAddr xbAddr, int PortNo, bool Add ): an Xbox voice peer (TU 0x0017d3a0).
 void APlayerController::execChangeVoiceChatter( FFrame& Stack, RESULT_DECL )
 {
-	guard(AActor::execLeaveVoiceChat);
+	guard(APlayerController::execChangeVoiceChatter);
 
-	P_GET_INT(IpAddr);
-	P_GET_INT(Handle);
+	P_GET_STRUCT(FXboxAddr,xbAddr);
+	P_GET_INT(PortNo);
 	P_GET_UBOOL(Add);
 
 	P_FINISH;
-	
-	if( GetLevel()->Engine->Audio )
-		GetLevel()->Engine->Audio->ChangeVoiceChatter( IpAddr, Handle, Add );
-		
+
+	UC1_NOT_PORTED( 0x0017d3a0, TEXT("APlayerController::execChangeVoiceChatter (Xbox voice)") );
+
 	unguardexec;
 }
 
@@ -1767,28 +1684,10 @@ void AActor::execSetRelativeRotation( FFrame& Stack, RESULT_DECL )
 	{
 		if ( Base )
 		{
-			if(bHardAttach && !bBlockActors && !bBlockPlayers)
-			{
-				FVector currentRelLoc;
-				currentRelLoc.X = HardRelMatrix.M[3][0];
-				currentRelLoc.Y = HardRelMatrix.M[3][1];
-				currentRelLoc.Z = HardRelMatrix.M[3][2];
-	
-				// We make a new HardRelMatrix using the new rotation and the existing position.
-				HardRelMatrix = FRotationMatrix(NewRotation) * FTranslationMatrix(currentRelLoc);
-
-				// Work out what the new chile rotation is
-				FMatrix BaseTM = FRotationMatrix(Base->Rotation) * FTranslationMatrix(Base->Location);
-				FMatrix NewWorldTM = HardRelMatrix * BaseTM;
-				NewRotation = (GMath.UnitCoords * NewWorldTM.Coords()).OrthoRotation();
-			}
-			else
-			{
-				FCoords Coords = GMath.UnitCoords / Base->Rotation;
-				FCoords PartCoords = GMath.UnitCoords / NewRotation;
-				PartCoords = PartCoords * Coords.Transpose();
-				NewRotation = PartCoords.OrthoRotation();
-			}
+			FCoords Coords = GMath.UnitCoords / Base->Rotation;
+			FCoords PartCoords = GMath.UnitCoords / NewRotation;
+			PartCoords = PartCoords * Coords.Transpose();
+			NewRotation = PartCoords.OrthoRotation();
 		}
 		FCheckResult Hit(1.0f);
 		*(DWORD*)Result = GetLevel()->MoveActor( this, FVector(0,0,0), NewRotation, Hit );
@@ -2940,22 +2839,6 @@ void AActor::execGetRenderBoundingSphere(FFrame& Stack,RESULT_DECL)
 //
 //	AActor::execDrawDebugLine
 //
-
-void AActor::execDrawDebugLine(FFrame& Stack,RESULT_DECL)
-{
-	guard(AActor::execDrawDebugLine);
-
-	P_GET_VECTOR(LineStart);
-	P_GET_VECTOR(LineEnd);
-	P_GET_BYTE(R);
-	P_GET_BYTE(G);
-	P_GET_BYTE(B);
-	P_FINISH;
-
-	GTempLineBatcher->AddLine(LineStart, LineEnd, FColor(R, G, B));
-
-	unguard;
-}
 
 // jdf ---
 

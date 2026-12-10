@@ -1108,14 +1108,12 @@ UBOOL FLevelSceneNode::FilterActor(AActor* Actor)
 				return 1;
 			else if(Actor->bHidden)
 				return 0;
-			else if ( Actor->bOnlyDrawIfAttached && !Actor->Base )
-				return 0;
 
 			if ( Actor->IsOwnedBy(ViewActor) ? (Actor->bOwnerNoSee && !Viewport->Actor->bBehindView) : Actor->bOnlyOwnerSee )
 				return 0;
 		}
 
-		if((Actor->bHighDetail && Actor->Level->DetailMode == DM_Low) || (Actor->bSuperHighDetail && Actor->Level->DetailMode != DM_SuperHigh))
+		if(Actor->bHighDetail && !Actor->Level->bHighDetailMode)
 			return 0;
 	}
 	else
@@ -1161,10 +1159,10 @@ UBOOL FLevelSceneNode::FilterProjector(AProjector* Actor)
         return 0;
     }
 
-	if((Actor->bHighDetail && Actor->Level->DetailMode == DM_Low) || (Actor->bSuperHighDetail && Actor->Level->DetailMode != DM_SuperHigh))
+	if(Actor->bHighDetail && !Actor->Level->bHighDetailMode)
 		return 0;
 
-	if( GIsPixomatic && (Actor->bHighDetail || Actor->bSuperHighDetail) )
+	if( GIsPixomatic && Actor->bHighDetail )
 		return 0;
 
 	return 1;

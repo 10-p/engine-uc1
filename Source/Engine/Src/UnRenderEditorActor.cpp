@@ -238,42 +238,12 @@ void AKConstraint::RenderEditorSelected(FLevelSceneNode* SceneNode,FRenderInterf
 		{
 			FVector endLocation = KConstraintActor1->Location;			
 
-			// If we are connected to a named bone, draw the line to inidcate this.
-			if(	KConstraintBone1 != NAME_None &&
-				KConstraintActor1->MeshInstance && 
-				KConstraintActor1->MeshInstance->IsA(USkeletalMeshInstance::StaticClass()) )
-			{
-				USkeletalMeshInstance* inst = Cast<USkeletalMeshInstance>(KConstraintActor1->MeshInstance);
-				INT boneIx = inst->MatchRefBone(KConstraintBone1);
-				
-				if(boneIx != INDEX_NONE)
-				{
-					FCoords boneCoords = inst->GetBoneCoords(boneIx);
-					endLocation = boneCoords.Origin;
-				}
-			}
-
 			LineBatcher.DrawLine( Location, endLocation, Engine->C_ConstraintLine );
 		}
 
 		if(KConstraintActor2)
 		{
 			FVector endLocation = KConstraintActor2->Location;			
-
-			// If we are connected to a named bone, draw the line to inidcate this.
-			if(	KConstraintBone2 != NAME_None &&
-				KConstraintActor2->MeshInstance && 
-				KConstraintActor2->MeshInstance->IsA(USkeletalMeshInstance::StaticClass()) )
-			{
-				USkeletalMeshInstance* inst = Cast<USkeletalMeshInstance>(KConstraintActor2->MeshInstance);
-				INT boneIx = inst->MatchRefBone(KConstraintBone2);
-
-				if(boneIx != INDEX_NONE)
-				{
-					FCoords boneCoords = inst->GetBoneCoords(boneIx);
-					endLocation = boneCoords.Origin;
-				}
-			}
 
 			LineBatcher.DrawLine( Location, endLocation, Engine->C_ConstraintLine );
 		}

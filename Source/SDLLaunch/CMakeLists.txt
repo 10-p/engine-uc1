@@ -69,13 +69,13 @@ endif()
 if(EMSCRIPTEN)
   # The web stack: SDL2 + GL4ES + WebRTC (no OpenGLDrv: no desktop GL in a browser).
   set(LINK_PACKAGES
-    Engine Core Fire IpDrv WebRTCDrv UWeb XGame XInterface
+    Engine Core Fire IpDrv WebRTCDrv XGame XInterface
     GL4ESDrv ALAudio
     zlib ogg vorbis
   )
 else()
   # Native/Windows: every render driver this configure enabled links in; the choice is made at runtime.
-  set(LINK_PACKAGES Engine Core Fire IpDrv UWeb XGame XInterface)
+  set(LINK_PACKAGES Engine Core Fire IpDrv XGame XInterface)
   if(UE_HAS_OPENGLDRV)
     list(APPEND LINK_PACKAGES OpenGLDrv)
   endif()

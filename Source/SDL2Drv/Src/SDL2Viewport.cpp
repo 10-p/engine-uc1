@@ -387,7 +387,7 @@ static FLOAT               GPadStickX    = 0.f;    // the left stick as read, -1
 static FLOAT               GPadStickY    = 0.f;
 static FLOAT               GPadLastMoveX = 0.f;
 static FLOAT               GPadLastMoveY = 0.f;
-static FLOAT               GPadYaw       = 0.f;    // right stick -> IK_JoyV / IK_JoySlider1
+static FLOAT               GPadYaw       = 0.f;    // right stick -> IK_JoyU / IK_JoyV
 static FLOAT               GPadPitch     = 0.f;
 static FLOAT               GPadLastYaw   = 0.f;
 static FLOAT               GPadLastPitch = 0.f;
@@ -715,8 +715,6 @@ UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
             else if( !RenDev->SetRes( this, DeviceX, DeviceY, Fullscreen || FullscreenOnly, ColorBytes ) )
                 EndFullscreen();
 
-            if ( GUIController )
-                GUIController->ResolutionChanged( Borderless ? SizeX : X, Borderless ? SizeY : Y );
         }
         return 1;
     }
@@ -923,11 +921,7 @@ UBOOL USDL2Viewport::TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY
         if( RenDev->SetRes( this, NewX, NewY, Fullscreen | FullscreenOnly, ColorBytes ) )
         {
             if( GIsRunning )
-                Actor->GetLevel()->DetailChange(
-                    RenDev->SuperHighDetailActors ? DM_SuperHigh :
-                    RenDev->HighDetailActors ? DM_High :
-                    DM_Low
-                    );
+                Actor->GetLevel()->DetailChange( RenDev->HighDetailActors );
         }
         else
         {
@@ -940,11 +934,6 @@ UBOOL USDL2Viewport::TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY
 
     if( !GIsEditor )
     {
-        if ( GUIController )
-        {
-            GUIController->ResetInput();
-            GUIController->ResolutionChanged(SizeX,SizeY);
-        }
         if ( Input )
             Input->ResetInput();
     }
@@ -970,12 +959,6 @@ void USDL2Viewport::EndFullscreen()
         RenDev->SetRes( this, INDEX_NONE, INDEX_NONE, FullscreenOnly );
     }
     UpdateWindowFrame();
-
-    if ( GUIController )
-    {
-        GUIController->ResetInput();
-        GUIController->ResolutionChanged(SizeX, SizeY);
-    }
 
     if ( Input )
         Input->ResetInput();
@@ -1431,7 +1414,8 @@ void USDL2Viewport::MovePadCursor( FLOAT X, FLOAT Y, FLOAT DeltaSeconds )
 void USDL2Viewport::UpdatePadCursor()
 {
     guard(USDL2Viewport::UpdatePadCursor);
-    const UBOOL Shown = GPadCursor && GUIController && GUIController->bActive;
+    // UC1's menus (AMenuBase) have no pad cursor: the pad drives them through their own key handling.
+    const UBOOL Shown = 0;
     if( Shown != bPadCursor )
     {
         bPadCursor = Shown;
@@ -1469,8 +1453,9 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
     // left stick move the cursor and do the buttons give their menu keys (PadMenu), and not while a key-binding page
     // waits for a pad key as it is (RequiresRawJoystick). In play, and while the mouse has the cursor, every pad
     // control gives its game key.
-    const UBOOL Menu = GUIController && GUIController->bActive;
-    const UBOOL PadMenu = Menu && !GUIController->RequiresRawJoystick();
+    // UC1's menus take the pad's game keys (no pad cursor).
+    const UBOOL Menu = 0;
+    const UBOOL PadMenu = 0;
 
     if( InputTest )
         InputTest->Tick( this );
@@ -1805,8 +1790,8 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
         GPadStickY = Clamp( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_LEFTY ) * Scale, -1.f, 1.f );
         GPadMoveX = PadAxis( GPadStickX );  // -> IK_JoyX (strafe)
         GPadMoveY = PadAxis( GPadStickY );  // -> IK_JoyY (move)
-        GPadYaw   = PadAxis( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_RIGHTX ) * Scale ); // -> IK_JoyV (turn)
-        GPadPitch = PadAxis( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_RIGHTY ) * Scale ); // -> IK_JoySlider1
+        GPadYaw   = PadAxis( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_RIGHTX ) * Scale ); // -> IK_JoyU (turn)
+        GPadPitch = PadAxis( SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_RIGHTY ) * Scale ); // -> IK_JoyV (look)
         const UBOOL RT = SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT ) * Scale > GPadTriggerPress;
         const UBOOL LT = SDL_GameControllerGetAxis( GPad, SDL_CONTROLLER_AXIS_TRIGGERLEFT ) * Scale > GPadTriggerPress;
         if( Menu && ((RT && GPadRT == IK_None) || (LT && GPadLT == IK_None)) )
@@ -1873,9 +1858,9 @@ void USDL2Viewport::UpdateInput( UBOOL Reset, FLOAT DeltaSeconds )
     if( GPadMoveY != 0.f || GPadLastMoveY != 0.f )
         CauseInputEvent( IK_JoyY, IST_Axis, GPadMoveY * GPadMoveFactor * DeltaSeconds );
     if( GPadYaw != 0.f || GPadLastYaw != 0.f )
-        CauseInputEvent( IK_JoyV, IST_Axis, GPadYaw * GPadLookFactor * DeltaSeconds );
+        CauseInputEvent( IK_JoyU, IST_Axis, GPadYaw * GPadLookFactor * DeltaSeconds );
     if( GPadPitch != 0.f || GPadLastPitch != 0.f )
-        CauseInputEvent( IK_JoySlider1, IST_Axis, -GPadPitch * GPadLookFactor * DeltaSeconds );  // stick up = look up
+        CauseInputEvent( IK_JoyV, IST_Axis, -GPadPitch * GPadLookFactor * DeltaSeconds );  // stick up = look up
     GPadLastMoveX = GPadMoveX;
     GPadLastMoveY = GPadMoveY;
     GPadLastYaw   = GPadYaw;

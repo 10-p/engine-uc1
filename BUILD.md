@@ -448,7 +448,7 @@ DM-Antalus); `rate.py` gives the turn rate, the speed, the move direction and th
 
 | Dir | What |
 |---|---|
-| `Source/` | the engine C++: Core, Engine, Fire, IpDrv, XGame, XInterface, UWeb, ALAudio, the render/viewport/net drivers, the `SDLLaunch`/`UCC` launchers (plus Epic's Windows/editor code the build does not compile) |
+| `Source/` | the engine C++: Core, Engine, Fire, IpDrv, XGame, XInterface, ALAudio, the render/viewport/net drivers, the `SDLLaunch`/`UCC` launchers (plus Epic's Windows/editor code the build does not compile) |
 | `Thirdparty/` | zlib, Vorbis, the OpenAL headers, Pixomatic (the closed library, vendored on purpose), `metoolkit_dummy` (Epic's stub Karma libraries; the build does not use them) |
 | `Engine/Config/` | the tracked inis: the native set, `android/` (the set the APK installs) and `web/`, the set the web link embeds ([Engine/Config/README.md](Engine/Config/README.md)) |
 | `vendor/glue/` | the ABI header and shims the web build bakes in |

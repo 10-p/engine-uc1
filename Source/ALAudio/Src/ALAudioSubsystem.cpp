@@ -1086,7 +1086,7 @@ INT UALAudioSubsystem::PlayMusic( FString Song, FLOAT FadeInTime )
 	// Start music.
 	if ( Song != TEXT("") )
 	{
-		FLOAT Volume = Min(Viewport->Actor->Level->MusicVolumeOverride,1.f) * SoundVolume;
+		FLOAT Volume = -1.f; // UC1's LevelInfo has no MusicVolumeOverride
 		if( Volume < 0 )
 			Volume = MusicVolume;
 

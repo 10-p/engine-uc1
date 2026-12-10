@@ -80,16 +80,6 @@ int UInteractionMaster::MasterProcessKeyType(EInputKey iKey, TCHAR Unicode)
 		return 1;
 	
 
-	// Do all Native Globals
-
-	for (INT i=0; i < GlobalInteractions.Num(); i++)
-	{
-		if ( (GlobalInteractions(i)->bNativeEvents) && (GlobalInteractions(i)->bActive) )
-		{
-			if ( GlobalInteractions(i)->NativeKeyType(tiKey,FString::Printf(TEXT("%c"), Unicode)) )
-				return 1;
-		}
-	}
 
 	// Then all Viewports
 
@@ -118,16 +108,6 @@ int UInteractionMaster::MasterProcessKeyEvent(EInputKey iKey, EInputAction State
 	if ( eventProcess_KeyEvent( GlobalInteractions, tiKey, tState, Delta) )
 		return 1;
 
-	// Do all Native Globals
-
-	for (INT i=0; i < GlobalInteractions.Num(); i++)
-	{
-		if ( (GlobalInteractions(i)->bNativeEvents) && (GlobalInteractions(i)->bActive) )
-		{
-			if ( GlobalInteractions(i)->NativeKeyEvent(tiKey, tState, Delta) )
-				return 1;
-		}
-	}
 
 	// Then all Viewports
 
@@ -152,15 +132,6 @@ void UInteractionMaster::MasterProcessTick(float DeltaTime)
 	
 	eventProcess_Tick( GlobalInteractions, DeltaTime );
 	
-	// Do all Native Globals
-
-	for (INT i=0; i < GlobalInteractions.Num(); i++)
-	{
-		if ( (GlobalInteractions(i)->bNativeEvents) && (GlobalInteractions(i)->bRequiresTick) )
-		{
-			GlobalInteractions(i)->NativeTick(DeltaTime);
-		}
-	}
 
 	// Then all Viewports
 
@@ -181,13 +152,6 @@ void UInteractionMaster::MasterProcessPreRender(UCanvas* Canvas)
 	for( INT i=0; i<Client->Viewports.Num(); i++ )
 		eventProcess_PreRender( Client->Viewports(i)->LocalInteractions, Canvas  );
 
-	// Do all Native Globals
-
-	for (INT i=0; i < GlobalInteractions.Num(); i++)
-	{
-		if ( (GlobalInteractions(i)->bNativeEvents) && (GlobalInteractions(i)->bVisible) )
-			GlobalInteractions(i)->NativePreRender(Canvas);
-	}
 
 
 	eventProcess_PreRender( GlobalInteractions, Canvas );
@@ -202,16 +166,6 @@ void UInteractionMaster::MasterProcessPostRender(UCanvas* Canvas)
 
 	for( INT i=0; i<Client->Viewports.Num(); i++ )
 		eventProcess_PostRender( Client->Viewports(i)->LocalInteractions, Canvas );
-
-	// Do all Natives
-
-	for (INT i=0; i < GlobalInteractions.Num(); i++)
-	{
-		if ( (GlobalInteractions(i)->bNativeEvents) && (GlobalInteractions(i)->bVisible) )
-		{
-			GlobalInteractions(i)->NativePostRender(Canvas);
-		}
-	}
 
 	eventProcess_PostRender( GlobalInteractions, Canvas );
 
@@ -231,15 +185,6 @@ void UInteractionMaster::MasterProcessMessage(const FString& Msg, FLOAT MsgLife)
 	for( INT i=0; i<Client->Viewports.Num(); i++ )
 		eventProcess_Message( Msg, MsgLife, Client->Viewports(i)->LocalInteractions );
 
-	// Handle Natives
-
-	for (INT i=0; i < GlobalInteractions.Num(); i++)
-	{
-		if (GlobalInteractions(i)->bNativeEvents) 
-		{
-			GlobalInteractions(i)->NativeMessage(Msg, MsgLife);
-		}
-	}
 
 	unguard;	
 }

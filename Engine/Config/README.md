@@ -73,3 +73,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | Version | What a player on the version before lacks |
 |---------|-------------------------------------------|
 | 1 | The defaults when the number was introduced: a live ini without the section may lack any of them. |
+| 2 | UC1's defaults: the disc's `Default.ini` and `DefUser.ini` with the Xbox drivers mapped to this port's (`tools/dev/mkinis-uc1.py`). |

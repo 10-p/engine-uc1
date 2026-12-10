@@ -23,42 +23,86 @@
 class XGAME_API AAimedAttachment : public AActor
 {
 public:
-    FVector BaseOffset GCC_PACK(4);
+    FLOAT DownwardBias GCC_PACK(4);
+    FVector BaseOffset;
     FVector AimedOffset;
-    FLOAT DownwardBias;
     DECLARE_CLASS(AAimedAttachment,AActor,0,XGame)
     #include "AAimedAttachment.h"
 };
 
-
-class XGAME_API USpeciesType : public UObject
+enum EINTPresets
 {
-public:
-    FStringNoInit MaleVoice GCC_PACK(4);
-    FStringNoInit FemaleVoice;
-    FStringNoInit GibGroup;
-    FStringNoInit MaleRagSkelName;
-    FStringNoInit FemaleRagSkelName;
-    FStringNoInit FemaleSkeleton;
-    FStringNoInit MaleSkeleton;
-    FStringNoInit MaleSoundGroup;
-    FStringNoInit FemaleSoundGroup;
-    FStringNoInit PawnClassName;
-    FStringNoInit SpeciesName;
-    INT RaceNum;
-    FLOAT AirControl;
-    FLOAT GroundSpeed;
-    FLOAT WaterSpeed;
-    FLOAT JumpZ;
-    FLOAT ReceivedDamageScaling;
-    FLOAT DamageScaling;
-    FLOAT AccelRate;
-    FLOAT WalkingPct;
-    FLOAT CrouchedPct;
-    FLOAT DodgeSpeedFactor;
-    FLOAT DodgeSpeedZ;
-    DECLARE_CLASS(USpeciesType,UObject,0,XGame)
-    NO_DEFAULT_CONSTRUCTOR(USpeciesType)
+    EIP_L1                  =0,
+    EIP_L123                =1,
+    EIP_L1AndExt            =2,
+    EIP_L123AndExt          =3,
+    EIP_MAX                 =4,
+};
+enum ESpecies
+{
+    SPECIES_Alien           =0,
+    SPECIES_Bot             =1,
+    SPECIES_Egypt           =2,
+    SPECIES_Jugg            =3,
+    SPECIES_Merc            =4,
+    SPECIES_Night           =5,
+    SPECIES_None            =6,
+    SPECIES_MAX             =7,
+};
+enum EWepAffinityType
+{
+    WepAff_Damage           =0,
+    WepAff_Ammo             =1,
+    WepAff_FireRate         =2,
+    WepAff_Accuracy         =3,
+    WepAff_MAX              =4,
+};
+struct XGAME_API FGameTypeRecord
+{
+    FStringNoInit GameName;
+    FStringNoInit ClassName;
+    FStringNoInit MapPrefix;
+    FStringNoInit Acronym;
+    FStringNoInit MapListType;
+    FStringNoInit ScreenshotName;
+    class UMaterial* Screenshot;
+    FStringNoInit DecoTextName;
+    INT DefaultGoalScore;
+    INT MinGoalScore;
+    INT DefaultTimeLimit;
+    INT DefaultMaxLives;
+    INT DefaultRemainingRounds;
+    INT bTeamGame;
+};
+
+struct XGAME_API FMapRecord
+{
+    FStringNoInit LongName;
+    FStringNoInit ScreenshotName;
+    class UMaterial* Screenshot;
+    FStringNoInit TextName;
+    FStringNoInit Filename;
+    INT IdealPlayerCountMin;
+    INT IdealPlayerCountMax;
+    INT GoalScore;
+    INT TimeLimit;
+    INT FragLimit;
+    INT bSinglePlayerMap;
+    INT SinglePlayerTeamSize;
+    INT SinglePlayerDifficulty;
+    INT MapIndex;
+    INT bSurvivalMap;
+};
+
+struct XGAME_API FWeaponRecord
+{
+    FStringNoInit WeaponClassName;
+    FStringNoInit FriendlyName;
+    FStringNoInit AttachmentMeshName;
+    FLOAT AttachmentDrawScale;
+    FStringNoInit PickupMeshName;
+    BYTE Priority;
+    BYTE ExchangeFireModes;
 };
 
 struct XGAME_API FMutatorRecord
@@ -66,51 +110,66 @@ struct XGAME_API FMutatorRecord
     FStringNoInit ClassName;
     class UClass* mutClass;
     FStringNoInit IconMaterialName;
+    class UMaterial* IconMaterial;
     FStringNoInit ConfigMenuClassName;
     FStringNoInit GroupName;
+    INT SinglePlayerOnly;
+    INT OnByDefault;
     FStringNoInit FriendlyName;
     FStringNoInit Description;
     BYTE bActivated;
 };
 
+struct XGAME_API FWepAffinityData
+{
+    FStringNoInit WepString;
+    class UClass* WepClass;
+    BYTE Type;
+    FLOAT Value;
+};
+
 struct XGAME_API FPlayerRecord
 {
     FStringNoInit DefaultName;
-    class UClass* Species;
+    BYTE Species;
     FStringNoInit MeshName;
     FStringNoInit BodySkinName;
     FStringNoInit FaceSkinName;
+    FStringNoInit SoundGroupClassName;
+    FStringNoInit GibGroupClassName;
+    FWepAffinityData WepAffinity;
+    FStringNoInit PortraitName;
     class UMaterial* Portrait;
     FStringNoInit TextName;
+    FStringNoInit ClassName;
+    FStringNoInit SkeletonMeshName;
+    INT Source;
     FStringNoInit VoiceClassName;
-    FStringNoInit Sex;
-    FStringNoInit Accuracy;
-    FStringNoInit Aggressiveness;
-    FStringNoInit StrafingAbility;
-    FStringNoInit CombatStyle;
-    FStringNoInit Tactics;
-    FStringNoInit bJumpy;
-    FStringNoInit FavoriteWeapon;
-    FStringNoInit Menu;
     INT RecordIndex;
+    BYTE bLoaded;
 };
 
 
 class XGAME_API UxUtil : public UObject
 {
 public:
-    class UCachePlayers* CachedPlayerList GCC_PACK(4);
-    class UCacheMutators* CachedMutatorList;
-    FStringNoInit NoPreference;
-    FStringNoInit FavoriteWeapon;
-    FStringNoInit AgilityString;
-    FStringNoInit TacticsString;
-    FStringNoInit AccuracyString;
-    FStringNoInit AggressivenessString;
+    FStringNoInit LeaguePlayerRecords[3] GCC_PACK(4);
+    DECLARE_FUNCTION(execLoadUserINI);
+    DECLARE_FUNCTION(execCorrectAutoAim);
     DECLARE_FUNCTION(execGetMutatorList);
+    DECLARE_FUNCTION(execUpdateWeaponRecord);
+    DECLARE_FUNCTION(execFindWeaponRecord);
+    DECLARE_FUNCTION(execGetWeaponList);
+    DECLARE_FUNCTION(execLoadPlayerRecordResources);
+    DECLARE_FUNCTION(execCheckLoadLimits);
     DECLARE_FUNCTION(execFindPlayerRecord);
+    DECLARE_FUNCTION(execGetRandPlayerRecord);
     DECLARE_FUNCTION(execGetPlayerRecord);
     DECLARE_FUNCTION(execGetPlayerList);
+    DECLARE_FUNCTION(execGetMapRecord);
+    DECLARE_FUNCTION(execGetMapList);
+    DECLARE_FUNCTION(execGetGameTypeRecord);
+    DECLARE_FUNCTION(execGetGameTypeList);
     DECLARE_CLASS(UxUtil,UObject,0,XGame)
     #include "UxUtil.h"
 };
@@ -134,21 +193,70 @@ public:
 };
 
 
+class XGAME_API UCacheGameTypes : public UxUtil
+{
+public:
+    TArrayNoInit<FGameTypeRecord> Records GCC_PACK(4);
+    DECLARE_CLASS(UCacheGameTypes,UxUtil,0,XGame)
+    NO_DEFAULT_CONSTRUCTOR(UCacheGameTypes)
+};
+
+
+class XGAME_API UCacheMaps : public UxUtil
+{
+public:
+    TArrayNoInit<FMapRecord> Records GCC_PACK(4);
+    DECLARE_CLASS(UCacheMaps,UxUtil,0,XGame)
+    NO_DEFAULT_CONSTRUCTOR(UCacheMaps)
+};
+
+
+class XGAME_API UCacheWeapons : public UxUtil
+{
+public:
+    TArrayNoInit<FWeaponRecord> Records GCC_PACK(4);
+    DECLARE_CLASS(UCacheWeapons,UxUtil,0,XGame)
+    NO_DEFAULT_CONSTRUCTOR(UCacheWeapons)
+};
+
+
 class XGAME_API UDecoText : public UObject
 {
 public:
-    FStringNoInit TextName GCC_PACK(4);
-    TArrayNoInit<FString> Rows;
+    TArrayNoInit<FString> Rows GCC_PACK(4);
+    FStringNoInit TextName;
     DECLARE_CLASS(UDecoText,UObject,0,XGame)
     NO_DEFAULT_CONSTRUCTOR(UDecoText)
 };
 
+
+class XGAME_API UCacheUpdater : public UObject
+{
+public:
+    DECLARE_FUNCTION(execCreated);
+    DECLARE_CLASS(UCacheUpdater,UObject,0,XGame)
+    NO_DEFAULT_CONSTRUCTOR(UCacheUpdater)
+};
+
 #endif
 
+AUTOGENERATE_FUNCTION(UxUtil,574,execLoadUserINI);
+AUTOGENERATE_FUNCTION(UxUtil,565,execCorrectAutoAim);
 AUTOGENERATE_FUNCTION(UxUtil,573,execGetMutatorList);
+AUTOGENERATE_FUNCTION(UxUtil,572,execUpdateWeaponRecord);
+AUTOGENERATE_FUNCTION(UxUtil,571,execFindWeaponRecord);
+AUTOGENERATE_FUNCTION(UxUtil,570,execGetWeaponList);
+AUTOGENERATE_FUNCTION(UxUtil,569,execLoadPlayerRecordResources);
+AUTOGENERATE_FUNCTION(UxUtil,-1,execCheckLoadLimits);
 AUTOGENERATE_FUNCTION(UxUtil,564,execFindPlayerRecord);
+AUTOGENERATE_FUNCTION(UxUtil,575,execGetRandPlayerRecord);
 AUTOGENERATE_FUNCTION(UxUtil,563,execGetPlayerRecord);
 AUTOGENERATE_FUNCTION(UxUtil,562,execGetPlayerList);
+AUTOGENERATE_FUNCTION(UxUtil,-1,execGetMapRecord);
+AUTOGENERATE_FUNCTION(UxUtil,561,execGetMapList);
+AUTOGENERATE_FUNCTION(UxUtil,-1,execGetGameTypeRecord);
+AUTOGENERATE_FUNCTION(UxUtil,560,execGetGameTypeList);
+AUTOGENERATE_FUNCTION(UCacheUpdater,-1,execCreated);
 
 #ifndef NAMES_ONLY
 #undef AUTOGENERATE_NAME
@@ -163,34 +271,60 @@ AUTOGENERATE_FUNCTION(UxUtil,562,execGetPlayerList);
 #ifndef XGAME_NATIVE_DEFS
 #define XGAME_NATIVE_DEFS
 
-DECLARE_NATIVE_TYPE(XGame,USpeciesType);
 DECLARE_NATIVE_TYPE(XGame,AAimedAttachment);
 DECLARE_NATIVE_TYPE(XGame,UxUtil);
 DECLARE_NATIVE_TYPE(XGame,UDecoText);
 DECLARE_NATIVE_TYPE(XGame,UCacheMutators);
 DECLARE_NATIVE_TYPE(XGame,UCachePlayers);
+DECLARE_NATIVE_TYPE(XGame,UCacheGameTypes);
+DECLARE_NATIVE_TYPE(XGame,UCacheMaps);
+DECLARE_NATIVE_TYPE(XGame,UCacheWeapons);
+DECLARE_NATIVE_TYPE(XGame,UCacheUpdater);
 
 #define AUTO_INITIALIZE_REGISTRANTS_XGAME \
-	USpeciesType::StaticClass(); \
 	AAimedAttachment::StaticClass(); \
 	UxUtil::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindXGameUxUtilNative; \
 	UDecoText::StaticClass(); \
 	UCacheMutators::StaticClass(); \
 	UCachePlayers::StaticClass(); \
+	UCacheGameTypes::StaticClass(); \
+	UCacheMaps::StaticClass(); \
+	UCacheWeapons::StaticClass(); \
+	UCacheUpdater::StaticClass(); \
+	GNativeLookupFuncs[Lookup++] = &FindXGameUCacheUpdaterNative; \
 
 #endif // XGame_NATIVE_DEFS
 
 #ifdef NATIVES_ONLY
 NATIVE_INFO(UxUtil) GXGameUxUtilNatives[] = 
 { 
+	MAP_NATIVE(UxUtil,execLoadUserINI)
+	MAP_NATIVE(UxUtil,execCorrectAutoAim)
 	MAP_NATIVE(UxUtil,execGetMutatorList)
+	MAP_NATIVE(UxUtil,execUpdateWeaponRecord)
+	MAP_NATIVE(UxUtil,execFindWeaponRecord)
+	MAP_NATIVE(UxUtil,execGetWeaponList)
+	MAP_NATIVE(UxUtil,execLoadPlayerRecordResources)
+	MAP_NATIVE(UxUtil,execCheckLoadLimits)
 	MAP_NATIVE(UxUtil,execFindPlayerRecord)
+	MAP_NATIVE(UxUtil,execGetRandPlayerRecord)
 	MAP_NATIVE(UxUtil,execGetPlayerRecord)
 	MAP_NATIVE(UxUtil,execGetPlayerList)
+	MAP_NATIVE(UxUtil,execGetMapRecord)
+	MAP_NATIVE(UxUtil,execGetMapList)
+	MAP_NATIVE(UxUtil,execGetGameTypeRecord)
+	MAP_NATIVE(UxUtil,execGetGameTypeList)
 	{NULL,NULL}
 };
 IMPLEMENT_NATIVE_HANDLER(XGame,UxUtil);
+
+NATIVE_INFO(UCacheUpdater) GXGameUCacheUpdaterNatives[] = 
+{ 
+	MAP_NATIVE(UCacheUpdater,execCreated)
+	{NULL,NULL}
+};
+IMPLEMENT_NATIVE_HANDLER(XGame,UCacheUpdater);
 
 #endif // NATIVES_ONLY
 #endif // __STATIC_LINK

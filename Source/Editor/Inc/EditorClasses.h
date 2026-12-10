@@ -67,11 +67,11 @@ struct UBrushBuilder_eventBuild_Parms
 class EDITOR_API UBrushBuilder : public UObject
 {
 public:
-    FStringNoInit BitmapFilename GCC_PACK(4);
-    FStringNoInit ToolTip;
+    FName Group GCC_PACK(4);
     TArrayNoInit<FVector> Vertices;
     TArrayNoInit<FBuilderPoly> Polys;
-    FName Group;
+    FStringNoInit BitmapFilename;
+    FStringNoInit ToolTip;
     BITFIELD MergeCoplanars:1 GCC_PACK(4);
     DECLARE_FUNCTION(execPolyEnd);
     DECLARE_FUNCTION(execPolyi);

@@ -89,10 +89,6 @@ void FDynamicLight::Update()
 
 		Dynamic = 1;
 	}
-	else if ( Actor->LightType == LT_FadeOut )
-	{
-		Intensity = ::Min(1.f,1.5f*(1.f - Actor->LifeFraction()));
-	}
 	Color = BaseColor * (Actor->LightBrightness / 255.0f) * Intensity * Actor->Level->Brightness;
 
 	if(Actor->LightEffect == LE_Sunlight)

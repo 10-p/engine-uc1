@@ -30,12 +30,12 @@ class ENGINE_API UPlayer : public UObject, public FOutputDevice, public FExec
 	FLOAT			WindowsMouseX;
 	FLOAT			WindowsMouseY;
 	INT				CurrentNetSpeed, ConfiguredInternetSpeed, ConfiguredLanSpeed;
+	INT				GamePadIndex;	// The pad port this player reads (split-screen).
+	INT				SplitIndex;		// This player's split-screen slot.
 	BYTE			SelectedCursor;
 
 	class UInteractionMaster*	InteractionMaster;
     TArrayNoInit<class UInteraction*> LocalInteractions;
-	
-	class UBaseGUIController* GUIController;
 
 	// Constructor.
 	UPlayer();

@@ -18,8 +18,8 @@ static inline UBOOL BodyGetDoubleRate(MdtBodyID body)
 	AActor* actor = KBodyGetActor(body);
 	check( actor->KParams );
 	check( actor->KParams->IsA(UKarmaParams::StaticClass()) );
-	UKarmaParams* kparams = (UKarmaParams*)(actor->KParams);
-	return kparams->bKDoubleTickRate;
+	// UC1's UKarmaParams has no double tick rate.
+	return 0;
 
 	unguard;
 }
@@ -408,12 +408,7 @@ static UBOOL CheckSim(MdtWorldID w,
 			AActor* actor = KBodyGetActor(body);
 
 			check(actor->KParams); // Should always have a UKarmaParams
-			UKarmaParams* kparams = Cast<UKarmaParams>(actor->KParams);
-			if(kparams->bDestroyOnSimError)
-			{
-				if(DeathRow.FindItemIndex(actor) == INDEX_NONE)
-					DeathRow.AddItem(actor);
-			}
+			// UC1's UKarmaParams has no bDestroyOnSimError: actors survive a simulation error.
 		}
 
 		return 1;
@@ -424,44 +419,23 @@ static UBOOL CheckSim(MdtWorldID w,
 	unguard;
 }
 
-// See if this partition contains a ragdoll.
-static UBOOL PartitionContainsRagdoll(MdtBodyID* bodyArray, int nBodies)
-{
-	guard(PartitionContainsRagdoll);
-
-	for(INT i=0; i<nBodies; i++)
-	{
-		MdtBodyID body = bodyArray[i];
-		AActor* actor = KBodyGetActor(body);
-		check(actor);
-		if(actor->Physics == PHYS_KarmaRagDoll)
-			return 1;
-	}
-
-	return 0;
-
-	unguard;
-}
-
-// Call the 'prePhysKarma' function on each actor about to be evolved.
-// Because in the skeletal case multiple bodies relate to just one actor, we use the KStepTag 
-// to only it call it once on each actor.
-static INT GKStepTag = 0;
+// Call the 'prePhysKarma' function on each actor about to be evolved, once per actor.
 
 /// PRE ///
 static void CallPreBodyStep(MdtBodyID* bodyArray, int nBodies, FLOAT delta)
 {
 	guard(CallPreBodyStep);
 
-	GKStepTag++;
+	// One call per actor (a ragdoll has a body per bone).
+	TArray<AActor*> Stepped;
 	for(INT i=0; i<nBodies; i++)
 	{
 		MdtBodyID body = bodyArray[i];
 		AActor* actor = KBodyGetActor(body);
 		check(actor);
-		if(actor->KStepTag != GKStepTag)
+		if(Stepped.FindItemIndex(actor) == INDEX_NONE)
 		{
-			actor->KStepTag = GKStepTag;
+			Stepped.AddItem(actor);
 			actor->preKarmaStep(delta);
 		}
 	}
@@ -473,14 +447,14 @@ static void CallPreConstraintStep(MdtConstraintID* conArray, int nConstraints, F
 {
 	guard(CallPreConstraintStep);
 
-	GKStepTag++;
+	TArray<AActor*> Stepped;
 	for(INT i=0; i<nConstraints; i++)
 	{
 		MdtConstraintID con = conArray[i];
 		AKConstraint* conActor = (AKConstraint*)MdtConstraintGetUserData(con);
-		if(conActor && conActor->KStepTag != GKStepTag)
+		if(conActor && Stepped.FindItemIndex(conActor) == INDEX_NONE)
 		{
-			conActor->KStepTag = GKStepTag;
+			Stepped.AddItem(conActor);
 			conActor->preKarmaStep(delta);
 		}
 	}
@@ -496,22 +470,14 @@ static void AddPostBodyStep(TArray<AActor*> &postActors, MdtBodyID* bodyArray, i
 {
 	guard(AddPostBodyStep);
 
-	GKStepTag++;
 	for(INT i=0; i<nBodies; i++)
 	{
 		MdtBodyID body = bodyArray[i];
 		AActor* actor = KBodyGetActor(body);
 		check(actor);
-		// If we haven't already added this actor to the array, and its not pending destruction.
-		if( actor->KStepTag != GKStepTag )
-		{
-			actor->KStepTag = GKStepTag;
-#if 1
-			// Check actor is not already in the array.
-			check(postActors.FindItemIndex(actor) == INDEX_NONE);
-#endif
+		// If we haven't already added this actor to the array.
+		if( postActors.FindItemIndex(actor) == INDEX_NONE )
 			postActors.AddItem(actor);
-		}
 	}
 
 	unguard;
@@ -522,19 +488,12 @@ static void AddPostConstraintStep(TArray<AActor*> &postActors, MdtConstraintID* 
 {
 	guard(AddPostConstraintStep);
 
-	GKStepTag++;
 	for(INT i=0; i<nConstraints; i++)
 	{
 		MdtConstraintID con = conArray[i];
 		AKConstraint* conActor = (AKConstraint*)MdtConstraintGetUserData(con);
-		if( conActor && conActor->KStepTag != GKStepTag )
-		{
-			conActor->KStepTag = GKStepTag;
-#if 1
-			check(postActors.FindItemIndex(conActor) == INDEX_NONE);
-#endif
+		if( conActor && postActors.FindItemIndex(conActor) == INDEX_NONE )
 			postActors.AddItem(conActor);
-		}
 	}
 
 	unguard;
@@ -649,10 +608,6 @@ void MEAPI KWorldStepSafeTime(MdtWorldID w, MeReal stepSize, ULevel* level, UBOO
 
         partStart = po->bodiesStart[partitionindex];
 		conStart = po->constraintsStart[partitionindex];
-
-		// Do extra timestep scaling if partition contains a ragdoll.
-		if(PartitionContainsRagdoll(&po->bodies[partStart], po->bodiesSize[partitionindex]))
-			partStepSize *= level->GetLevelInfo()->RagdollTimeScale;
 
 		// Call PreKarmaStep on actors about to be simulated (gravity, controllers etc.)
 		CallPreBodyStep(&po->bodies[partStart], po->bodiesSize[partitionindex], partStepSize);

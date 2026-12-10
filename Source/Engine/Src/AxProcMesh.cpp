@@ -44,6 +44,7 @@ struct FProcVertData
 
 struct MeshData
 {
+    TArray<FProcMeshVertex> Vertices; // the render vertices (native data in UC1: the script holds only Springs)
     TArray<FProcVertData>   vertData;
     TArray<FProcMeshFace>   faces;
     TArray<FProcMeshLink>   links;
@@ -61,6 +62,14 @@ struct WaterRefract
     float fRefractNorm; 
     DWORD dwDiffuse;
 };
+
+// The mesh's native data, created on first use.
+static MeshData* ProcData( AxProcMesh* Mesh )
+{
+    if( !Mesh->pProcData )
+        Mesh->pProcData = (PTRINT)(new MeshData);
+    return (MeshData*)Mesh->pProcData;
+}
 
 #if defined(_X86) && !defined(_WIN64)
 inline static int f2i(float flt) 
@@ -228,11 +237,11 @@ static void CalculateLighting(UStaticMesh* StaticMesh,UStaticMeshInstance* Stati
 			LightInfo->Applied = 0;
 	}
 
-    for( int i=0; i<((AxProcMesh*)Owner)->Vertices.Num(); i++ )
+    for( int i=0; i<ProcData((AxProcMesh*)Owner)->Vertices.Num(); i++ )
     {
         if( i >= StaticMeshInstance->ColorStream.Colors.Num()-1 )
             break;
-        ((AxProcMesh*)Owner)->Vertices(i).Color = StaticMeshInstance->ColorStream.Colors(i);
+        ProcData((AxProcMesh*)Owner)->Vertices(i).Color = StaticMeshInstance->ColorStream.Colors(i);
     }
 
 #if 0
@@ -277,9 +286,9 @@ void AxProcMesh::execProcPling( FFrame& Stack, RESULT_DECL )
     float radiusSqr = Square(Radius);
     float invRadiusSqr = 1.0f / radiusSqr;
 
-    FProcMeshVertex* pVert = &Vertices(0);
+    FProcMeshVertex* pVert = &ProcData(this)->Vertices(0);
     FProcVertData* pVData = &pData->vertData(0);
-    int numVerts = Vertices.Num();
+    int numVerts = ProcData(this)->Vertices.Num();
     int k;
 
     if( Radius == 0.0f )
@@ -332,7 +341,7 @@ void AxProcMesh::CalcMeshData(void)
 
 	if ( !StaticMesh )
     {
-        Vertices.Empty();
+        ProcData(this)->Vertices.Empty();
         if( pProcData )
         {
             MeshData* pData = (MeshData*)pProcData;
@@ -365,7 +374,7 @@ void AxProcMesh::CalcMeshData(void)
     int i=0;
     int j=0;
 
-    Vertices.Empty();
+    ProcData(this)->Vertices.Empty();
     pData->vertData.Empty();
     pData->faces.Empty();
     pData->links.Empty();
@@ -395,39 +404,39 @@ void AxProcMesh::CalcMeshData(void)
 			CalculateLighting(StaticMesh,StaticMeshInstance,this);
 	}
 
-	Vertices.AddZeroed(StaticMesh->VertexStream.Vertices.Num());
+	ProcData(this)->Vertices.AddZeroed(StaticMesh->VertexStream.Vertices.Num());
 	pData->vertData.AddZeroed(StaticMesh->VertexStream.Vertices.Num());
 	for( i=0; i<StaticMesh->VertexStream.Vertices.Num(); i++ )
 	{
-		Vertices(i).Position = StaticMesh->VertexStream.Vertices(i).Position;
-        Vertices(i).Normal = FVector(0,0,0);// this is accumulated in CalcProcNormals
-        Vertices(i).Color = FColor(255,255,255,255);
+		ProcData(this)->Vertices(i).Position = StaticMesh->VertexStream.Vertices(i).Position;
+        ProcData(this)->Vertices(i).Normal = FVector(0,0,0);// this is accumulated in CalcProcNormals
+        ProcData(this)->Vertices(i).Color = FColor(255,255,255,255);
         if( StaticMeshInstance && StaticMeshInstance->ColorStream.Colors.Num()>i )
-            Vertices(i).Color = StaticMeshInstance->ColorStream.Colors(i);
-        Vertices(i).U = StaticMesh->UVStreams(0).UVs(i).U;
-        Vertices(i).V = StaticMesh->UVStreams(0).UVs(i).V;
+            ProcData(this)->Vertices(i).Color = StaticMeshInstance->ColorStream.Colors(i);
+        ProcData(this)->Vertices(i).U = StaticMesh->UVStreams(0).UVs(i).U;
+        ProcData(this)->Vertices(i).V = StaticMesh->UVStreams(0).UVs(i).V;
         pData->vertData(i).force = 0.0f;
         pData->vertData(i).offset = 0.0f;
         pData->vertData(i).wt = 1.0f;
-        pData->vertData(i).restPosition = Vertices(i).Position;
+        pData->vertData(i).restPosition = ProcData(this)->Vertices(i).Position;
         pData->vertData(i).restNormal = StaticMesh->VertexStream.Vertices(i).Normal;
         if ( qFRand() <= Noise ) // initial noise
             pData->vertData(i).force += (NoiseForce.Min + qFRand() * (NoiseForce.Min - NoiseForce.Max)); // initial force for noise
         pData->vertData(i).invWtSum = 0.0f;
 	}
 
-    for( i=0; i<Vertices.Num(); i++ )
+    for( i=0; i<ProcData(this)->Vertices.Num(); i++ )
 	{
 		pData->vertData(i).invWtSum = 1.0f;//StandardWeight;
 	}
 
     // look for ident verts
     pData->shares.Empty();
-    for( i=0; i<Vertices.Num(); i++ )
+    for( i=0; i<ProcData(this)->Vertices.Num(); i++ )
 	{
-        for( int j=i+1; j<Vertices.Num(); j++ )
+        for( int j=i+1; j<ProcData(this)->Vertices.Num(); j++ )
         {
-            if( Vertices(i).Position == Vertices(j).Position &&
+            if( ProcData(this)->Vertices(i).Position == ProcData(this)->Vertices(j).Position &&
                 pData->vertData(i).restNormal == pData->vertData(j).restNormal )
             {
                 FProcMeshShared s;
@@ -491,7 +500,7 @@ void AxProcMesh::CalcMeshData(void)
                     _WORD v0 = pData->faces(randFace).verts[j];
                     _WORD v1 = pData->faces(randFace).verts[(j+1)%3];
 
-                    float edgeLen = (Vertices(v0).Position - Vertices(v1).Position).Size();
+                    float edgeLen = (ProcData(this)->Vertices(v0).Position - ProcData(this)->Vertices(v1).Position).Size();
                     if( edgeLen > longestEdge )
                         longestEdge = edgeLen;
                 }
@@ -500,16 +509,16 @@ void AxProcMesh::CalcMeshData(void)
             UsedRadiusSqr = Square(longestEdge);
         }
 
-        for( i=0; i<Vertices.Num(); i++ )
+        for( i=0; i<ProcData(this)->Vertices.Num(); i++ )
         {
             float wt = 1.0f;
-            for( int j=i+1; j<Vertices.Num(); j++ )
+            for( int j=i+1; j<ProcData(this)->Vertices.Num(); j++ )
             {
                 float dot = pData->vertData(i).restNormal | pData->vertData(j).restNormal;
                 if( dot <= 0.001f )
                     continue;
 
-                float distSqr = (Vertices(i).Position - Vertices(j).Position).SizeSquared();
+                float distSqr = (ProcData(this)->Vertices(i).Position - ProcData(this)->Vertices(j).Position).SizeSquared();
                 if( distSqr < UsedRadiusSqr )
                 {
                     wt = dot * distSqr / UsedRadiusSqr;
@@ -550,7 +559,7 @@ void AxProcMesh::CalcMeshData(void)
 	    }
     }
 
-	for( i=0; i<Vertices.Num(); i++ )
+	for( i=0; i<ProcData(this)->Vertices.Num(); i++ )
 	{
         if( pData->vertData(i).invWtSum != RIGID_WEIGHT )
 			pData->vertData(i).invWtSum = 1.0f / pData->vertData(i).invWtSum;
@@ -576,11 +585,11 @@ void AxProcMesh::CalcMeshData(void)
 		check(Data);
 
         FPlane clr;
-        for( i=0; i<Vertices.Num(); i++ )
+        for( i=0; i<ProcData(this)->Vertices.Num(); i++ )
 	    {
-            float tu = Vertices(i).U;
-            float tv = Vertices(i).V;
-            if( 0 )//StaticMesh->UVStreams.Num() > 1 && StaticMesh->UVStreams(1).UVs.Num() == Vertices.Num() )
+            float tu = ProcData(this)->Vertices(i).U;
+            float tv = ProcData(this)->Vertices(i).V;
+            if( 0 )//StaticMesh->UVStreams.Num() > 1 && StaticMesh->UVStreams(1).UVs.Num() == ProcData(this)->Vertices.Num() )
             {
                 tu = StaticMesh->UVStreams(1).UVs(i).U;
                 tv = StaticMesh->UVStreams(1).UVs(i).V;
@@ -601,7 +610,7 @@ void AxProcMesh::CalcMeshData(void)
 
 	debugf(TEXT("pData->links count: %d"), pData->links.Num());
 
-    CalcProcNormals( Vertices, pData->faces );
+    CalcProcNormals( ProcData(this)->Vertices, pData->faces );
 	unguard;
 }
 
@@ -624,11 +633,11 @@ UBOOL AxProcMesh::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
     NoiseCounter -= t;
     if ( NoiseCounter <= 0.0f && Noise > 0.0f )
     {
-		int numRands = Noise * Vertices.Num();
+		int numRands = Noise * ProcData(this)->Vertices.Num();
         NoiseCounter = NoiseTimer.Min + qFRand() * (NoiseTimer.Min - NoiseTimer.Max);
         for( i=0; i<numRands; i++ )
         {
-			int vert = qRand() % Vertices.Num();
+			int vert = qRand() % ProcData(this)->Vertices.Num();
             pData->vertData(vert).force += (NoiseForce.Min + qFRand() * (NoiseForce.Min - NoiseForce.Max)) * pData->vertData(vert).wt;
         }
     }
@@ -646,13 +655,13 @@ UBOOL AxProcMesh::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
         float radiusSqr = Square(BoundingSphere.W);
         float invRadiusSqr = 1.0f / radiusSqr;
 
-        FProcMeshVertex* pVert = &Vertices(0);
+        FProcMeshVertex* pVert = &ProcData(this)->Vertices(0);
         FProcVertData* pVData = &pData->vertData(0);
         FVector actorVelocity = pActor->Velocity;
 
         actorVelocity.Z -= actorVelocity.Size() * 0.2f; // argh
         
-        int numVerts = Vertices.Num();
+        int numVerts = ProcData(this)->Vertices.Num();
 		for ( int k=0; k<numVerts; k++ )
         {
             float distSqr = (BoundingSphere - pVert->Position).SizeSquared();
@@ -667,7 +676,7 @@ UBOOL AxProcMesh::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
         }
     }
 
-    // update pData->links - !! this assume that pData->vertData(i).desire == Vertices(i).Position before entering
+    // update pData->links - !! this assume that pData->vertData(i).desire == ProcData(this)->Vertices(i).Position before entering
     int numLinks = pData->links.Num();
     FProcMeshLink* pLink = &pData->links(0);
     for (i=0; i<numLinks; i++)
@@ -693,9 +702,9 @@ UBOOL AxProcMesh::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
             secs -= t;
 		    recalcNormals = true;
 		    // calc desired acceleration based on tension in mesh, update velocity
-            FProcMeshVertex* pVert = &Vertices(0);
+            FProcMeshVertex* pVert = &ProcData(this)->Vertices(0);
             FProcVertData* pVData = &pData->vertData(0);
-            int numVerts = Vertices.Num();
+            int numVerts = ProcData(this)->Vertices.Num();
 		    for ( i=0; i<numVerts; i++ )
 		    {
                 if ( pVData->invWtSum != RIGID_WEIGHT )
@@ -722,9 +731,9 @@ UBOOL AxProcMesh::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 	{
         /*
 		// collision occured so lets move verts
-        FProcMeshVertex* pVert = &Vertices(0);
+        FProcMeshVertex* pVert = &ProcData(this)->Vertices(0);
         FProcVertData* pVData = &pData->vertData(0);
-        int numVerts = Vertices.Num();
+        int numVerts = ProcData(this)->Vertices.Num();
 		for ( i=0; i<numVerts; i++ )
 		{    
             float inplaneVel = (pVData->velocity | pVData->restNormal) * t;
@@ -746,18 +755,18 @@ UBOOL AxProcMesh::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 
 	if ( recalcNormals )
     {
-		CalcProcNormals( Vertices, pData->faces );
+		CalcProcNormals( ProcData(this)->Vertices, pData->faces );
         FProcMeshShared* pShare = &pData->shares(0);
         int numShare = pData->shares.Num();
         for( int i=0; i<numShare; i++ )
         {
-            Vertices(pShare->v1).Position = Vertices(pShare->v0).Position;
-            Vertices(pShare->v1).Normal = Vertices(pShare->v0).Normal;
+            ProcData(this)->Vertices(pShare->v1).Position = ProcData(this)->Vertices(pShare->v0).Position;
+            ProcData(this)->Vertices(pShare->v1).Normal = ProcData(this)->Vertices(pShare->v0).Normal;
             pShare++;
         }
     }
 
-    GStats.DWORDStats( GEngineStats.STATS_Particle_Particles ) += Vertices.Num();
+    GStats.DWORDStats( GEngineStats.STATS_Particle_Particles ) += ProcData(this)->Vertices.Num();
     GStats.DWORDStats( GEngineStats.STATS_Particle_SpriteSetupCycles ) += appCycles() - SetupStartTime;
     
 
@@ -832,7 +841,7 @@ public:
 	{
 		if(!pProcMesh)
 			return 0;
-		return pProcMesh->Vertices.Num() * sizeof(FProcMeshVertex);
+		return ProcData(pProcMesh)->Vertices.Num() * sizeof(FProcMeshVertex);
 	}
 
 	virtual INT GetStride()
@@ -857,7 +866,7 @@ public:
 	{
 		if(!pProcMesh)
 			return;
-        appMemcpy( Dest, &pProcMesh->Vertices(0), pProcMesh->Vertices.Num()*sizeof(FProcMeshVertex) );
+        appMemcpy( Dest, &ProcData(pProcMesh)->Vertices(0), ProcData(pProcMesh)->Vertices.Num()*sizeof(FProcMeshVertex) );
 	}
 
 	virtual void GetRawStreamData(void ** Dest, INT FirstVertex )
@@ -871,7 +880,7 @@ FProcVertStream procVertStream;
 void AxProcMesh::Render(FLevelSceneNode* SceneNode,TList<class FDynamicLight*>* Lights,FRenderInterface* RI)
 {
 	guard(AxProcMesh::Render);
-	if ( Texture == NULL || Vertices.Num()==0 )
+	if ( Texture == NULL || ProcData(this)->Vertices.Num()==0 )
 		return;
 
     //if(SceneNode->Viewport->IsOrtho())
@@ -897,17 +906,17 @@ void AxProcMesh::Render(FLevelSceneNode* SceneNode,TList<class FDynamicLight*>* 
     UBOOL doRefraction = 0;
     if ( doRefraction )
     {
-        for( int i=0; i<Vertices.Num(); i++ )
+        for( int i=0; i<ProcData(this)->Vertices.Num(); i++ )
         {
             // Update texture coords and diffuse based upon refraction
-            FVector v = (SceneNode->ViewOrigin - Vertices(i).Position).UnsafeNormal();
-            FVector n = Vertices(i).Normal.UnsafeNormal();
+            FVector v = (SceneNode->ViewOrigin - ProcData(this)->Vertices(i).Position).UnsafeNormal();
+            FVector n = ProcData(this)->Vertices(i).Normal.UnsafeNormal();
             int refractIdx = 256 + f2i( (v | n) * 255.0f);
             FColor clr = RefractTable[refractIdx].dwDiffuse;
             clr.R = 255;
             clr.G = 255;
             clr.B = 255;
-            Vertices(i).Color = clr;//FColor(255,255,255,255);//clr;
+            ProcData(this)->Vertices(i).Color = clr;//FColor(255,255,255,255);//clr;
         }
     }
 

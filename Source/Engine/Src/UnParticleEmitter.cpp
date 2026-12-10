@@ -36,12 +36,6 @@ void UParticleEmitter::execTrigger( FFrame& Stack, RESULT_DECL )
 		Disabled = !Disabled;
 	if( ResetOnTrigger )
 		Reset();
-	CurrentSpawnOnTrigger += SpawnOnTriggerRange.GetRand();
-	if( CurrentSpawnOnTrigger )	
-	{
-		AllParticlesDead	= false;
-		Inactive			= false;
-	}
 
 	unguard;
 }
@@ -120,7 +114,6 @@ void UParticleEmitter::Initialize( INT InMaxParticles )
 	Particles.Add( InMaxParticles );
 	Reset();
 	RealExtentMultiplier= ExtentMultiplier;
-	RealMeshNormal		= MeshNormal.SafeNormal();
 	MaxActiveParticles	= InMaxParticles;
 	Initialized			= true;
 	unguard;
@@ -178,59 +171,7 @@ void UParticleEmitter::SpawnParticle( INT Index, FLOAT SpawnTime, INT Flags, INT
 		Particle.Location += FVector(X,Y,Z);
 	}
 
-	// Handle spawning from mesh.
 	Particle.ColorMultiplier = FVector(1.f,1.f,1.f);
-	if( (MeshSpawning != PTMS_None) && MeshSpawningStaticMesh )
-	{
-		guard(MeshSpawning);
-		INT MaxIndex = MeshSpawningStaticMesh->VertexStream.Vertices.Num() - 1;
-		if( MaxIndex > 0 )
-		{
-			INT VertexIndex = (MeshSpawning == PTMS_Linear) ? CurrentMeshSpawningIndex++ : (INT) (appSRand() * MaxIndex);
-			VertexIndex %= MaxIndex;
-			VertexIndex = Clamp<INT>( VertexIndex, 0, MaxIndex );
-
-			if( SpawnOnlyInDirectionOfNormal )
-			{
-				FVector Normal = MeshSpawningStaticMesh->VertexStream.Vertices(VertexIndex).Normal;	
-				if( (Normal | RealMeshNormal) < (1.f - 2.f * MeshNormalThresholdRange.GetRand()) ) 
-				{	
-					Particle.Flags &= ~PTF_Active;
-					return;
-				}
-			}
-
-			FVector LocationScale = MeshScaleRange.GetRand();
-			FVector Location = MeshSpawningStaticMesh->VertexStream.Vertices(VertexIndex).Position;	
-			Particle.Location += UniformMeshScale ? Location * LocationScale.X : Location * LocationScale;
-
-			if( VelocityFromMesh )
-			{
-				FVector VelocityScale = VelocityScaleRange.GetRand();
-				FVector Velocity = MeshSpawningStaticMesh->VertexStream.Vertices(VertexIndex).Normal;	
-				Particle.Velocity += UniformVelocityScale ? Velocity * VelocityScale.X : Velocity * VelocityScale;
-			}
-
-			if( UseColorFromMesh )
-			{
-				FColor Color = MeshSpawningStaticMesh->ColorStream.Colors(VertexIndex);
-				Particle.ColorMultiplier.X = Color.R / 255.f;
-				Particle.ColorMultiplier.Y = Color.G / 255.f;
-				Particle.ColorMultiplier.Z = Color.B / 255.f;
-			}
-		}
-		unguard;
-	}
-
-	// Handle Skeletal mesh spawning.
-	INT NumBones = MeshVertsAndNormals.Num();
-	Particle.BoneIndex = Clamp<INT>(RelativeBoneIndexRange.GetRand() * NumBones, 0.f, NumBones - 1);
-	if( UseSkeletalLocationAs != PTSU_None && NumBones )
-	{
-		Particle.OldMeshLocation = MeshVertsAndNormals( Particle.BoneIndex ) * SkeletalScale;
-		Particle.Location += Particle.OldMeshLocation;
-	}
-
 
 	OtherIndex++;
 	if ( AddLocationFromOtherEmitter >= 0 )
@@ -298,8 +239,6 @@ void UParticleEmitter::SpawnParticle( INT Index, FLOAT SpawnTime, INT Flags, INT
 	}
 	Particle.Size			= Particle.StartSize;
 	Particle.Velocity		+= Acceleration * SpawnTime;
-	Particle.VelocityMultiplier		= FVector(1.f,1.f,1.f);
-	Particle.RevolutionsMultiplier	= FVector(1.f,1.f,1.f);
 	
 	// Adjust velocity.
 	switch ( UseRotationFrom )
@@ -426,11 +365,6 @@ FLOAT UParticleEmitter::SpawnParticles( FLOAT OldLeftover, FLOAT Rate, FLOAT Del
 	FLOAT StartTime = DeltaTime + OldLeftover * Increment - Increment;
 
 	Number = Clamp(Number, 0, MaxActiveParticles);
-	if( CurrentSpawnOnTrigger )
-	{
-		Number = Clamp( Number, 0, CurrentSpawnOnTrigger );
-		CurrentSpawnOnTrigger -= Number;
-	}
 
 	for (INT i=0; i<Number; i++)
 	{
@@ -463,19 +397,6 @@ INT UParticleEmitter::UpdateParticles( FLOAT DeltaTime )
 	else
 		return 0;
 
-	// Skeletal mesh stuff.
-	INT NumBones = 0;
-	if( SkeletalMeshActor && UseSkeletalLocationAs != PTSU_None )
-	{
-		guard(SkeletalMeshGet);
-		if( !SkeletalMeshActor->bDeleteMe && SkeletalMeshActor->Mesh && SkeletalMeshActor->Mesh->IsA(USkeletalMesh::StaticClass()) )
-		{
-			USkeletalMeshInstance* SkeletalMeshInstance  = (USkeletalMeshInstance*)SkeletalMeshActor->Mesh->MeshGetInstance(SkeletalMeshActor);    
-			NumBones = SkeletalMeshInstance->GetMeshJointsAndNormals( SkeletalMeshActor, &MeshVertsAndNormals);
-		}
-		unguard
-	}
-
 	// Spawning.
 	FLOAT Rate;
 	if ( ActiveParticles < MaxActiveParticles )
@@ -496,10 +417,6 @@ INT UParticleEmitter::UpdateParticles( FLOAT DeltaTime )
 		Rate = ParticlesPerSecond; //!! TODO: PPSLightFactor
 		//Rate = ParticlesPerSecond * PPSLightFactor * LightBrightness / 255.f;
 	}
-
-	// Spawning on trigger.
-	if( CurrentSpawnOnTrigger )
-		Rate += SpawnOnTriggerPPS;
 
 	// Actually spawn them.
 	if ( Rate > 0 && !KillPending )
@@ -557,22 +474,15 @@ INT UParticleEmitter::UpdateParticles( FLOAT DeltaTime )
 		{
 			Particle.Velocity	+= Acceleration * DeltaTime;
 			Particle.OldLocation = Particle.Location;
-			Particle.Location	+= DeltaTime * (Particle.Velocity * Particle.VelocityMultiplier);
-
-			if( NumBones && UseSkeletalLocationAs == PTSU_Location )
-			{
-				FVector NewMeshLocation = MeshVertsAndNormals( Particle.BoneIndex ) * SkeletalScale;
-				Particle.Location += NewMeshLocation - Particle.OldMeshLocation;
-				Particle.OldMeshLocation = NewMeshLocation;
-			}
+			Particle.Location	+= DeltaTime * Particle.Velocity;
 
 			if( UseRevolution )
 			{
 				FVector RevolutionCenter	= Particle.RevolutionCenter;
 				FVector Location			= Particle.Location - RevolutionCenter;
-				Location = Location.RotateAngleAxis( Particle.RevolutionsPerSecond.X * Particle.RevolutionsMultiplier.X * DeltaTime * 0xFFFF, FVector(1,0,0) );
-				Location = Location.RotateAngleAxis( Particle.RevolutionsPerSecond.Y * Particle.RevolutionsMultiplier.Y * DeltaTime * 0xFFFF, FVector(0,1,0) );
-				Location = Location.RotateAngleAxis( Particle.RevolutionsPerSecond.Z * Particle.RevolutionsMultiplier.Z * DeltaTime * 0xFFFF, FVector(0,0,1) );
+				Location = Location.RotateAngleAxis( Particle.RevolutionsPerSecond.X * DeltaTime * 0xFFFF, FVector(1,0,0) );
+				Location = Location.RotateAngleAxis( Particle.RevolutionsPerSecond.Y * DeltaTime * 0xFFFF, FVector(0,1,0) );
+				Location = Location.RotateAngleAxis( Particle.RevolutionsPerSecond.Z * DeltaTime * 0xFFFF, FVector(0,0,1) );
 				Particle.Location = Location + RevolutionCenter;
 			}
 		}
@@ -742,84 +652,6 @@ INT UParticleEmitter::UpdateParticles( FLOAT DeltaTime )
 			}	
 		}
 		Particle.Size = TimeFactor * Particle.StartSize;	
-
-		// Velocity scale.
-		if ( UseVelocityScale )
-		{
-			if	( Particle.MaxLifetime )
-			{
-				FLOAT VelocityRelativeTime = appFractional( RelativeTime * (VelocityScaleRepeats+1) );
-				for (INT n=0; n<VelocityScale.Num(); n++)
-				{
-					if ( VelocityScale(n).RelativeTime >= VelocityRelativeTime )
-					{
-						FVector V1,
-								V2 = VelocityScale(n).RelativeVelocity;
-						FLOAT	R1,
-								R2 = VelocityScale(n).RelativeTime;
-						if (n)
-						{
-							V1 = VelocityScale(n-1).RelativeVelocity;
-							R1 = VelocityScale(n-1).RelativeTime;
-						}
-						else
-						{
-							V1 = FVector(1.f,1.f,1.f);
-							R1 = 0.f;
-						}
-						FLOAT A;
-						if ( R2 )
-							A = (VelocityRelativeTime - R1) / (R2 - R1);
-						else
-							A = 1;
-
-						// Interpolate between two scales.
-						FVector Multiplier = Lerp(V1, V2, A);
-						Particle.VelocityMultiplier = Multiplier;
-						break;
-					}	
-				}
-			}	
-		}
-
-		// Revolution scale.
-		if ( UseRevolutionScale )
-		{
-			if	( Particle.MaxLifetime )
-			{
-				FLOAT RevolutionRelativeTime = appFractional( RelativeTime * (RevolutionScaleRepeats+1) );
-				for (INT n=0; n<RevolutionScale.Num(); n++)
-				{
-					if ( RevolutionScale(n).RelativeTime >= RevolutionRelativeTime )
-					{
-						FVector V1,
-								V2 = RevolutionScale(n).RelativeRevolution;
-						FLOAT	R1,
-								R2 = RevolutionScale(n).RelativeTime;
-						if (n)
-						{
-							V1 = RevolutionScale(n-1).RelativeRevolution;
-							R1 = RevolutionScale(n-1).RelativeTime;
-						}
-						else
-						{
-							V1 = FVector(1.f,1.f,1.f);
-							R1 = 0.f;
-						}
-						FLOAT A;
-						if ( R2 )
-							A = (RevolutionRelativeTime - R1) / (R2 - R1);
-						else
-							A = 1;
-
-						// Interpolate between two scales.
-						FVector Multiplier = Lerp(V1, V2, A);
-						Particle.RevolutionsMultiplier = Multiplier;
-						break;
-					}	
-				}
-			}	
-		}
 
 		// Color scaling.
 		if ( UseColorScale && Particle.MaxLifetime )

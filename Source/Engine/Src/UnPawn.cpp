@@ -280,40 +280,26 @@ UBOOL APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 		Direction.Z = 0.f;
 	else if (Physics == PHYS_Falling)
 	{
-		// use air control if low grav
-		if ( (Velocity.Z < 0.f) && (PhysicsVolume->Gravity.Z > 0.9f * ((APhysicsVolume *)PhysicsVolume->GetClass()->GetDefaultObject())->Gravity.Z) )
+		// TU 0x00133220: air control only while dropping onto a lower goal in low gravity; never ends the move.
+		if ( ZDiff >= 0.f || Velocity.Z >= 0.f )
+			return false;
+		if ( PhysicsVolume->Gravity.Z <= 0.9f * ((APhysicsVolume *)PhysicsVolume->GetClass()->GetDefaultObject())->Gravity.Z )
+			return false;
+		if ( (Velocity.X == 0.f) && (Velocity.Y == 0.f) )
 		{
-			if ( ZDiff > 0.f )
-			{
-				if ( ZDiff > 2.f * MAXJUMPHEIGHT )
-				{
-					Controller->MoveTimer = -1.f;
-					Controller->eventNotifyMissedJump();
-				}
-			}
-			else
-			{
-				if ( (Velocity.X == 0.f) && (Velocity.Y == 0.f) )
-					Acceleration = FVector(0.f,0.f,0.f);
-				else
-				{
-					FLOAT Dist2D = Direction.Size2D();
-					Direction.Z = 0.f;
-					Acceleration = Direction;
-					Acceleration = Acceleration.SafeNormal();
-					Acceleration *= AccelRate;
-					if ( (Dist2D < 0.5f * Abs(Direction.Z)) && ((Velocity | Direction) > 0.5f*Dist2D*Dist2D) )
-						Acceleration *= -1.f;
-
-					if ( Dist2D < (GoalActor ? ::Min(GoalActor->CollisionRadius, 1.5f*CollisionRadius) : 1.5f*CollisionRadius) )
-					{
-						Velocity.X = 0.f;
-						Velocity.Y = 0.f;
-					}
-				}
-			}
+			Acceleration = FVector(0.f,0.f,0.f);
+			return false;
 		}
-		return false; // don't end move until have landed
+		FLOAT Dist2D = Direction.Size2D();
+		Acceleration = Direction;
+		Acceleration.Z = 0.f;
+		Acceleration = Acceleration.SafeNormal() * AccelRate;
+		if ( Dist2D >= 0.5f * Abs(Direction.Z) )
+			return false;
+		if ( (Direction | Velocity) <= 0.f )
+			return false;
+		Acceleration *= -1.f;
+		return false;
 	}
 	else if ( (Physics == PHYS_Ladder) && OnLadder )
 	{
@@ -2116,26 +2102,18 @@ resulting in good quality animations on the client without any animation propert
 // amb ---
 void APawn::PostRender(FLevelSceneNode* SceneNode, FRenderInterface* RI)
 {
-    // Render team beacon
-    if ( bNoTeamBeacon || !SceneNode || !SceneNode->Viewport || !SceneNode->Viewport->Actor )
+    // Render the team beacon (TU 0x001319c0): every visible player pawn, in its team's colour.
+    if ( !SceneNode || !SceneNode->Viewport || !SceneNode->Viewport->Actor )
         return;
 
     APlayerController* pc = SceneNode->Viewport->Actor;
-    int playerTeamIndex   = -1;
-
-    if (pc->PlayerReplicationInfo && pc->PlayerReplicationInfo->Team)
-        playerTeamIndex = pc->PlayerReplicationInfo->Team->TeamIndex;
-
-    if (playerTeamIndex < 0 || playerTeamIndex > 1)
+    if ( bInvis || !PlayerReplicationInfo || pc->bBehindView )
         return;
 
     int teamIndex = -1;
 
-    if (PlayerReplicationInfo && PlayerReplicationInfo->Team)
+    if (PlayerReplicationInfo->Team)
         teamIndex = PlayerReplicationInfo->Team->TeamIndex;
-
-    if (teamIndex != playerTeamIndex)
-        return;
 
     UTexture* teamBeacon = pc->TeamBeaconTexture;
    
@@ -2151,18 +2129,9 @@ void APawn::PostRender(FLevelSceneNode* SceneNode, FRenderInterface* RI)
         return;
 
     FPlane color = pc->TeamBeaconCustomColor;
+    if ( teamIndex >= 0 && teamIndex < 2 && !pc->TeamBeaconUseCustomColor )
+        color = pc->TeamBeaconTeamColors[teamIndex];
 
-	if ( pc->Pawn && pc->Pawn->Weapon && pc->Pawn->Weapon->bMatchWeapons && pc->Pawn->Weapon->ThirdPersonActor )
-	{
-		// look for matching attachment
-		for ( INT i=0; i<Attached.Num(); i++ )
-			if ( Attached(i) && (Attached(i)->GetClass() == pc->Pawn->Weapon->ThirdPersonActor->GetClass()) )
-			{
-				teamBeacon = pc->LinkBeaconTexture ? pc->LinkBeaconTexture : teamBeacon;
-				color = FColor(0,255,0,255);
-				break;
-			}
-	}
     FLOAT farAway = pc->TeamBeaconPlayerInfoMaxDist;
     FLOAT height = 0.85f + actorDist * (0.85f/farAway);
 
@@ -2612,10 +2581,7 @@ FLOAT APawn::GetAmbientVolume(FLOAT Attenuation)
 {
 	guardSlow(APawn::GetAmbientVolume);
 
-	if( bFullVolume )
-		return SoundVolume / 255.f;
-	else
-		return 1.5f * Attenuation * SoundVolume / 255.f;
+	return 1.5f * Attenuation * SoundVolume / 255.f;
 
 	unguardSlow;
 }

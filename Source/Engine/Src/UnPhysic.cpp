@@ -315,9 +315,10 @@ void APawn::performPhysics(FLOAT DeltaSeconds)
 		// No PAWN physics consequences for PHYS_CinMotion pawns. -Erik //#SKEL
 	}
 	
-	if ( (Location.Z < Region.Zone->KillZ) && (Controller || (Region.Zone->KillZType != KILLZ_Suicide)) )
+	// TU 0x00142590: KillZ is the level's.
+	if ( (Location.Z < Level->KillZ) && (Controller || (Level->KillZType != KILLZ_Suicide)) )
 	{
-		eventFellOutOfWorld(Region.Zone->KillZType);
+		eventFellOutOfWorld(Level->KillZType);
 		if ( bDeleteMe )
 			return;
 	}
@@ -1264,7 +1265,7 @@ void APawn::processHitWall(FVector HitNormal, AActor *HitActor)
 
 	if ( !HitActor || HitActor->IsA(APawn::StaticClass()) )
 		return;
-	if ( !bDirectHitWall && Controller )
+	if ( Controller )
 	{
 		if ( Acceleration.IsZero() )
 			return;
@@ -1661,9 +1662,10 @@ void AActor::physFalling(FLOAT deltaTime, INT Iterations)
 {
 	guard(AActor::physFalling);
 
-	if ( Location.Z < Region.Zone->KillZ )
+	// TU 0x0013e940: KillZ is the level's.
+	if ( Location.Z < Level->KillZ )
 	{
-		eventFellOutOfWorld(Region.Zone->KillZType);
+		eventFellOutOfWorld(Level->KillZType);
 		return;
 	}
 
@@ -2171,11 +2173,6 @@ void AActor::physProjectile(FLOAT deltaTime, INT Iterations)
 {
 	guard(AActor::physProjectile);
 
-	if ( Location.Z < Region.Zone->KillZ )
-	{
-		eventFellOutOfWorld(Region.Zone->KillZType);
-		return;
-	}
 
 	FLOAT remainingTime = deltaTime;
 	INT numBounces = 0;

@@ -59,7 +59,7 @@ AActor* ULevel::SpawnActor
 	// don't spawn bHighDetail actors if not wanted
 	if( !GIsEditor && Class->GetDefaultActor()->bHighDetail )
 	{
-	    if( GetLevelInfo()->DetailMode == DM_Low || GetLevelInfo()->bDropDetail || (GetLevelInfo()->NetMode == NM_DedicatedServer) )
+	    if( !GetLevelInfo()->bHighDetailMode || GetLevelInfo()->bDropDetail || (GetLevelInfo()->NetMode == NM_DedicatedServer) )
 		{
 			//debugf(TEXT("%s not spawned"),Class->GetName());
 			return NULL;
@@ -1204,26 +1204,7 @@ UBOOL ULevel::MoveActor
 				FVector   RotMotion( 0, 0, 0 );
 				FCheckResult OtherHit(1.f);
 
-				if(Other->bHardAttach && !Other->bBlockActors && !Other->bBlockPlayers) 
-				{
-					FMatrix NewWorldTM = Other->HardRelMatrix * BaseTM;
-					FVector NewWorldPos( NewWorldTM.M[3][0], NewWorldTM.M[3][1], NewWorldTM.M[3][2] );
-
-#if 0
-					// debug ref-frame drawing
-					FVector xDir( NewWorldTM.M[0][0], NewWorldTM.M[0][1], NewWorldTM.M[0][2] );
-					FVector yDir( NewWorldTM.M[1][0], NewWorldTM.M[1][1], NewWorldTM.M[1][2] );
-					FVector zDir( NewWorldTM.M[2][0], NewWorldTM.M[2][1], NewWorldTM.M[2][2] );
-					GTempLineBatcher->AddLine(NewWorldPos, NewWorldPos + (50 * xDir), FColor(255, 0, 0));
-					GTempLineBatcher->AddLine(NewWorldPos, NewWorldPos + (50 * yDir), FColor(0, 255, 0));
-					GTempLineBatcher->AddLine(NewWorldPos, NewWorldPos + (50 * zDir), FColor(0, 0, 255));
-#endif
-
-					FRotator NewWorldRot = (GMath.UnitCoords * NewWorldTM.Coords()).OrthoRotation();
-
-					MoveActor( Other, NewWorldPos - Other->Location, NewWorldRot, OtherHit, 0, 0, 1 );
-				}
-				else if ( Other->AttachmentBone == NAME_None )
+				if ( Other->AttachmentBone == NAME_None )
 				{
 					FRotator finalRotation = Other->Rotation + ReducedRotation;
 
@@ -1287,7 +1268,7 @@ UBOOL ULevel::MoveActor
 	// Update the location.
 
 	// update relative location of this actor
-	if ( !bTest && !Actor->bOnlyDrawIfAttached )
+	if ( !bTest )
 	{
 		if ( Actor->Base && (Actor->AttachmentBone == NAME_None) )
 			Actor->RelativeLocation = Actor->Location - Actor->Base->Location;

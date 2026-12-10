@@ -7,13 +7,6 @@
 #include "UnIpDrv.h"
 #include "XGame.h"
 
-struct FGUIListElem
-{
-	FString item;
-	UObject* ExtraData;
-	FString ExtraStrData;
-};
-
 // The package's hardcoded names, registered by the static-link launchers before its classes.
 void RegisterNamesXInterface();
 

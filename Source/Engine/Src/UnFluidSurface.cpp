@@ -27,7 +27,7 @@ inline UBOOL UsingLowDetail(AFluidSurfaceInfo* Fluid)
 	if(!info)
 		return 0;
 
-	if(info->PhysicsDetailLevel == PDL_Low)
+	if(!info->bKHighDetailPhysics)
 		return 1;
 	else
 		return 0;

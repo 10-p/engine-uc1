@@ -470,10 +470,6 @@ static MeBool MEAPI KPerContactCB(McdIntersectResult* result, McdContact* colC, 
 			MdtContactParamsSetMaxAdhesiveForce(params, t->Adhesion);
 			MdtContactParamsSetSoftness(params, t->Softness);
 
-			// This flag is reset at the start of KUpdateContacts.
-			// Note - this flag not set for wheel-side contacts.
-			t->bTireOnGround = 1;
-
 			// Note with this stuff, if there are multiple contacts, it will just be the last contact,
 			// but I can't think of a better way to choose. Normally there will be only 1.
 
@@ -483,19 +479,6 @@ static MeBool MEAPI KPerContactCB(McdIntersectResult* result, McdContact* colC, 
 			t->GroundSlipVel = MeVector3Magnitude(relVel); // used for squeels etc.
 			KME2UPosition(&(t->GroundSlipVec), relVel);
 
-			// Set the material that the tyre is on.
-			if(triData)
-			{
-				check(!ground);
-				t->GroundMaterial = triData->localMaterial;
-				t->GroundSurfaceType = t->GroundMaterial->SurfaceType;
-			}
-			else
-			{
-				check(ground);
-				t->GroundMaterial = NULL;
-				t->GroundSurfaceType = ground->SurfaceType;
-			}
 
 #if 0
 			if(!MdtCarWheelIsSteeringLocked(mdtCW))

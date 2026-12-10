@@ -64,24 +64,17 @@ void MEAPI KInitConstraintKarma(AKConstraint* con)
 	if(con->KConstraintActor2 && con->KConstraintActor1->KParams)
 		kparams2 = Cast<UKarmaParams>(con->KConstraintActor2->KParams);
 
-	if(kparams1 && kparams2 && kparams1->bKDoubleTickRate != kparams2->bKDoubleTickRate)
-	{
-		debugf(TEXT("(Karma): KInitConstraintKarma: Creating constraint between actors with different bKDoubleTickRate."));
-		con->Physics = PHYS_None;
-		return;
-	}
-
     MeVector3 mePos;
 	KU2MEPosition(mePos, con->Location);
 
 	// ensure connected actors Karma is init'ed first
 	KInitActorKarma(con->KConstraintActor1); 
-	KFindNearestActorBody(con->KConstraintActor1, mePos, con->KConstraintBone1, &b1, &m1);
+	KFindNearestActorBody(con->KConstraintActor1, mePos, NAME_None, &b1, &m1);
 
 	if(con->KConstraintActor2)
 	{
 		KInitActorKarma(con->KConstraintActor2);
-		KFindNearestActorBody(con->KConstraintActor2, mePos, con->KConstraintBone2, &b2, &m2);
+		KFindNearestActorBody(con->KConstraintActor2, mePos, NAME_None, &b2, &m2);
 	}
 
 	RTN_WITH_ERR_IF(b1 == 0, "(Karma): KInitConstraintKarma: KConstraint with no valid bodies.");

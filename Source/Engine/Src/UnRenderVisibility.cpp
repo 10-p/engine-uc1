@@ -715,7 +715,7 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 
 			for(INT Pass = NoStaticLights;Pass < 2;Pass++)
 			{
-				if(	NumConsider >= 256 || (Pass == 0 && Leaf.iPermeating == INDEX_NONE) || (Pass == 1 && (!DynamicLightActors || !RenderActor->bUseDynamicLights)))
+				if(	NumConsider >= 256 || (Pass == 0 && Leaf.iPermeating == INDEX_NONE) || (Pass == 1 && !DynamicLightActors))
 					continue;
 
 				while(1)
@@ -857,7 +857,7 @@ static void RenderActor(FRenderState& RenderState,FDynamicActor* DynamicActor)
 
 			GStaticMeshNoClip = (isOnScreen == CF_Inside);
 		}
-		DynamicActor->Render(RenderState.SceneNode,RenderActor->bUseDynamicLights ? ActorLights : NULL,ActorProjectors,RenderState.RI);
+		DynamicActor->Render(RenderState.SceneNode,ActorLights,ActorProjectors,RenderState.RI);
 		GStaticMeshNoClip=false;
 #else
 		DynamicActor->Render(RenderState.SceneNode,ActorLights,ActorProjectors,RenderState.RI);
@@ -968,7 +968,7 @@ static void ProcessLeaf(FRenderState& RenderState,INT iLeaf)
 						}
 						else
 						{
-							if(Actor->DrawType == DT_StaticMesh && Actor->bStatic && !Actor->UV2Texture && !Actor->Projectors.Num() && (!RenderState.LeafLights[iLeaf] || !Actor->bUseDynamicLights) && !RenderState.LeafProjectors[iLeaf] && !RenderState.SceneNode->Viewport->IsWire() && !GIsEditor && RenderState.Level->Engine->UseStaticMeshBatching)
+							if(Actor->DrawType == DT_StaticMesh && Actor->bStatic && !Actor->UV2Texture && !Actor->Projectors.Num() && !RenderState.LeafLights[iLeaf] && !RenderState.LeafProjectors[iLeaf] && !RenderState.SceneNode->Viewport->IsWire() && !GIsEditor && RenderState.Level->Engine->UseStaticMeshBatching)
 								RenderBatchedStaticMesh(RenderState.StaticMeshBatchList,DynamicActor,RenderState.SceneNode,RenderState.RI);
 							else
 								RenderState.ActorDrawList = new(GSceneMem) TList<FDynamicActor*>(DynamicActor,RenderState.ActorDrawList);

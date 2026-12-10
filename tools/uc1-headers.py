@@ -32,9 +32,12 @@ PTRINT_MEMBERS = {
     ('ShadowBitmapMaterial', 'TextureInterfaces'), ('ScriptedTexture', 'RenderTarget'),
     ('KarmaParamsCollision', 'KarmaData'), ('KarmaParams', 'KAng3'), ('KarmaParams', 'KTriList'),
     ('InternetLink', 'Socket'), ('InternetLink', 'RemoteSocket'), ('InternetLink', 'PrivateResolveInfo'),
-    ('MasterServerLink', 'LinkPtr'), ('MasterServerClient', 'MSLinkPtr'),
+    ('MasterServerLink', 'LinkPtr'), ('MasterServerClient', 'MSLinkPtr'), ('MenuVirtualKeyboard', 'pEditBox'),
 }
 PTRINT_ARRAYS = {('Actor', 'OctreeNodes')}
+
+# Script structs a native member uses that the package does not mark native: exported like native ones.
+EXTRA_STRUCTS = {('GameInfo', 'VoiceChannel')}
 
 # Engine hardcoded names 300..363 (Core/Inc/UnNames.h): events with a probe bit.
 PROBE_NAMES = None
@@ -370,7 +373,8 @@ class Gen:
                 W('    %-24s=%i,' % (e.values[0][:e.values[0].index('_')] + '_MAX', len(e.values)) + NL)
             W('};' + NL)
         structs = [s for s in fields if s.kind == 'Struct' and (
-            (s.objflags & U.RF_Native) or (c.classflags & U.CLASS_ExportStructs) or (s.structflags & U.STRUCT_Native))]
+            (s.objflags & U.RF_Native) or (c.classflags & U.CLASS_ExportStructs) or (s.structflags & U.STRUCT_Native)
+            or (c.name, s.name) in EXTRA_STRUCTS)]
         for s in reversed(structs):
             W('struct %s_API %s' % (api, self.w.name_cpp(s)))
             if s.super:

@@ -46,8 +46,6 @@ Revision history:
 #include "UnIpDrvCommandlets.h"
 #include "UnIpDrvNative.h"
 #include "XInterface.h"
-#include "UWeb.h"
-#include "UWebNative.h"
 #ifndef UCC_NO_EDITOR   // the native ucc has no Editor module (no Editor CMake target), so the
 void autoInitializeRegistrantsEditor(INT &Lookup);   // make/editor commandlets are unavailable
 #endif
@@ -248,13 +246,10 @@ int main( int argc, char* argv[] )
         RegisterNamesXInterface();
         AUTO_INITIALIZE_REGISTRANTS_XINTERFACE;
         AUTO_INITIALIZE_REGISTRANTS_XGAME;
-        AUTO_INITIALIZE_REGISTRANTS_UWEB;
 #ifndef UCC_NO_EDITOR   // no Editor module in the native static build (see UCC/CMakeLists.txt)
         autoInitializeRegistrantsEditor(Lookup);
 #endif
 
-        GNativeLookupFuncs[Lookup++] = &FindUWebUWebResponseNative;
-        GNativeLookupFuncs[Lookup++] = &FindUWebUWebRequestNative;
         check( Lookup < ARRAY_COUNT(GNativeLookupFuncs) );
 #endif
 
@@ -338,7 +333,7 @@ printf("INTEL_ORDER32() test %s.\n", x == 0x1000000 ? "succeeded" : "failed");
 		else if( Token==TEXT("VERIFYCLASSES") )
 		{
 			// The packages with native classes; linking a class compares its script size with its C++ size.
-			static const TCHAR* Packages[] = { TEXT("Core"), TEXT("Engine"), TEXT("Fire"), TEXT("IpDrv"), TEXT("UWeb"), TEXT("XInterface"), TEXT("XGame") };
+			static const TCHAR* Packages[] = { TEXT("Core"), TEXT("Engine"), TEXT("Fire"), TEXT("IpDrv"), TEXT("XInterface"), TEXT("XGame") };
 			for( INT i=0; i<ARRAY_COUNT(Packages); i++ )
 				UObject::LoadPackage( NULL, Packages[i], LOAD_NoFail );
 			for( TObjectIterator<UClass> It; It; ++It )

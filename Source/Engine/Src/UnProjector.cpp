@@ -904,14 +904,7 @@ public:
 				if(UnclippedVertices(Indices[0]).Attenuation + UnclippedVertices(Indices[1]).Attenuation + UnclippedVertices(Indices[2]).Attenuation == 0.0f)
 					continue;
 
-				if(RenderInfo->Projector->bClipStaticMesh && (UnclippedVertices(Indices[0]).ClipCode | UnclippedVertices(Indices[1]).ClipCode | UnclippedVertices(Indices[2]).ClipCode))	
-				{
-					if(Determinant < 0.0f)
-						ClipTriangle(ProjectorInfo->Indices,-Indices[2] - 1,-Indices[1] - 1,-Indices[0] - 1);
-					else
-						ClipTriangle(ProjectorInfo->Indices,-Indices[0] - 1,-Indices[1] - 1,-Indices[2] - 1);
-				}
-				else
+				// UC1 projectors never clip static-mesh triangles (no bClipStaticMesh).
 				{
 					if(Determinant < 0.0f)
 					{

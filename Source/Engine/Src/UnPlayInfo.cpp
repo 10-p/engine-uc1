@@ -27,160 +27,22 @@ void UPlayInfo::execClear( FFrame& Stack, RESULT_DECL )
 
 	Settings.Empty();
 	Groups.Empty();
-	ClassStack.Empty();
 	InfoClasses.Empty();
 
 	unguardexecSlow;
 }
 
-// native final function AddClass(class Class)
-void UPlayInfo::execAddClass( FFrame& Stack, RESULT_DECL )
+// native final function bool ReadSettings(class Class, optional bool bForceGlobal)
+void UPlayInfo::execReadSettings( FFrame& Stack, RESULT_DECL )
 {
-	guardSlow(UPlayInfo::execAddClass);
-
+	guardSlow(UPlayInfo::execReadSettings);
 	P_GET_OBJECT(UClass,Class);
+	P_GET_UBOOL_OPTX(bForceGlobal,0);
 	P_FINISH;
 
-	for (INT i = 0; i<InfoClasses.Num(); i++)
-		if (InfoClasses(i) == Class)
-		{
-			debugf(NAME_Log, TEXT("Class '%s' already in PlayInfo."), Class->GetFullName());
-			return;
-		}
+	UC1_NOT_PORTED( 0x00144a60, TEXT("UPlayInfo::execReadSettings") );
+	*(DWORD*)Result = 0;
 
-	INT idx = InfoClasses.AddItem(Class);
-	ClassStack.AddItem(idx);
-
-	unguardexecSlow;
-}
-
-// native final function AddClass(class Class)
-// PopClass is used after a different class has been added and we need
-// to come back to continue adding settings to the original class
-void UPlayInfo::execPopClass( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(UPlayInfo::execPopClass);
-	P_FINISH;
-
-	ClassStack.Pop();
-
-	unguardexecSlow;
-}
-
-//native final function bool ReadSettings(class Class);
-void UPlayInfo::execAddSetting( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(UPlayInfo::execAddSetting);
-	P_GET_STR(Group);
-	P_GET_STR(PropertyName);
-	P_GET_STR(DisplayName);
-	P_GET_BYTE(SecLevel);
-	P_GET_BYTE(Weight);
-	P_GET_STR(RenderType);
-	P_GET_STR_OPTX(Extras, TEXT(""));
-	P_GET_STR_OPTX(ExtraPrivs, TEXT(""));
-	P_FINISH;
-
-	class UClass *Class;
-	class UProperty *Prop = NULL;
-	INT i;
-
-//	debugf(TEXT("PlayInfo.AddSettings: PropName='%s', DispName='%s'"), (const TCHAR *)*PropertyName, (const TCHAR *)*DisplayName);
-	// First, Context validity checks
-	if (InfoClasses.Num() < 1)
-	{
-		debugf(NAME_Log, TEXT("Invalid Call to AddSetting() with no Class defined"));
-		return;
-	}		
-
-	// 2nd, Set which class we will find the property in
-	Class = InfoClasses(ClassStack(ClassStack.Num()-1));
-
-	// First, Find the required property
-	for ( TFieldIterator<UProperty> It(Class); It; ++It )
-		if ( It->PropertyFlags & CPF_Config && It->GetFName() != NAME_None && appStricmp(It->GetName(), *PropertyName) == 0 )
-		{
-			Prop = *It;
-			break;
-		}
-	
-	// Reject when property name is invalid
-	if (!Prop)
-	{
-		debugf(NAME_Log, TEXT("Property '%s' not found in Class '%s'"), *PropertyName, Class->GetFullName());
-		return;
-	}
-
-	// Give a chance to the class to accept/reject adding the property in the list
-	if (!Cast<AInfo>(Class->GetDefaultObject())->eventAcceptPlayInfoProperty(PropertyName))
-		return;
-
-	// Check for duplicates
-	// TODO: Verify if values should be updated or do we reject ?
-	for (i=0; i<Settings.Num(); i++)
-		if (Settings(i).ThisProp == Prop)
-		{
-			debugf(NAME_Log, TEXT("Property '%s' already in list"), Prop->GetFullName());
-			return;
-		}
-
-	// Property not in Settings List .. Good, Add it sorted to the list
-	INT oldcmp = 0;
-	BYTE oldw = 0;	// Current and Old weight, for ordering
-
-	// Find index to insert based on Grouping and Weight
-	for (i = 0; i<Settings.Num(); i++)
-	{
-	INT cmp = appStrcmp(*Group, *Settings(i).Grouping);
-	INT IdxWeight = Settings(i).Weight;
-
-		if (cmp < 0 || (cmp == 0 && (oldcmp > 0 || (oldcmp == 0 && Weight >= oldw)) && Weight < IdxWeight))
-			break;
-
-		oldcmp = cmp;
-		oldw = IdxWeight;
-	}
-
-	if (i < Settings.Num())
-		Settings.InsertZeroed(i);
-	else					
-		i = Settings.AddZeroed();
-
-	FPlayInfoData &PID = Settings(i);
-	TCHAR	TempStr[1024]=TEXT("");
-
-	if (Prop->ExportText(0, TempStr, (BYTE *) Class->GetDefaultObject(), &Class->Defaults(0), PPF_Localized))
-		PID.Value = TempStr;
-				
-	PID.ThisProp = Prop;
-	PID.ClassFrom = Class;
-	PID.SettingName = FString::Printf(TEXT("%s.%s"), *Class->GetFName(), Prop->GetName());
-	PID.DisplayName = DisplayName;
-	PID.Grouping = Group;
-	PID.SecLevel = SecLevel;
-	PID.Weight = Weight;
-	PID.RenderType = RenderType;
-	PID.Data = Extras;
-	PID.ExtraPriv = ExtraPrivs;
-	// TODO: Find a solution against ClassStack.Num() == 1, Allow script code to decide if all 2nd+ classes are global or not;
-	PID.bGlobal = ((Prop->PropertyFlags & CPF_GlobalConfig) && Prop->GetOwnerClass() != Class && ClassStack.Num() == 1);
-		
-	// Update the Groups array
-	if (Groups.FindItemIndex(PID.Grouping) == INDEX_NONE)
-	{
-		// Find Sorted Insertion Point
-		for (i = 0; i<Groups.Num(); i++)
-			if (appStrcmp(*PID.Grouping, *Groups(i)) < 0)
-				break;
-
-		if (i < Groups.Num())
-		{
-			Groups.InsertZeroed(i);
-			Groups(i) = *PID.Grouping;
-		}
-		else
-			new(Groups) FString(PID.Grouping);
-	}
 	unguardexecSlow;
 }
 
@@ -196,7 +58,7 @@ void UPlayInfo::execSaveSettings( FFrame& Stack, RESULT_DECL )
 	{
 		// Copy the Value over
 		UProperty *Prop = Settings(i).ThisProp;
-		Prop->ImportText(*Settings(i).Value, (BYTE *) &Settings(i).ClassFrom->Defaults(Prop->Offset), PPF_Localized);
+		Prop->ImportText(*Settings(i).Value, (BYTE *) &Settings(i).OwnerClass->Defaults(Prop->Offset), PPF_Localized);
 	}
 	// Static Save our base classes
 	for (i=0; i<InfoClasses.Num(); i++)
@@ -213,8 +75,8 @@ void UPlayInfo::execStoreSetting( FFrame& Stack, RESULT_DECL )
 	guardSlow(UPlayInfo::execStoreSetting);
 	P_GET_INT(Index);
 	P_GET_STR(NewVal);
-	P_GET_STR_OPTX(DataRange, TEXT(""));
 	P_FINISH;
+	FString DataRange;
 
 	*(DWORD *)Result = 0;
 	if (Index >= 0 && Index < Settings.Num())

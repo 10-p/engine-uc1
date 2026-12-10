@@ -133,8 +133,7 @@ void AWeapon::TickAuthoritative( FLOAT DeltaSeconds )
     if( bDeleteMe )
         return;
 
-    if ( Instigator && Instigator->Weapon == this && !Instigator->bDeleteMe && Instigator->Controller != NULL && !Instigator->Controller->bDeleteMe 
-		&& !Instigator->bNoWeaponFiring )
+    if ( Instigator && Instigator->Weapon == this && !Instigator->bDeleteMe && Instigator->Controller != NULL && !Instigator->Controller->bDeleteMe )
     {
         eventWeaponTick(DeltaSeconds);
         // client & server: update mode timing

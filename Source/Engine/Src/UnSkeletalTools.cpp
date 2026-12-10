@@ -14,6 +14,16 @@
 =============================================================================*/ 
 
 #include "EnginePrivate.h"
+
+// Rigid-part digestion methods of ExtractRigidParts (UT2003's MeshObject.EMeshSectionMethod; UC1's script has none).
+enum ESkelSectionMethod
+{
+	MSM_SmoothOnly		=0,
+	MSM_RigidOnly		=1,
+	MSM_Mixed			=2,
+	MSM_SinglePiece		=3,
+	MSM_ForcedRigid		=4,
+};
 #include "UnRender.h"
 
 

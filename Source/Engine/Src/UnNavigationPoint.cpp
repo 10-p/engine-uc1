@@ -87,7 +87,6 @@ UBOOL AJumpDest::ReviewPath(APawn* Scout)
 	guard(AJumpDest::ReviewPath)
 
 	// check there is a forced path to me
-	if ( !bOptionalJumpDest )
 	{
 		UBOOL bHasForcedPath = false;
 		for ( ANavigationPoint* N=Level->NavigationPointList; N!=NULL; N=N->nextNavigationPoint )
@@ -294,8 +293,6 @@ UBOOL AInventorySpot::IsIdentifiedAs(FName ActorName)
 	guard(AInventorySpot::IsIdentifiedAs);
 
 	if ( ActorName == GetFName() )
-		return true;
-	if ( myPickupBase && (ActorName == myPickupBase->GetFName()) )
 		return true;
 	return ( markedItem && (ActorName == markedItem->GetFName()) ); 
 	unguard;
@@ -787,7 +784,6 @@ void AJumpDest::SetupForcedPath(APawn* Scout, UReachSpec* Path)
 	Scout->SetCollisionSize(HUMANRADIUS,HUMANHEIGHT);
 	if ( GetLevel()->FarMoveActor(Scout, Path->Start->Location) )
 	{
-		CalculatedGravityZ[NumUpstreamPaths] = Scout->PhysicsVolume->Gravity.Z;
 		NeededJump[NumUpstreamPaths] = Scout->SuggestJumpVelocity(Location,TESTGROUNDSPEED,0.f);
 	}
 	Scout->JumpZ = TESTJUMPZ;

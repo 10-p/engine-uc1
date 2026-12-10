@@ -1,325 +1,85 @@
 //=============================================================================
-// xDataObject.cpp
-// Copyright 2001 Digital Extremes - All Rights Reserved.
-// Confidential.
-// Capps ripped out all of the Manifest checks, since we weren't using them
-// to find savegames.
+// UC1's save-game natives of GameInfo (Xbox save containers through the load-save manager).
 //=============================================================================
 
 #include "EnginePrivate.h"
 
-static UPackage* CheckPackageLoaded(const FString& packageName, UBOOL bCreateIfNotFound=0, UManifest* manifest=NULL);
-
-static void RemoveFileExt(const FString& fileName, TCHAR* noExtFileName)
+// native final function Object SaveGameCreateObject(class objClass, string gameName)
+void AGameInfo::execSaveGameCreateObject( FFrame& Stack, RESULT_DECL )
 {
-    TCHAR *End;
-    appStrcpy(noExtFileName, *fileName);
-    End = appStrchr(noExtFileName,'.');
-    if (End)
-        *End++ = 0;
-}
-
-static UPackage* CheckPackageLoaded(const FString& packageName, UBOOL bCreateIfNotFound, UManifest* manifest)
-{
-    // remove the file extension
-    TCHAR Temp[256];
-    RemoveFileExt(packageName, Temp);
-
-    UPackage* pkg = FindObject<UPackage>(ANY_PACKAGE, Temp);
-
-    if (!pkg)
-    {
-        //debugf(TEXT("load packageName=%s"),packageName);
-        pkg = (UPackage*) UObject::LoadPackage(pkg, *packageName, LOAD_NoWarn | LOAD_Quiet);
-    }
-
-    if (!pkg && bCreateIfNotFound)
-    {
-		// Create package.
-		pkg = UObject::CreatePackage(NULL, *packageName);
-        UObject::ResetLoaders(pkg, 0, 1);
-
-        // Add new package to the manifest
-        if (pkg && manifest)
-            manifest->AddEntry(packageName);
-    }
-
-    return pkg;
-}
-
-// Load/Create manifest class
-static UManifest* CreateManifest()
-{
-    //debugf(TEXT("CreateManifest()"));
-    UManifest* manifest = Cast<UManifest>(UObject::StaticConstructObject(UManifest::StaticClass(), UObject::GetTransientPackage(), NAME_None, RF_Public | RF_Standalone, NULL, GError));
-
-    FString fileName;
-    fileName = TEXT("..") PATH_SEPARATOR TEXT("Saves") PATH_SEPARATOR;
-    fileName += TEXT("*.uvx");
-
-    TArray<FString> saveGameFiles = GFileManager->FindFiles(*fileName, 1, 0);
-    TCHAR Temp[256];
- 
-    for (INT i=0; i<saveGameFiles.Num(); i++)
-    {
-        //debugf(TEXT("found save game %s"), *saveGameFiles(i));
-        RemoveFileExt(saveGameFiles(i), Temp);
-        manifest->AddEntry(FString(Temp));
-    }
-
-    return manifest;
-}
-
-void AGameInfo::execGetSavedGames( FFrame& Stack, RESULT_DECL )
-{
-	guard(AGameInfo::execGetSavedGames);
-	P_FINISH;
-
-    if (!SaveGameManifest)
-        SaveGameManifest = CreateManifest();
-
-    *(UManifest**) Result = SaveGameManifest;
-
-    unguard;
-}
-
-void AGameInfo::execCreateDataObject( FFrame& Stack, RESULT_DECL )
-{
-	guard(AGameInfo::execCreateDataObject);
+    guard(AGameInfo::execSaveGameCreateObject);
     P_GET_OBJECT(UClass,objClass);
-    P_GET_STR(objName);
-    P_GET_STR(packageName);
-	P_FINISH;
-
-    checkSlow( objName.Len() );
-    checkSlow( packageName.Len() );
-
-    if (!SaveGameManifest)
-        SaveGameManifest = CreateManifest();
-
-    UPackage* pkg = CheckPackageLoaded(packageName, 1, SaveGameManifest);
-    UObject* obj = StaticConstructObject(objClass, pkg, *objName, RF_Public | RF_Standalone, NULL, GError);
-
-    if (obj)
-    {
-        obj->ScriptInit(Level);
-    }
-
-    *(UObject**) Result = obj;
-
-    unguard;
+    P_GET_STR(gameName);
+    P_FINISH;
+    UC1_NOT_PORTED( 0x001cb6b0, TEXT("AGameInfo::execSaveGameCreateObject") );
+    *(UObject**)Result = NULL;
+    unguardexec;
 }
 
-void AGameInfo::execDeleteDataObject( FFrame& Stack, RESULT_DECL )
+// native final function Manifest SaveGameGetManifest()
+void AGameInfo::execSaveGameGetManifest( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameInfo::execDeleteDataObject);
-    P_GET_OBJECT(UClass,objClass);
-    P_GET_STR(objName);
-    P_GET_STR(packageName);
-	P_FINISH;
-
-    checkSlow( objName.Len() );
-    checkSlow( packageName.Len() );
-
-    UPackage* pkg = CheckPackageLoaded(packageName);
-
-    if (!pkg)
-    {
-        *(DWORD*) Result = 0; 
-        return;
-    }
-
-    UObject* obj = FindObject<UObject>(pkg, *objName);
-
-    if (obj && obj->IsA(objClass))
-    {
-        delete obj;
-        *(DWORD*) Result = 1;
-    }
-    else
-    {
-        *(DWORD*) Result = 0; 
-    }
-
-    unguard;
+    guard(AGameInfo::execSaveGameGetManifest);
+    P_FINISH;
+    UC1_NOT_PORTED( 0x001cb660, TEXT("AGameInfo::execSaveGameGetManifest") );
+    *(UObject**)Result = NULL;
+    unguardexec;
 }
 
-void AGameInfo::execLoadDataObject( FFrame& Stack, RESULT_DECL )
+// native final function Object SaveGameLoadPackage(string saveGameName)
+void AGameInfo::execSaveGameLoadPackage( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameInfo::execLoadDataObject);
-    P_GET_OBJECT(UClass,objClass);
-    P_GET_STR(objName);
-    P_GET_STR(packageName);
-	P_FINISH;
-
-    checkSlow( objName.Len() );
-    checkSlow( packageName.Len() );
-
-    UPackage* pkg = CheckPackageLoaded(packageName);
-
-    if (!pkg)
-    {
-        *(UObject**) Result = NULL;
-        return;
-    }
-
-    UObject *obj = FindObject<UObject>(pkg, *objName);
-
-    if (obj && obj->IsA(objClass))
-    {
-        obj->ScriptInit(Level);
-    }
-    else
-    {
-        obj = NULL;
-    }
-
-    *(UObject**) Result = obj;
-
-    unguard;
+    guard(AGameInfo::execSaveGameLoadPackage);
+    P_GET_STR(saveGameName);
+    P_FINISH;
+    UC1_NOT_PORTED( 0x001cb790, TEXT("AGameInfo::execSaveGameLoadPackage") );
+    *(UObject**)Result = NULL;
+    unguardexec;
 }
 
-void AGameInfo::execAllDataObjects( FFrame& Stack, RESULT_DECL )
+// native final function bool SaveGameSavePackage(string saveGameName, bool bCreateNew, string teamSymbolName)
+void AGameInfo::execSaveGameSavePackage( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameInfo::execAllDataObjects);
-	P_GET_OBJECT(UClass,objClass);
-    P_GET_OBJECT_REF(UObject, obj);
-    P_GET_STR(packageName);
-	P_FINISH;
-
-    checkSlow( packageName.Len() );
-
-    UPackage* pkg = CheckPackageLoaded(packageName);
-
-    if (!pkg)
-    {
-        return;
-    }
-
-    TObjectIterator<UObject> It;
-
-	PRE_ITERATOR;
-		// Fetch next object in the iteration.
-		*obj = NULL;
-        while (It && *obj==NULL)
-        {
-            if (It->IsIn(pkg) && It->IsA(objClass))
-            {
-                *obj = *It;
-            }
-            ++It;
-        }
-		if( *obj == NULL )
-		{
-			Stack.Code = &Stack.Node->Script(wEndOffset + 1);
-			break;
-		}
-	POST_ITERATOR;
-
-    unguard;
+    guard(AGameInfo::execSaveGameSavePackage);
+    P_GET_STR(saveGameName);
+    P_GET_UBOOL(bCreateNew);
+    P_GET_STR(teamSymbolName);
+    P_FINISH;
+    UC1_NOT_PORTED( 0x001cb860, TEXT("AGameInfo::execSaveGameSavePackage") );
+    *(DWORD*)Result = 0;
+    unguardexec;
 }
 
-void AGameInfo::execSavePackage( FFrame& Stack, RESULT_DECL )
+// native final function bool SaveGameUnloadPackage(string saveGameName)
+void AGameInfo::execSaveGameUnloadPackage( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameInfo::execSavePackage);
-    P_GET_STR(packageName);
-	P_FINISH;
-
-    *(DWORD*) Result = 0; 
-
-    checkSlow( packageName.Len() );
-
-    //debugf(TEXT("SINGLEPLAYER save packageName=%s"),packageName);
-    // Check manifest for package entry and remove it
-    
-    //if (!SaveGameManifest)
-    //    SaveGameManifest = CreateManifest();
-
-    //INT idx = SaveGameManifest->FindEntry(packageName);
-	//if (idx < 0) {
-	  //  debugf(TEXT("SINGLEPLAYER savepackage still in manifest. NOT RETURNING."));
-		//SaveGameManifest->RemoveEntry(idx);
-        //return;
-	//}
-
-    UPackage* pkg = CheckPackageLoaded(packageName);
-
-	if (!pkg) {
-	    //debugf(TEXT("SINGLEPLAYER savepackage not loaded"));
-        return;
-	}
-
-    // null the levelinfo var for actors
-    for (TObjectIterator<AActor> It; It; ++It)
-    {
-        if (It->IsIn(pkg))
-        {
-            It->Level = NULL;
-        }
-    }
-
-    GFileManager->MakeDirectory( TEXT("..") PATH_SEPARATOR TEXT("Saves") );
-
-	FString fileName;
-	fileName = TEXT("..") PATH_SEPARATOR TEXT("Saves") PATH_SEPARATOR;
-	fileName += packageName + TEXT(".uvx");
- 
-    *(DWORD*) Result = SavePackage(pkg, NULL, RF_Standalone, *fileName, GWarn, NULL);
-    //debugf(TEXT("SINGLEPLAYER savepackage result %d"),Result);
-
-    // restore levelinfo
-    for (TObjectIterator<AActor> It; It; ++It)
-    {
-        if (It->IsIn(pkg))
-        {
-            It->Level = XLevel->GetLevelInfo();
-        }
-    }
-
-    unguard;
+    guard(AGameInfo::execSaveGameUnloadPackage);
+    P_GET_STR(saveGameName);
+    P_FINISH;
+    UC1_NOT_PORTED( 0x001cba20, TEXT("AGameInfo::execSaveGameUnloadPackage") );
+    *(DWORD*)Result = 0;
+    unguardexec;
 }
 
-// Only allow deletion of created packages
-void AGameInfo::execDeletePackage( FFrame& Stack, RESULT_DECL )
+// native final function bool SaveGameDeletePackage(string saveGameName, bool bNewGame)
+void AGameInfo::execSaveGameDeletePackage( FFrame& Stack, RESULT_DECL )
 {
-	guard(AGameInfo::execDeletePackage);
-    P_GET_STR(packageName);
-	P_FINISH;
+    guard(AGameInfo::execSaveGameDeletePackage);
+    P_GET_STR(saveGameName);
+    P_GET_UBOOL(bNewGame);
+    P_FINISH;
+    UC1_NOT_PORTED( 0x001cbaf0, TEXT("AGameInfo::execSaveGameDeletePackage") );
+    *(DWORD*)Result = 0;
+    unguardexec;
+}
 
-    checkSlow( packageName.Len() );
-
-    //debugf(TEXT("del package %s"), *packageName);
-
-    *(DWORD*) Result = 0;
-
-    // Check manifest for package entry and remove it
-	//if (!SaveGameManifest) {
-    //    debugf(TEXT("SINGLEPLAYER creating savegamemanifest"));
-    //    SaveGameManifest = CreateManifest();
-	//}
-
-	UBOOL success = true;
-    //INT idx = SaveGameManifest->FindEntry(packageName);
-    //UBOOL success = (idx >= 0);
-	//if (!success) {
-     //   debugf(TEXT("SINGLEPLAYER found entry in manifest but not returning!"));
-        //return;
-	//}
-
-	FString fileName;
-
-	fileName = TEXT("..") PATH_SEPARATOR TEXT("Saves") PATH_SEPARATOR;
-	fileName += packageName + TEXT(".uvx");
-
-    success = DeletePackage(*fileName);
-	if (!success) {
-	    //debugf(TEXT("SINGLEPLAYER delete package failed"));
-        return;
-	}
-
-    //SaveGameManifest->RemoveEntry(idx);
-            
-    *(DWORD*) Result = 1;
-
-    unguard;
+// native final function bool SaveGameIsDirty(string saveGameName)
+void AGameInfo::execSaveGameIsDirty( FFrame& Stack, RESULT_DECL )
+{
+    guard(AGameInfo::execSaveGameIsDirty);
+    P_GET_STR(saveGameName);
+    P_FINISH;
+    UC1_NOT_PORTED( 0x001cbc30, TEXT("AGameInfo::execSaveGameIsDirty") );
+    *(DWORD*)Result = 0;
+    unguardexec;
 }

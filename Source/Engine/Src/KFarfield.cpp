@@ -118,16 +118,6 @@ static UBOOL ActorsShouldCollide(AActor* a1, AActor* a2)
 			return 0;
 	}
 
-	// Dont allow things with  different bKDoubleTickRate to collide. 
-	// JTODO: Can we fix this? Set bKDoubleTickRate on the fly?
-	// NB. Should always have KParams at this point.
-	UKarmaParams* kparams1 = Cast<UKarmaParams>(a1->KParams);
-	UKarmaParams* kparams2 = Cast<UKarmaParams>(a2->KParams);
-	if(kparams1 && kparams2 && kparams1->bKDoubleTickRate != kparams1->bKDoubleTickRate)
-	{
-		debugf(TEXT("ActorsShouldCollide: Allowed collion between actors with different bKDoubleTickRate"));
-		return 0;
-	}
 
 	return 1;
 
@@ -379,7 +369,7 @@ void KUpdateContacts(TArray<AActor*> &actors, ULevel* level, UBOOL bDoubleRateAc
 		// Only update contacts for things we are stepping.
 		UKarmaParams* kparams = Cast<UKarmaParams>(actor->KParams);
 		check(kparams);
-		if(kparams->bKDoubleTickRate != bDoubleRateActors)
+		if(bDoubleRateActors)
 			continue;
 
 		// JTODO: Maybe make this a virtual function if its useful for other stuff...
@@ -388,8 +378,6 @@ void KUpdateContacts(TArray<AActor*> &actors, ULevel* level, UBOOL bDoubleRateAc
 		{
 			tire->GroundSlipVec = FVector(0, 0, 0);
 			tire->GroundSlipVel = 0.f;
-			tire->GroundMaterial = NULL;
-			tire->bTireOnGround = 0;
 		}
 
 		//debugf( TEXT("ContactGen: %s"), actor->GetName() );

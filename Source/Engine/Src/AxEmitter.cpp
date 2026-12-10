@@ -70,7 +70,7 @@ UBOOL AxEmitter::IsForceAffected()
 
 	ALevelInfo* lInfo = level->GetLevelInfo();
 
-	if(lInfo && lInfo->PhysicsDetailLevel == PDL_High)
+	if(lInfo && lInfo->bKHighDetailPhysics)
 		return true;
 	else
 		return false;

@@ -578,6 +578,11 @@ private:
 	FName					Name;				// Name of the object.
 	UClass*					Class;	  			// Class the object belongs to.
 
+public:
+	// UC1's Object.bDeleteMe (script int): nonzero once the object is being destroyed.
+	INT						bDeleteMe;
+
+private:
 	// Private systemwide variables.
 	static UBOOL			GObjInitialized;	// Whether initialized.
 	static UBOOL            GObjNoRegister;		// Registration disable.
@@ -1096,6 +1101,9 @@ public:
 	DECLARE_FUNCTION(execStaticSaveConfig)
 	DECLARE_FUNCTION(execResetConfig)
 	DECLARE_FUNCTION(execGetEnum)
+	DECLARE_FUNCTION(execPreLoad)
+	DECLARE_FUNCTION(execIsDebugging)
+	DECLARE_FUNCTION(execLoadPackage)
 	DECLARE_FUNCTION(execDynamicLoadObject)
 	DECLARE_FUNCTION(execFindObject)
 	DECLARE_FUNCTION(execIsInState)

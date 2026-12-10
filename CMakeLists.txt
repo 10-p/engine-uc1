@@ -914,7 +914,6 @@ add_subdirectory(Source/Fire)
 add_subdirectory(Source/IpDrv)
 add_subdirectory(Source/XGame)
 add_subdirectory(Source/XInterface)
-add_subdirectory(Source/UWeb)
 add_subdirectory(Source/ALAudio)
 
 # Viewport and render drivers. The web builds SDL2Drv + GL4ESDrv (+ WebRTCDrv); the native

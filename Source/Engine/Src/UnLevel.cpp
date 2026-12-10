@@ -171,11 +171,11 @@ void ULevel::ShrinkLevel()
 
 	unguard;
 }
-void ULevel::DetailChange( EDetailMode NewDetailMode )
+void ULevel::DetailChange( UBOOL NewHighDetail )
 {
 	guard(ULevel::DetailChange);
     GCoronaRender.Reset(); // sjs - flag corona rendering to reset, it will have dandling ptrs now
-	GetLevelInfo()->DetailMode = GIsPixomatic ? DM_Low : NewDetailMode;
+	GetLevelInfo()->bHighDetailMode = GIsPixomatic ? 0 : NewHighDetail;
 	if( GetLevelInfo()->Game )
 		GetLevelInfo()->Game->eventDetailChange();
 	for(INT ActorIndex = 0;ActorIndex < Actors.Num();ActorIndex++)
@@ -217,11 +217,7 @@ void ULevel::PostLoad()
 #endif
 
 #ifdef WITH_KARMA
-	// This avoids us starting Karma for the Entry level, where we never want Karma.
-    if(!GetLevelInfo()->bKNoInit)
-    {
-        KInitLevelKarma(this);
-    }
+    KInitLevelKarma(this);
 #endif
 
 	Model->BuildRenderData();

@@ -25,8 +25,15 @@ extern int QueueScreenShot; // sjs - label hack
 	cleanup!!
 -----------------------------------------------------------------------------*/
 
+// A UC1 menu is up: the viewport's console has a current menu.
+static UBOOL UC1MenuOpen( UViewport* Viewport )
+{
+	UConsole* Console = Viewport ? Cast<UConsole>(Viewport->Console) : NULL;
+	return Console && Console->CurMenu;
+}
+
 // gam ---
-void UGameEngine::PaintProgress( AVignette* Vignette, FLOAT Progress )
+void UGameEngine::PaintProgress( FLOAT Progress )
 {
 	guard(PaintProgress);
 
@@ -44,10 +51,7 @@ void UGameEngine::PaintProgress( AVignette* Vignette, FLOAT Progress )
     Viewport->Canvas->Update();
 	Viewport->RI->Clear(0,FColor(0,0,0),1,1.0f);
 
-	if (Vignette)
-		Vignette->eventDrawVignette( Client->Viewports(0)->Canvas, Progress );
-	else
-		Draw(Viewport);
+	Draw(Viewport);
 
     if ( Viewport->Canvas->pCanvasUtil )
         Viewport->Canvas->pCanvasUtil->Flush();
@@ -85,7 +89,7 @@ void UGameEngine::UpdateConnectingMessage()
 				appSprintf( Msg2, LocalizeProgress(TEXT("ConnectingURL"),TEXT("Engine")), *GPendingLevel->URL.Host, *GPendingLevel->URL.Map );
 			}
 
-			if (!Client->Viewports(0)->GUIController->bActive)
+			if( !UC1MenuOpen(Client->Viewports(0)) )
 				SetProgress( TEXT(""), Msg1, Msg2, 60.f );
 		}
 	}
@@ -299,23 +303,7 @@ void UGameEngine::Init()
 		// Create viewport.
 		UViewport* Viewport = Client->NewViewport( NAME_None );
 
-		// Add code to Create the Menu System here				
-
-		UInteraction *GUIController = Client->InteractionMaster->eventAddInteraction(TEXT("ini:Engine.Engine.GUIController"),NULL);
-
-		if (GUIController)
-		{
-
-			if ( Cast<UBaseGUIController>(GUIController) != NULL )		
-			{
-				Cast<UBaseGUIController>(GUIController)->eventInitializeController();	// Initialize it
-				Viewport->GUIController = Cast<UBaseGUIController>(GUIController);
-			}
-		}
-		else
-			debugf(TEXT("Could not spawn a GUI Controller!"));
-
-		// Create the Console
+		// Create the Console (UC1's menus live in it).
 
 		UInteraction *Console = Client->InteractionMaster->eventAddInteraction(TEXT("ini:Engine.Engine.Console"),NULL);
 
@@ -323,7 +311,6 @@ void UGameEngine::Init()
 			Client->InteractionMaster->Console = Console;
 
         Console->ViewportOwner = Viewport;	
-		GUIController->ViewportOwner = Viewport;
 
 		Viewport->Console = Console;
 
@@ -352,11 +339,7 @@ void UGameEngine::Init()
 
 		Viewport->Input->Init( Viewport );
 		Viewport->OpenWindow( 0, 0, (INT) INDEX_NONE, (INT) INDEX_NONE, (INT) INDEX_NONE, (INT) INDEX_NONE );
-		GLevel->DetailChange(
-			Viewport->RenDev->SuperHighDetailActors ? DM_SuperHigh :
-			Viewport->RenDev->HighDetailActors ? DM_High :
-			DM_Low
-			);
+		GLevel->DetailChange( Viewport->RenDev->HighDetailActors );
 
 	}
 	
@@ -440,7 +423,7 @@ void UGameEngine::SetProgress( const TCHAR* CmdStr,  const TCHAR* Str1, const TC
 	    Seconds = ((APlayerController*)((APlayerController::StaticClass())->GetDefaultObject()))->ProgressTimeOut;
 
 	if ( appStrcmp(CmdStr,TEXT("")) )
-		Actor->eventProgressCommand(CmdStr,Str1,Str2);
+		UC1_NOT_PORTED( 0x000f61b0, TEXT("progress commands (UGameEngine::LoadMap's menu: progress)") )
 	else
 	{
 		Actor->eventSetProgressMessage(0, Str1, FColor(255,255,255));
@@ -478,9 +461,6 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	if( ParseCommand( &Str, TEXT("OPEN") ) )
 	{
 		FString Error;
-
-		if ( appStrnicmp(Str,TEXT("http://"),7) )
-			Client->Viewports(0)->GUIController->eventCloseAll(false);
 
 		if( Client && Client->Viewports.Num() )
 		{
@@ -562,9 +542,6 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 				GPendingLevel->NetDriver->ServerConnection->Channels[0]->Close();
 				GPendingLevel->NetDriver->ServerConnection->FlushNet();
 			}
-			if ( GLevel->GetLevelInfo()->NetMode == NM_Standalone && GLevel->GetLevelInfo()->Game->CurrentGameProfile != NULL ) { 
-				GLevel->GetLevelInfo()->Game->CurrentGameProfile->bInLadderGame = false;
-			}
 			SetClientTravel( Client->Viewports(0), *FailedURL, 0, TRAVEL_Absolute );
 		}
 		else
@@ -580,7 +557,6 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		FString Error;
 		if( Client && Client->Viewports.Num() )
 		{
-			Client->Viewports(0)->GUIController->eventCloseAll(false);
 			SetClientTravel( Client->Viewports(0), *LastURL.String(), 0, TRAVEL_Absolute );
 		}
 		else
@@ -795,8 +771,15 @@ static void MatchViewportsToActors( UClient* Client, ULevel* Level, const FURL& 
 			Viewport->GetName(), PlayerController->GetName(), (DWORD)(PTRINT)PlayerController,
 			PlayerController->GetClass()->GetName(), Level->GetName() );
 
-		if ( appStrlen(MenuClassName) && !Viewport->GUIController->bActive )
-			Viewport->GUIController->eventOpenMenu(MenuClassName,TEXT(""),TEXT(""));
+		// The URL's Menu= option opens that menu through the console (UC1's menu system).
+		if ( appStrlen(MenuClassName) && !UC1MenuOpen(Viewport) && Cast<UConsole>(Viewport->Console) )
+		{
+			UClass* MenuClass = UObject::StaticLoadClass( AMenu::StaticClass(), NULL, MenuClassName, NULL, LOAD_NoWarn, NULL );
+			if( MenuClass )
+				Cast<UConsole>(Viewport->Console)->eventMenuOpen( MenuClass, Level->URL.GetOption(TEXT("MENUARGS="),TEXT("")) );
+			else
+				debugf( NAME_Warning, TEXT("Menu class %s not found"), MenuClassName );
+		}
 
 	}
 	unguardf(( TEXT("(%s)"), *Level->URL.Map ));
@@ -893,7 +876,7 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 
 			if ( !URL.HasOption(TEXT("closed")) || !GPendingLevel )
 			{
-					MatchViewportsToActors( Client, GLevel, URL, *MainMenuClass );
+					MatchViewportsToActors( Client, GLevel, URL, URL.GetOption(TEXT("Menu="),TEXT("")) );
 			}
 			else
 			    MatchViewportsToActors( Client, GLevel, URL, TEXT("") );
@@ -919,7 +902,7 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 		//CollectGarbage( RF_Native ); // Causes texture corruption unless you flush.
 		if( URL.HasOption(TEXT("failed")) )
 		{
-			if ( ( !GPendingLevel ) && (!Client->Viewports(0)->GUIController->bActive) )
+			if ( ( !GPendingLevel ) && !UC1MenuOpen(Client->Viewports(0)) )
 			{
 				SetProgress( *FString::Printf(TEXT("menu:%s"),*DisconnectMenuClass),LocalizeError(TEXT("ConnectionFailed"),TEXT("Engine")), TEXT("") );
 			}
@@ -1076,7 +1059,7 @@ void UGameEngine::NotifyLevelChange()
 
 	// gam ---
     if( Client && Client->Viewports.Num() && Client->Viewports(0)->Console )
-		CastChecked<UConsole>(Client->Viewports(0)->Console)->eventNotifyLevelChange();
+		CastChecked<UConsole>(Client->Viewports(0)->Console)->eventPreLevelChange();
     // --- gam
 
     // sjs ---
@@ -1178,7 +1161,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 				// Error is how that caller knows the map loaded.
 			}
 			else if( GLevel==GEntry )
-				SetProgress( *FString::Printf(TEXT("menu:%s"),*MainMenuClass), LocalizeError(TEXT("UrlFailed"),TEXT("Core")), *URL.Map );
+				SetProgress( TEXT("menu:"), LocalizeError(TEXT("UrlFailed"),TEXT("Core")), *URL.Map );
 			else
 				SetProgress( TEXT(""), LocalizeError(TEXT("UrlFailed"),TEXT("Core")), *URL.Map );
 			return NULL;
@@ -1226,7 +1209,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
         #endif
 
 		if (GLevel==GEntry)
-			SetProgress( *FString::Printf(TEXT("menu:XInterface.UT2StatusMsg"),*MainMenuClass), LocalizeError(TEXT("UrlFailed"),TEXT("Core")), e );
+			SetProgress( TEXT("menu:"), LocalizeError(TEXT("UrlFailed"),TEXT("Core")), e );
 		else if (Pending && Pending->NetDriver && Pending->NetDriver->ServerConnection)
 			SetProgress( *FString::Printf(TEXT("menu:%s"),*DisconnectMenuClass), LocalizeError(TEXT("UrlFailed"),TEXT("Core")), e );
 		else
@@ -1246,45 +1229,9 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		GLevel->GetLevelInfo()->LevelAction = LEVACT_Loading;
 		GLevel->GetLevelInfo()->Pauser = NULL;
 
-        // gam --- My dream is to have this not be an actor but perhaps a UObject that we don't destroy immediately:
-        // the idea would be we're spawn in here and it'd get updates throughout the life of this function call. Then,
-        // before we return, we'd destroy it.
-        // Also, perhaps through some of that object registry wizardry we'd pick a random vignette each time instead
-        // of going to TestVignette every time.
-
-        AVignette* Vignette = NULL;
-		const TCHAR *gametype, *TeamScreen;
-		gametype = URL.GetOption(TEXT("Game="),TEXT(""));
-		TeamScreen = URL.GetOption(TEXT("TeamScreen="),TEXT("True"));
-
-		if ( GLevel->GetLevelInfo()->NetMode == NM_Standalone && 
-			 !(Client->Viewports(0)->SizeX < 640 ) &&		// hardcoded force for menu resolution, see D3DRenderDevice.cpp
-			 !(Client->Viewports(0)->SizeY < 480 ) &&		// hardcoded force for menu resolution, see D3DRenderDevice.cpp
-			 GLevel->GetLevelInfo()->Game->CurrentGameProfile != NULL && 
-			 GLevel->GetLevelInfo()->Game->CurrentGameProfile->bInLadderGame &&
-			 //(appStrcmp (gametype, TEXT(""))) &&
-			 (appStricmp (gametype, TEXT("xGame.xDeathmatch"))) &&
-			 (appStricmp (gametype, TEXT("xGame.BossDM"))) &&
-			 (appStricmp (TeamScreen, TEXT("false"))) )
-		{ 
-			UClass* VignetteClass = StaticLoadClass( AVignette::StaticClass(), NULL, TEXT("XInterface.UT2SP_LadderLoading"), NULL, LOAD_NoFail, NULL );
-			Vignette = CastChecked<AVignette>( GLevel->SpawnActor( VignetteClass ) );
-			Vignette->MapName = URL.Map;
-			Vignette->eventInit();
-		} else if( URL.Map.Left (4) != TEXT("Menu") )
-        {
-            UClass* VignetteClass = StaticLoadClass( AVignette::StaticClass(), NULL, TEXT("XInterface.TestVignette"), NULL, LOAD_NoFail, NULL );
-            Vignette = CastChecked<AVignette>( GLevel->SpawnActor( VignetteClass ) );
-            Vignette->MapName = URL.Map;
-            Vignette->eventInit();
-        }
-
-        PaintProgress( Vignette, 1.0F );
-
-        if( Vignette )
-            GLevel->DestroyActor( Vignette );
-
-        // --- gam
+        // UC1 draws the GameEngine's LoadingVignette menu here.
+        UC1_NOT_PORTED( 0x000f61b0, TEXT("loading vignette menu (UGameEngine::LoadMap)") );
+        PaintProgress( 1.0F );
 
 		if( Audio )
 			Audio->SetViewport( Audio->GetViewport() );
@@ -1637,16 +1584,9 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	unguard;
 
 	// Init detail.
-	Info->DetailMode = DM_SuperHigh;
+	Info->bHighDetailMode = 1;
 	if(Client && Client->Viewports.Num() && Client->Viewports(0)->RenDev)
-	{
-		if(Client->Viewports(0)->RenDev->SuperHighDetailActors)
-			Info->DetailMode = DM_SuperHigh;
-		else if(Client->Viewports(0)->RenDev->HighDetailActors)
-			Info->DetailMode = DM_High;
-		else
-			Info->DetailMode = DM_Low;
-	}
+		Info->bHighDetailMode = Client->Viewports(0)->RenDev->HighDetailActors;
 
 	// Clear any existing stat graphs.
 	if(GStatGraph)
@@ -1794,7 +1734,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 				UKarmaParams* kparams = Cast<UKarmaParams>(actor->KParams);
 
 				// If running below HighDetailPhysics, turn off karma dynamics for actors with bHighDetailOnly set true.
-				if(	GLevel->GetLevelInfo()->PhysicsDetailLevel < PDL_High && kparams->bHighDetailOnly )
+				if(	!GLevel->GetLevelInfo()->bKHighDetailPhysics && kparams->bHighDetailOnly )
 					KTermActorDynamics(actor);
 
 				// If dedicated server, turn off karma for actors with bHighDetailOnly or bClientsOnly
@@ -1869,7 +1809,10 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	if( Client )
 	{
 		// Match Viewports to actors.
-		MatchViewportsToActors( Client, GLevel->IsServer() ? GLevel : GEntry, URL, TEXT("")); //MenuClassName ); // gam
+		MatchViewportsToActors( Client, GLevel->IsServer() ? GLevel : GEntry, URL, URL.GetOption(TEXT("Menu="),TEXT("")) );
+		for( INT i=0; i<Client->Viewports.Num(); i++ )
+			if( Cast<UConsole>(Client->Viewports(i)->Console) )
+				Cast<UConsole>(Client->Viewports(i)->Console)->eventPostLevelChange();
 
 		// Set up audio.
 		if( Audio )
@@ -1887,7 +1830,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	unguard;
 
 	// Init detail.
-	GLevel->DetailChange( (EDetailMode)Info->DetailMode );
+	GLevel->DetailChange( Info->bHighDetailMode );
 
 	// Remember the URL.
 	guard(RememberURL);
@@ -1927,9 +1870,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 
 #ifdef WITH_KARMA
 	// Pre-allocate pool of KarmaTriListData structs
-	// Don't bother if bKNoInit is false
 	ALevelInfo* lInfo = GLevel->GetLevelInfo();
-	if(!lInfo->bKNoInit)
 	{
 		for(INT i=0; i<lInfo->MaxRagdolls; i++)
 		{
@@ -2074,24 +2015,8 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 			GLevel->GetLevelInfo()->LevelAction = LEVACT_Loading;
 			GLevel->GetLevelInfo()->Pauser = NULL;
 
-			// gam --- My dream is to have this not be an actor but perhaps a UObject that we don't destroy immediately:
-			// the idea would be we're spawn in here and it'd get updates throughout the life of this function call. Then,
-			// before we return, we'd destroy it.
-			// Also, perhaps through some of that object registry wizardry we'd pick a random vignette each time instead
-			// of going to TestVignette every time.
-
-			AVignette* Vignette = NULL;
-			UClass* VignetteClass = StaticLoadClass( AVignette::StaticClass(), NULL, TEXT("XInterface.TestVignette"), NULL, LOAD_NoFail, NULL );
-			Vignette = CastChecked<AVignette>( GLevel->SpawnActor( VignetteClass ) );
-			Vignette->MapName = GLevel->URL.Map;
-			Vignette->eventInit();
-
-			PaintProgress( Vignette, 1.0F );
-
-			if( Vignette )
-				GLevel->DestroyActor( Vignette );
-
-			// --- gam
+			UC1_NOT_PORTED( 0x000f61b0, TEXT("loading vignette menu (UGameEngine::LoadMap)") );
+			PaintProgress( 1.0F );
 
 			if( Audio )
 				Audio->SetViewport( Audio->GetViewport() );
@@ -2103,7 +2028,6 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 
 		// Request script to fill in dynamic stuff like player skins.
 		Viewport->Actor->Level->eventFillPrecacheMaterialsArray();
-		Viewport->Actor->Level->eventFillPrecacheStaticMeshesArray();
 
 		Viewport->Precaching = 1;
 
@@ -2118,41 +2042,6 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 			if( !Ugly3dfxHack )	
 				SceneNode.Render(Viewport->RI);
 
-			// Precache "dynamic" static meshes (e.g. weapon effects).
-			for( INT i=0; i<Viewport->Actor->Level->PrecacheStaticMeshes.Num(); i++ )
-			{
-				// Set vertex and index buffers.
-				UStaticMesh*	StaticMesh = Viewport->Actor->Level->PrecacheStaticMeshes(i);
-				if( !StaticMesh )
-					continue;
-
-				FVertexStream*	VertexStreams[9] = { &StaticMesh->VertexStream };
-				INT				NumVertexStreams = 1;
-
-				if( !StaticMesh->VertexStream.Vertices.Num() )
-					continue;
-
-				if( StaticMesh->UseVertexColor )
-				{
-					if( StaticMesh->ColorStream.Colors.Num() )
-						VertexStreams[NumVertexStreams++] = &StaticMesh->ColorStream;
-				}
-				else
-				{
-					if( StaticMesh->AlphaStream.Colors.Num() )
-						VertexStreams[NumVertexStreams++] = &StaticMesh->AlphaStream;
-				}
-
-				for(INT UVIndex=0; UVIndex<StaticMesh->UVStreams.Num(); UVIndex++ )
-					VertexStreams[NumVertexStreams++] = &StaticMesh->UVStreams(UVIndex);
-
-				Viewport->RI->SetVertexStreams(VS_FixedFunction,VertexStreams,NumVertexStreams);
-				Viewport->RI->SetIndexBuffer(&StaticMesh->IndexBuffer,0);
-
-				for( INT MatIndex=0; MatIndex<StaticMesh->Materials.Num(); MatIndex++ )		
-					Viewport->Actor->Level->PrecacheMaterials.AddItem( StaticMesh->Materials(MatIndex).Material );
-			}
-			Viewport->Actor->Level->PrecacheStaticMeshes.Empty();
 
 			Viewport->LodSceneNode = NULL;
 
@@ -2255,41 +2144,6 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 
 		Viewport->Precaching = 1;
 
-		// Precache "dynamic" static meshes (e.g. weapon effects).
-		for( INT i=0; i<Viewport->Actor->Level->PrecacheStaticMeshes.Num(); i++ )
-		{
-			// Set vertex and index buffers.
-			UStaticMesh*	StaticMesh = Viewport->Actor->Level->PrecacheStaticMeshes(i);
-			if( !StaticMesh )
-				continue;
-
-			FVertexStream*	VertexStreams[9] = { &StaticMesh->VertexStream };
-			INT				NumVertexStreams = 1;
-
-			if( !StaticMesh->VertexStream.Vertices.Num() )
-				continue;
-
-			if( StaticMesh->UseVertexColor )
-			{
-				if( StaticMesh->ColorStream.Colors.Num() )
-					VertexStreams[NumVertexStreams++] = &StaticMesh->ColorStream;
-			}
-			else
-			{
-				if( StaticMesh->AlphaStream.Colors.Num() )
-					VertexStreams[NumVertexStreams++] = &StaticMesh->AlphaStream;
-			}
-
-			for(INT UVIndex = 0;UVIndex < StaticMesh->UVStreams.Num();UVIndex++)
-				VertexStreams[NumVertexStreams++] = &StaticMesh->UVStreams(UVIndex);
-
-			Viewport->RI->SetVertexStreams(VS_FixedFunction,VertexStreams,NumVertexStreams);
-			Viewport->RI->SetIndexBuffer(&StaticMesh->IndexBuffer,0);
-
-			for( INT MatIndex=0; MatIndex<StaticMesh->Materials.Num(); MatIndex++ )
-				Viewport->Actor->Level->PrecacheMaterials.AddItem( StaticMesh->Materials(MatIndex).Material );
-		}
-		Viewport->Actor->Level->PrecacheStaticMeshes.Empty();
 
 		// Precache dynamic materials (e.g. player skins).
 		for( INT i=0; i<Viewport->Actor->Level->PrecacheMaterials.Num(); i++ )
@@ -2790,20 +2644,7 @@ void UGameEngine::SaveGame( INT Position )
 	appSprintf( Filename, TEXT("%s") PATH_SEPARATOR TEXT("Save%i.usa"), *GSys->SavePath, Position );
 	GLevel->GetLevelInfo()->LevelAction=LEVACT_Saving;
 
-    // gam --- My dream is to have this not be an actor but perhaps a UObject that we don't destroy immediately:
-    // the idea would be we're spawn in here and it'd get updates throughout the life of this function call. Then,
-    // before we return, we'd destroy it.
-    // Also, perhaps through some of that object registry wizardry we'd pick a random vignette each time instead
-    // of going to TestVignette every time.
-
-    AVignette* Vignette = NULL;
-    UClass* VignetteClass = StaticLoadClass( AVignette::StaticClass(), NULL, TEXT("XInterface.TestVignette"), NULL, LOAD_NoFail, NULL );
-    Vignette = CastChecked<AVignette>( GLevel->SpawnActor( VignetteClass ) );
-    Vignette->eventInit();
-    PaintProgress( Vignette, 1.0F );
-    GLevel->DestroyActor( Vignette );
-
-    // --- gam
+    PaintProgress( 1.0F );
 
 	GWarn->BeginSlowTask( LocalizeProgress(TEXT("Saving"),TEXT("Engine")), 1);
 	GLevel->CleanupDestroyed( 1 );

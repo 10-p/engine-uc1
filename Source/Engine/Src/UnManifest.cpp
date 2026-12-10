@@ -1,42 +1,36 @@
 //=============================================================================
-// UManifest
-// Copyright 2001 Digital Extremes - All Rights Reserved.
-// Confidential.
+// UManifest: UC1's save-game manifest, one FManifestEntry per saved game.
 //=============================================================================
 
 #include "EnginePrivate.h"
 
-void UManifest::AddEntry(const FString& packageName)
+void UManifest::AddEntry(const FString& gameName)
 {
-    check(FindEntry(packageName) < 0);
+    check(FindEntry(gameName) < 0);
 
-    UBOOL bFound = 0;
     INT i;
-
     for (i=0; i<ManifestEntries.Num(); i++)
-    {
-        if (ManifestEntries(i) == TEXT(""))
-        {
-            bFound = 1;
+        if (ManifestEntries(i).GameName == TEXT(""))
             break;
-        }
-    }
 
-    if (!bFound)
+    if (i == ManifestEntries.Num())
         i = ManifestEntries.AddZeroed();
 
-    ManifestEntries(i) = packageName;
+    ManifestEntries(i).GameName = gameName;
 
-    check(FindEntry(packageName) >= 0);
+    check(FindEntry(gameName) >= 0);
 }
 
-INT UManifest::FindEntry(const FString& packageName)
+INT UManifest::FindEntry(const FString& gameName)
 {
-    return ManifestEntries.FindItemIndex(packageName);
+    for (INT i=0; i<ManifestEntries.Num(); i++)
+        if (ManifestEntries(i).GameName == gameName)
+            return i;
+    return INDEX_NONE;
 }
 
 void UManifest::RemoveEntry(INT index)
 {
-    check(ManifestEntries(index) != TEXT(""));
-    ManifestEntries(index) = TEXT("");
+    check(ManifestEntries(index).GameName != TEXT(""));
+    ManifestEntries(index).GameName = TEXT("");
 }

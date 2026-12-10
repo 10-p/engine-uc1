@@ -20,7 +20,6 @@ IMPLEMENT_CLASS(APolyMarker);
 IMPLEMENT_CLASS(AWeapon);
 IMPLEMENT_CLASS(AWeaponFire); // jjs
 IMPLEMENT_CLASS(ANote);
-IMPLEMENT_CLASS(AVignette); // gam
 
 // gam ---
 IMPLEMENT_CLASS(AAmbientSound);
@@ -84,7 +83,8 @@ UBOOL AAmbientSound::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 
         USound* Sound = SoundEmitter.EmitSound;
 
-        FLOAT Volume = 4.f * SoundVolume * AmbientVolume;
+        // TU 0x000ab5a0: the volume is SoundVolume itself.
+        FLOAT Volume = SoundVolume;
         FLOAT Radius = SoundRadius;
 		FLOAT Pitch = Clamp<FLOAT>(SoundPitch/64.f,0.5f,2.0f);
 		    
@@ -109,7 +109,7 @@ UBOOL AAmbientSound::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 			    AController* Hearer = Client->Viewports(vp)->Actor;
     			
 	            if(	Hearer->LocalPlayerController()	&& GetLevel()->Engine->Audio )
-		            GetLevel()->Engine->Audio->PlaySound( this, Id, Sound, Location, SoundVolume * AmbientVolume, Radius, Pitch, 0, 0.f );
+		            GetLevel()->Engine->Audio->PlaySound( this, Id, Sound, Location, Volume, Radius, Pitch, 0, 0.f );
 		    }
 	    }
 	}
@@ -123,10 +123,7 @@ FLOAT AActor::GetAmbientVolume(FLOAT Attenuation)
 {
 	guardSlow(AActor::GetAmbientVolume);
 
-	if( bFullVolume )
-		return SoundVolume / 255.f;
-	else
-		return Attenuation * SoundVolume / 255.f;
+	return Attenuation * SoundVolume / 255.f;
 
 	unguardSlow;
 }
@@ -166,7 +163,6 @@ IMPLEMENT_CLASS(APlayerReplicationInfo);
 IMPLEMENT_CLASS(AInternetInfo);
 IMPLEMENT_CLASS(AGameReplicationInfo);
 IMPLEMENT_CLASS(ULevelSummary);
-IMPLEMENT_CLASS(ULogEntry);
 IMPLEMENT_CLASS(AAmmo);
 IMPLEMENT_CLASS(APickup);
 IMPLEMENT_CLASS(APowerups);
@@ -202,7 +198,7 @@ IMPLEMENT_CLASS(UManifest); // gam
 IMPLEMENT_CLASS(AAvoidMarker);
 IMPLEMENT_CLASS(AMutator); //amb
 
-IMPLEMENT_CLASS(UGameProfile);
+
 
 /*-----------------------------------------------------------------------------
 	Replication.
@@ -273,646 +269,79 @@ void AActor::NetDirty(UProperty* property)
 	unguardSlow;
 }
 
+// Native replication: UC1's replication conditions are evaluated from its script replication blocks (UActorChannel::
+// ReplicateActor), so no property is handled here.
 INT* AActor::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AActor::GetOptimizedRepList);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if ( bSkipActorPropertyReplication && !bNetInitial )
-			return Ptr;
-		if( Role==ROLE_Authority )
-		{
-			if ( bReplicateMovement )
-			{
-				if ( RemoteRole != ROLE_AutonomousProxy )
-				{
-					UBOOL bAlreadyLoc = false;
-                    // amb ---
-                    // If the actor was based and is no longer, send the location!
-                    if ( !bCompressedPosition && !Base && ((AActor*)Recent)->Base )
-                    {
-		                static UProperty* spLocation = FindObjectChecked<UProperty>(AActor::StaticClass(),TEXT("Location"));
-		                *Ptr++ = spLocation->RepIndex;
-						bAlreadyLoc = true;
-                    }
-                    // --- amb
-
-					DOREP(Actor,Base);
-					DOREP(Actor,bOnlyDrawIfAttached);
-                    if( Base && !Base->bWorldGeometry )
-					{
-						DOREP(Actor,RelativeLocation);  
-						DOREP(Actor,RelativeRotation);
-						DOREP(Actor,AttachmentBone);
-						if ( !bCompressedPosition && !((AActor*)Recent)->Base )
-							DOREP(Actor,Location);
-					}
-					else if( !bCompressedPosition && ((RemoteRole < ROLE_SimulatedProxy) || bNetInitial || bUpdateSimulatedPosition) )
-					{
-						if ( !bNetInitial && !bAlreadyLoc )
-							DOREP(Actor,Location);
-						if( (DrawType==DT_Mesh || DrawType==DT_StaticMesh) && (!bNetInitial || !bNetInitialRotation) )
-							DOREP(Actor,Rotation);
-					}
-					if( Physics==PHYS_Rotating )
-					{
-						DOREP(Actor,bFixedRotationDir);
-						DOREP(Actor,bRotateToDesired);
-						DOREP(Actor,RotationRate);
-						DOREP(Actor,DesiredRotation);
-					}
-					if ( RemoteRole == ROLE_SimulatedProxy )
-					{
-						if ( !bCompressedPosition && (bNetInitial || bUpdateSimulatedPosition) )
-							DOREP(Actor,Velocity);
-						if( bNetInitial )
-							DOREP(Actor,Physics);
-				    }
-				    else // dumb proxy
-				    {
-						DOREP(Actor,Physics);
-						if ( Physics == PHYS_Falling )
-							DOREP(Actor,Velocity);
-					}
-				}
-				else if ( bNetInitial )
-				{
-					if( DrawType==DT_Mesh || DrawType==DT_StaticMesh )
-						DOREP(Actor,Rotation);
-				}
-			}
-			if  ( !bNetOwner || !bClientAnim )
-			{
-				DOREP(Actor,AmbientSound);
-				if( AmbientSound )
-				{
-					DOREP(Actor,SoundRadius);
-					DOREP(Actor,SoundVolume);
-					DOREP(Actor,SoundPitch);
-					DOREP(Actor,SoundOcclusion);
-				}
-			}
-			if ( bNetDirty ) 
-			{
-				DOREP(Actor,DrawScale);
-				//DOREP(Actor,DrawScale3D); // Doesn't work in networking, because of vector rounding
-				DOREP(Actor,DrawType);
-				DOREP(Actor,bCollideActors);
-				DOREP(Actor,bCollideWorld);
-				DOREP(Actor,bOnlyOwnerSee);
-				DOREP(Actor,Texture);
-				DOREP(Actor,RepSkin);
-				DOREP(Actor,Style);
-				if ( (DrawType == DT_Mesh) || (DrawType == DT_StaticMesh) )
-					DOREP(Actor,PrePivot);
-				if( bCollideActors || bCollideWorld )
-				{
-					DOREP(Actor,bProjTarget);
-					DOREP(Actor,bBlockActors);
-					DOREP(Actor,bBlockPlayers);
-					DOREP(Actor,CollisionRadius);
-					DOREP(Actor,CollisionHeight);
-				}
-				if ( !bSkipActorPropertyReplication )
-				{
-					// skip these if bSkipActorPropertyReplication, because if they aren't relevant to the client, bNetInitial never gets cleared
-					// which obviates bSkipActorPropertyReplication
- 					if( bNetOwner )
-					{
-						DOREP(Actor,Owner);
-						DOREP(Actor,Inventory);
-					}
-                    else if ( Physics == PHYS_Trailer ) // sjs - unfortunate
-                    {
-                        DOREP(Actor,Owner);
-                    }
-					if( bReplicateInstigator )
-						DOREP(Actor,Instigator);
-				}
-				if( DrawType==DT_Mesh )
-				{
-					DOREP(Actor,AmbientGlow);
-                    DOREP(Actor,ScaleGlow);
-					DOREP(Actor,bUnlit);
-					if ( !bNoRepMesh )
-						DOREP(Actor,Mesh);
-					if( bReplicateAnimations )
-						DOREP(Actor,SimAnim);
-				}
-				else if( DrawType==DT_StaticMesh )
-					DOREP(Actor,StaticMesh);
-				DOREP(Actor,LightType);
-				if( LightType!=LT_None )
-				{
-					DOREP(Actor,LightEffect);
-					DOREP(Actor,LightBrightness);
-					DOREP(Actor,LightHue);
-					DOREP(Actor,LightSaturation);
-					DOREP(Actor,LightRadius);
-					DOREP(Actor,LightPeriod);
-					DOREP(Actor,LightPhase);
-					DOREP(Actor,bSpecialLit);
-				}
-                // sjs ---
-                DOREP(Actor,OverlayMaterial);
-                DOREP(Actor,OverlayTimer);
-                // --- sjs
-			}
-			DOREP(Actor,bHidden);
-			DOREP(Actor,Role);
-			DOREP(Actor,RemoteRole);
-			DOREP(Actor,bNetOwner);
-			DOREP(Actor,bTearOff);
- 		}
-	}
 	return Ptr;
-	unguard;
 }
-
 INT* APawn::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(APawn::GetOptimizedRepList);
-
-	bCompressedPosition = false;
-	if ( !bNetOwner )
-	{
-		if ( bUseCompressedPosition 
-			&& (Base ? Base->bWorldGeometry : !((AActor*)Recent)->Base) 
-			&& (Location != ((AActor*)Recent)->Location) )
-		{
-			bCompressedPosition = true;
-			PawnPosition.Location = Location;
-			PawnPosition.Rotation = Rotation;
-			PawnPosition.Velocity = Velocity;
-			DOREP(Pawn,PawnPosition);
-			((APawn*)Recent)->Location = Location;
-			((APawn*)Recent)->Rotation = Rotation;
-			((APawn*)Recent)->Velocity = Velocity;
-		}
-		
-		if ( Level->TimeSeconds - Channel->LastFullUpdateTime < 0.09f )
-		{
-			DOREP(Pawn,PlayerReplicationInfo); 
-			return Ptr;
-		}
-	}
-	Channel->LastFullUpdateTime = Level->TimeSeconds;
-
-
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( (Role==ROLE_Authority) && bNetDirty )
-		{
-			DOREP(Pawn,PlayerReplicationInfo); 
-			DOREP(Pawn,Health);
-			if ( (bNetOwner || ((APawn*)Recent)->Controller) && (!Controller || Map->CanSerializeObject(Controller)) )
-			{
-				DOREP(Pawn,Controller);
-			}
-			if( bNetOwner )
-			{
-                DOREP(Pawn,HealthMax); // sjs
-				DOREP(Pawn,SelectedItem);
-				DOREP(Pawn,GroundSpeed);
-				DOREP(Pawn,WaterSpeed);
-				DOREP(Pawn,AirSpeed);
-				DOREP(Pawn,AccelRate);
-				DOREP(Pawn,JumpZ);
-				DOREP(Pawn,AirControl);
-			}
-			else
-			{
-				DOREP(Pawn,bSteadyFiring);
-                DOREP(Pawn,ViewPitch); // - jjs
-			}
-			DOREP(Pawn,HitDamageType);
-			DOREP(Pawn,TakeHitLocation);
-			DOREP(Pawn,AnimAction);
-			DOREP(Pawn,bSimulateGravity);
-			DOREP(Pawn,bIsCrouched);
-			DOREP(Pawn,bIsWalking);
-			DOREP(Pawn,TearOffMomentum);
-			DOREP(Pawn,HeadScale);
-
-			// xPawn replicated properties - moved here to take advantage of native replication
-			DOREP(Pawn,ShieldStrength);
-			DOREPARRAY(Pawn,HitFx);
-			DOREP(Pawn,HitFxTicker);
-			DOREPARRAY(Pawn,DamageDirIntensity);
-		}
-    }
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* AController::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AController::GetOptimizedRepList);
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( bNetDirty && (Role==ROLE_Authority) )
-		{
-			DOREP(Controller,PlayerReplicationInfo);
-			DOREP(Controller,Pawn); 
-			if ( bNetOwner )
-			{
-				DOREP(Controller,Adrenaline);
-				DOREP(Controller,PawnClass);
- 			}
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* APlayerController::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(APlayerController::GetOptimizedRepList);
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( bNetOwner && (Role==ROLE_Authority) )
-		{
-			if( bNetDirty )
-			{
-				DOREP(PlayerController,GameReplicationInfo);
-			}
-			if ( (GetViewTarget() != Pawn) && ViewTarget->IsA(APawn::StaticClass()) )
-			{
-				DOREP(PlayerController,TargetViewRotation);
-				DOREP(PlayerController,TargetEyeHeight);
-				DOREP(PlayerController,TargetWeaponViewOffset);
-			}
-			/*
-			if( bDemoRecording )
-			{
-				DOREP(PlayerController,DemoViewPitch);
-				DOREP(PlayerController,DemoViewYaw);
-			} FIXME */
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* AMover::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AMover::GetOptimizedRepList);
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( Role==ROLE_Authority )
-		{
-			DOREP(Mover,SimOldPos);
-			DOREP(Mover,SimOldRotPitch);
-			DOREP(Mover,SimOldRotYaw);
-			DOREP(Mover,SimOldRotRoll);
-			DOREP(Mover,SimInterpolate);
-			DOREP(Mover,RealPosition);
-			DOREP(Mover,RealRotation);
-		}
-		DOREP(Actor,Velocity);
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* APhysicsVolume::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(APhysicsVolume::GetOptimizedRepList);
-
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( (Role==ROLE_Authority) && bSkipActorPropertyReplication && !bNetInitial )
-		{
-			DOREP(Actor,Location);
-			DOREP(Actor,Rotation);
-			DOREP(Actor,Base);
-			if( Base && !Base->bWorldGeometry )
-			{
-				DOREP(Actor,RelativeLocation);  
-				DOREP(Actor,RelativeRotation);
-				DOREP(Actor,AttachmentBone);
-			}
-		}
-		if ( (Role==ROLE_Authority) && bNetDirty )
-		{
-			DOREP(PhysicsVolume,Gravity);
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* ALevelInfo::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(ALevelInfo::GetOptimizedRepList);
-	// only replicate needed actor properties
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( (Role==ROLE_Authority) && bNetDirty )
-		{
-			DOREP(LevelInfo,Pauser);
-			DOREP(LevelInfo,TimeDilation);
-			DOREP(LevelInfo,DefaultGravity);
-		}
-
-		if( (Role==ROLE_Authority) && bNetInitial )
-		{
-			DOREP(LevelInfo,KarmaTimeScale);
-			DOREP(LevelInfo,RagdollTimeScale);
-			DOREP(LevelInfo,KarmaGravScale);
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* AReplicationInfo::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AReplicationInfo::GetOptimizedRepList);
-	if ( !bSkipActorPropertyReplication )
-		Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* APlayerReplicationInfo::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(APlayerReplicationInfo::GetOptimizedRepList);
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( (Role==ROLE_Authority) && bNetDirty )
-		{
-			DOREP(PlayerReplicationInfo,Score);
-			DOREP(PlayerReplicationInfo,Deaths);
-			DOREP(PlayerReplicationInfo,HasFlag);
-			DOREP(PlayerReplicationInfo,Ping);
- 			DOREP(PlayerReplicationInfo,PlayerVolume);
-			DOREP(PlayerReplicationInfo,PlayerZone);
-			DOREP(PlayerReplicationInfo,PlayerName);
-			DOREP(PlayerReplicationInfo,Team);
-			DOREP(PlayerReplicationInfo,TeamID);
-			DOREP(PlayerReplicationInfo,VoiceType);
-			DOREP(PlayerReplicationInfo,bAdmin);
-			DOREP(PlayerReplicationInfo,bIsFemale);
-			DOREP(PlayerReplicationInfo,bIsSpectator);
-			DOREP(PlayerReplicationInfo,bOnlySpectator);
-			DOREP(PlayerReplicationInfo,bWaitingPlayer);
-			DOREP(PlayerReplicationInfo,bReadyToPlay);
-			DOREP(PlayerReplicationInfo,bOutOfLives);
-			DOREP(PlayerReplicationInfo,CharacterName);
-			if ( bNetInitial )
-			{
-				DOREP(PlayerReplicationInfo,bBot);
-				DOREP(PlayerReplicationInfo,StartTime);
-			}
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
 INT* AGameReplicationInfo::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AGameReplicationInfo::GetOptimizedRepList);
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( (Role==ROLE_Authority) && bNetDirty )
-		{
-			DOREP(GameReplicationInfo,RemainingMinute);
-			DOREP(GameReplicationInfo,bStopCountDown);
-			DOREP(GameReplicationInfo,bMatchHasBegun);
-			DOREP(GameReplicationInfo,Winner);
-			DOREP(GameReplicationInfo,FlagPos);
-			DOREP(GameReplicationInfo,MatchID);
-			DOREPARRAY(GameReplicationInfo,FlagState);
-			DOREPARRAY(GameReplicationInfo,Teams);
-			if ( bNetInitial )
-			{
-				DOREP(GameReplicationInfo,GameName);
-				DOREP(GameReplicationInfo,GameClass);
-				DOREP(GameReplicationInfo,bTeamGame);
-				DOREP(GameReplicationInfo,RemainingTime);
-				DOREP(GameReplicationInfo,ElapsedTime);
-				DOREP(GameReplicationInfo,ServerName);
-				DOREP(GameReplicationInfo,ShortName);
-				DOREP(GameReplicationInfo,AdminName);
-				DOREP(GameReplicationInfo,AdminEmail);
-				DOREP(GameReplicationInfo,ServerRegion);
-				DOREP(GameReplicationInfo,MOTDLine1);
-				DOREP(GameReplicationInfo,MOTDLine2);
-				DOREP(GameReplicationInfo,MOTDLine3);
-				DOREP(GameReplicationInfo,MOTDLine4);
-				DOREP(GameReplicationInfo,GoalScore);
-				DOREP(GameReplicationInfo,TimeLimit);
-				DOREP(GameReplicationInfo,MaxLives);
-                DOREPARRAY(GameReplicationInfo,TeamSymbols); // sjs
-			}
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
 INT* ATeamInfo::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(ATeamInfo::GetOptimizedRepList);
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( Role==ROLE_Authority )
-		{
-			if ( bNetDirty )
-			{
-				DOREP(TeamInfo,Score);
-				DOREP(TeamInfo,HomeBase);
-			}
-			if ( bNetInitial )
-			{
-				DOREP(TeamInfo,TeamName);
-				DOREP(TeamInfo,TeamIndex);
-				DOREP(TeamInfo,TeamColor);
-				DOREP(TeamInfo,AltTeamColor);
-			}
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* APickup::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(APickup::GetOptimizedRepList);
-
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if ( bOnlyReplicateHidden )
-		{
-			DOREP(Actor,bHidden);
-		}
-		else
-			Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	}
-	return Ptr;
-
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* AInventory::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AInventory::GetOptimizedRepList);
-
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( bNetOwner && (Role==ROLE_Authority) && bNetDirty )
-		{
-			DOREP(Inventory,ThirdPersonActor);
-			DOREP(Inventory,Charge);
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* AInventoryAttachment::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AInventoryAttachment::GetOptimizedRepList);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		//if ( !bFastAttachmentReplication || (Base != Owner) )
-			return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-		/*
-		if( Role==ROLE_Authority )
-		{
-			DOREP(Actor,Base);
-			DOREP(Actor,AttachmentBone);
-			DOREP(Actor,AmbientSound);
-			if( AmbientSound )
-			{
-				DOREP(Actor,SoundRadius);
-				DOREP(Actor,SoundVolume);
-				DOREP(Actor,SoundPitch);
-				DOREP(Actor,SoundOcclusion);
-			}
-			if ( bNetDirty ) 
-			{
- 				if( bNetOwner )
-					DOREP(Actor,Owner);
-				if( bReplicateInstigator )
-					DOREP(Actor,Instigator);
-				if( DrawType==DT_Mesh )
-				{
-					DOREP(Actor,AmbientGlow);
-                    DOREP(Actor,ScaleGlow);
-					DOREP(Actor,bUnlit);
-					if ( !bNoRepMesh )
-						DOREP(Actor,Mesh);
-				}
-				else if( DrawType==DT_StaticMesh )
-					DOREP(Actor,StaticMesh);
-				DOREP(Actor,LightType);
-				if( LightType!=LT_None )
-				{
-					DOREP(Actor,LightEffect);
-					DOREP(Actor,LightBrightness);
-					DOREP(Actor,LightHue);
-					DOREP(Actor,LightSaturation);
-					DOREP(Actor,LightRadius);
-					DOREP(Actor,LightPeriod);
-					DOREP(Actor,LightPhase);
-					DOREP(Actor,bSpecialLit);
-				}
-                // sjs ---
-                DOREP(Actor,OverlayMaterial);
-                DOREP(Actor,OverlayTimer);
-                // --- sjs
-			}
-			DOREP(Actor,Role);
-			DOREP(Actor,RemoteRole);
-			DOREP(Actor,bNetOwner);
-			DOREP(Actor,bTearOff);
- 		}
-		*/
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* AWeapon::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AWeapon::GetOptimizedRepList);
-
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-        if( bNetOwner && (Role==ROLE_Authority) )
-		{
-            DOREPARRAY(Weapon,Ammo);
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* AWeaponAttachment::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AWeaponAttachment::GetOptimizedRepList);
-
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if ( (Role == ROLE_Authority) && bNetDirty )
-		{
-			DOREP(WeaponAttachment,mHitLocation);
-			DOREP(WeaponAttachment,SpawnHitCount);
-			if ( !bNetOwner )
-			{
-				DOREP(WeaponAttachment,FlashCount);
-				DOREP(WeaponAttachment,FiringMode);  
-				DOREP(WeaponAttachment,bAutoFire);
-			}
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* AAmmunition::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(AAmmunition::GetOptimizedRepList);
-		
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( bNetOwner && (Role==ROLE_Authority) && bNetDirty )
-			DOREP(Ammunition,AmmoAmount);
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
-
 INT* APowerups::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel )
 {
-	guard(APowerup::GetOptimizedRepList);
-
-	Ptr = Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
-	if( StaticClass()->ClassFlags & CLASS_NativeReplication )
-	{
-		if( bNetOwner && (Role==ROLE_Authority) && bNetDirty )
-		{
-			DOREP(Powerups,bActivatable);
-			DOREP(Powerups,bActive);
-			DOREP(Powerups,NumCopies);
-		}
-	}
-	return Ptr;
-	unguard;
+	return Super::GetOptimizedRepList(Recent,Retire,Ptr,Map,Channel);
 }
 
 /* ReplicateAnim()
@@ -1019,8 +448,6 @@ static BYTE		 SavedDrawType;
 static FName	 SavedAnimAction;
 static FLOAT	 SavedHeadScale;
 static FCompressedPosition SavedPawnPosition;
-static UMaterial*  SavedRepSkin;
-static FLOAT	SavedGravity;
 
 //
 // Skins.
@@ -1063,7 +490,6 @@ void AActor::PreNetReceive()
 	SavedDrawScale	= DrawScale;
 	SavedDrawScale3D= DrawScale3D;
 	SavedDrawType = DrawType;
-	SavedRepSkin = RepSkin;
 	if( bCollideActors )
 		GetLevel()->Hash->RemoveActor( this );
 	unguard;
@@ -1089,25 +515,6 @@ void AMover::PreNetReceive()
 	unguard;
 }
 
-void ALevelInfo::PreNetReceive()
-{
-	guard(ALevelInfo::PreNetReceive);
-
-	SavedGravity = DefaultGravity;
-	AActor::PreNetReceive();
-	unguard;
-}
-
-void ALevelInfo::PostNetReceive()
-{
-	guard(ALevelInfo::PostNetReceive);
-
-	if ( DefaultGravity != SavedGravity )
-		GetDefaultPhysicsVolume()->Gravity.Z = DefaultGravity;
-
-	AActor::PostNetReceive();
-	unguard;
-}
 //
 // Always called immediately after properties are received from the remote.
 //
@@ -1126,7 +533,6 @@ void AActor::PostNetReceive()
 	Exchange ( DrawScale, SavedDrawScale       );
 	Exchange ( DrawScale3D, SavedDrawScale3D   );
 	Exchange ( DrawType, SavedDrawType       );
-	Exchange ( RepSkin, SavedRepSkin	       );
 	if( bCollideActors )
 		GetLevel()->Hash->AddActor( this );
 	if( Mesh && NEQ(SimAnim,SavedSimAnim, NULL, NULL) )
@@ -1167,8 +573,6 @@ void AActor::PostNetReceive()
 	}
 	if ( Base && !Base->bWorldGeometry )
 	{
-		if ( bAlwaysZeroBoneOffset && Base->Mesh && Base->Mesh->IsA(USkeletalMesh::StaticClass()) )
-			SavedRelativeLocation = FVector(0.f,0.f,0.f);
 		if ( AttachmentBone != NAME_None )
 		{
 			RelativeLocation = SavedRelativeLocation;
@@ -1193,18 +597,6 @@ void AActor::PostNetReceive()
 		}
 	}
 	bJustTeleported = 0;
-
-	if ( SavedRepSkin != RepSkin )
-	{
-		if ( Skins.Num() == 0 )
-		{
-			if ( SavedRepSkin )
-				Skins.AddItem(SavedRepSkin);
-		}
-		else
-			Skins(0) = SavedRepSkin;
-		RepSkin = SavedRepSkin;
-	}
 
     if ( bNetNotify )
         eventPostNetReceive();
@@ -1319,9 +711,9 @@ void APlayerReplicationInfo::PostNetReceive()
 
 		if ( PreviousName != PlayerName )
 		{
+			// TU 0x000c2c40: no event on a name change.
 			OldName = PreviousName;
 			PreviousName = PlayerName;
-			eventClientNameChange();
 		}
 		if ( CharacterName != OldCharacterName )
 		{
@@ -2122,18 +1514,6 @@ void AActor::UpdateRenderData()
 
 	(TArray<INT>&)Leaves = XLevel->Model->BoxLeaves(ActorRenderData->PredictedBox);
 
-	if(ForcedVisibilityZoneTag != NAME_None)
-	{
-		for(INT LeafIndex = 0;LeafIndex < Leaves.Num();LeafIndex++)
-		{
-			FLeaf&		Leaf = XLevel->Model->Leaves(Leaves(LeafIndex));
-			AZoneInfo*	ZoneInfo = XLevel->GetZoneActor(Leaf.iZone);
-
-			if(ZoneInfo->Tag != ForcedVisibilityZoneTag)
-				Leaves.Remove(LeafIndex--);
-		}
-	}
-
 	// Calculate the ambient lighting.
 
 	FVector	AmbientVector(0,0,0);
@@ -2223,22 +1603,10 @@ void AActor::SetBase( AActor* NewBase, FVector NewFloor, int bNotifyActor )
 
 		// Set base.
 		Base = NewBase;
-		if ( Base && !Base->bWorldGeometry && (AttachmentBone == NAME_None) && !bOnlyDrawIfAttached ) //amb
+		if ( Base && !Base->bWorldGeometry && (AttachmentBone == NAME_None) )
 		{
-			if ( !bHardAttach || (Role == ROLE_Authority) )
-			{
-				RelativeLocation = Location - Base->Location;
-				UpdateRelativeRotation();
-			}
-
-			// Calculate the transform of this actor relative to its base.
-			if(bHardAttach)
-			{
-				FMatrix BaseInvTM = FTranslationMatrix(-Base->Location) * FInverseRotationMatrix(Base->Rotation);
-				FMatrix ChildTM = FRotationMatrix(Rotation) * FTranslationMatrix(Location);
-
-				HardRelMatrix =  ChildTM * BaseInvTM;
-			}
+			RelativeLocation = Location - Base->Location;
+			UpdateRelativeRotation();
 		}
 
 		// Notify new base, unless it's the level.
@@ -2289,10 +1657,6 @@ inline UBOOL AActor::IsBlockedBy( const AActor* Other ) const
 
 	if( Other->bWorldGeometry )
 		return bCollideWorld;
-	else if(IsEncroacher() && Other->bIgnoreEncroachers)
-		return false;
-	else if(Other->IsEncroacher() && bIgnoreEncroachers)
-		return false;
 	else if( Other->IsBrush() || Other->IsEncroacher() ) 
 		return bCollideWorld && (GetPlayerPawn() ? Other->bBlockPlayers : Other->bBlockActors);
 	else if ( IsBrush() || IsEncroacher() ) 

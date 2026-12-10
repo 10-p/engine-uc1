@@ -4164,6 +4164,38 @@ void UObject::execGetEnum( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execGetEnum);
 
+// native(198) static final function PreLoad(Object obj): on the Xbox (TU 0x00055040) a per-class residency hook that
+// streams an object's data in; a PC load keeps every object resident, so there is nothing to do.
+void UObject::execPreLoad( FFrame& Stack, RESULT_DECL )
+{
+	guard(UObject::execPreLoad);
+	P_GET_OBJECT(UObject,Obj);
+	P_FINISH;
+	unguardexec;
+}
+IMPLEMENT_FUNCTION( UObject, 198, execPreLoad );
+
+// native final function bool IsDebugging(): -debugging on the command line (TU 0x00055190).
+void UObject::execIsDebugging( FFrame& Stack, RESULT_DECL )
+{
+	guard(UObject::execIsDebugging);
+	P_FINISH;
+	*(DWORD*)Result = ParseParam( appCmdLine(), TEXT("debugging") );
+	unguardexec;
+}
+IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execIsDebugging );
+
+// native static final function object LoadPackage(string PackageName) (TU 0x0005ecd0).
+void UObject::execLoadPackage( FFrame& Stack, RESULT_DECL )
+{
+	guard(UObject::execLoadPackage);
+	P_GET_STR(PackageName);
+	P_FINISH;
+	*(UObject**)Result = LoadPackage( NULL, *PackageName, LOAD_NoWarn );
+	unguardexec;
+}
+IMPLEMENT_FUNCTION( UObject, INDEX_NONE, execLoadPackage );
+
 void UObject::execDynamicLoadObject( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(UObject::execDynamicLoadObject);

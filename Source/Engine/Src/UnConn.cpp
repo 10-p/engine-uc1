@@ -827,14 +827,6 @@ void UNetConnection::Tick()
 		else
 			HighLossCount=0;
 
-		if( Actor )
-		{
-			FLOAT PktLoss = ::Max(InLoss, OutLoss) * 0.01f;
-			FLOAT ModifiedLag = BestLag + 1.2 * PktLoss;
-			if ( Actor->myHUD )
-				Actor->myHUD->bShowBadConnectionAlert = !InternalAck && ((ModifiedLag>0.8 || CurrentNetSpeed * (1 - PktLoss)<2000) && ActorChannels.FindRef(Actor)) || InPackets < 2; // gam
-		}
-
 		// Init counters.
 		// One line per 10 s window, the same window as the WebRTC driver's receive accumulator.
 		//

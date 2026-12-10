@@ -113,12 +113,9 @@ struct FParticle
 	FVector		StartSpin;
 	FVector		RevolutionCenter;
 	FVector		RevolutionsPerSecond;
-	FVector		RevolutionsMultiplier;
 	FVector		Size;
 	FVector		StartLocation;
 	FVector		ColorMultiplier;
-	FVector		VelocityMultiplier;
-	FVector		OldMeshLocation;
 	FColor		Color;
 	FLOAT		Time;
 	FLOAT		MaxLifetime;
@@ -126,7 +123,6 @@ struct FParticle
 	INT			HitCount;
 	INT			Flags;
 	INT			Subdivision;
-	INT			BoneIndex;
 };
 
 //

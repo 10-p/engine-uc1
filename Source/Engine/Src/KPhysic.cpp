@@ -241,7 +241,7 @@ void AActor::preKarmaStep(FLOAT DeltaTime)
 
 	if(PhysicsVolume->bWaterVolume)
 	{
-		buoyEffect = PhysicsVolume->KBuoyancy * kparams->KBuoyancy;
+		buoyEffect = kparams->KBuoyancy;
 		linDamp += PhysicsVolume->KExtraLinearDamping;
 		angDamp += PhysicsVolume->KExtraAngularDamping;
 	}
@@ -254,20 +254,8 @@ void AActor::preKarmaStep(FLOAT DeltaTime)
 	MdtBodySetLinearVelocityDamping(body, linDamp);
 	MdtBodySetAngularVelocityDamping(body, angDamp);
 
-	// Any user forces
-	FVector userForce(0, 0, 0), userTorque(0, 0, 0);
-	eventKApplyForce(userForce, userTorque);
-
-	// Apply force and torque
-    MdtBodyAddForce(body, 
-		calcForce.X + userForce.X, 
-		calcForce.Y + userForce.Y, 
-		calcForce.Z + userForce.Z);
-
-	MdtBodyAddTorque(body,
-		userTorque.X,
-		userTorque.Y,
-		userTorque.Z);
+	// Apply the force (script adds its own through KAddForce/KAddTorque).
+    MdtBodyAddForce(body, calcForce.X, calcForce.Y, calcForce.Z);
 
 	unguard;
 }
@@ -364,86 +352,6 @@ BUGGYINLINE void AActor::physKarma_internal(FLOAT deltaTime)
     if(!body)
         return;
 
-	// Handle any updates to the rigid body state from script.
-	// Note: Because actors are always ticked before constraints, we can be sure the constraint will
-	// get the most up-to-date state.
-	FKRigidBodyState newState;
-	UBOOL doUpdate = eventKUpdateState(newState);
-	if(doUpdate)
-	{
-#if 1
-		// Check the quaternion...
-		MeVector4 quat = {newState.Quaternion.W, newState.Quaternion.X, newState.Quaternion.Y, newState.Quaternion.Z};
-		MeReal k = MeVector4MagnitudeSqr(quat);
-		if(ME_IS_ZERO_TOL(k, ME_MEDIUM_EPSILON))
-		{
-			debugf( TEXT("Invalid zero quaternion set for body. (%s)"), this->GetName() );
-			return;
-		}
-		/* Else if quaternion is not unit length. */
-		else if(!ME_IS_ZERO_TOL((k - 1.f), ME_MEDIUM_EPSILON))
-		{
-			debugf( TEXT("Quaternion (%f %f %f %f) with non-unit magnitude detected. (%s)"), quat[0], quat[1], quat[2], quat[3], this->GetName() );
-			return;
-		}
-#endif
-
-		if(!MdtBodyIsEnabled(body))
-			MdtBodyEnable(body); // If getting new state from the server - make sure we are awake...
-
-		MeVector3 oldPos;
-		MdtBodyGetPosition(body, oldPos);
-
-		MeVector3 newPos;
-		newPos[0] = K_U2MEScale * newState.Position.X;
-		newPos[1] = K_U2MEScale * newState.Position.Y;
-		newPos[2] = K_U2MEScale * newState.Position.Z;
-
-		// Find out how much of a correction we are making
-		MeVector3 delta;
-		MeVector3Subtract(delta, newPos, oldPos);
-		MeReal deltaMagSqr = MeVector3MagnitudeSqr(delta);
-		//debugf(TEXT("DMS: %f"), deltaMagSqr );
-
-		// If its a small correction, only make a partial correction, and
-		// calculate a velocity that would fix it over 'fixTime'.
-		MeVector3 setPos, fixVel;
-		if(deltaMagSqr < 0.35f)
-		{
-			MeReal adjustFactor = 0.2f;
-			setPos[0] = adjustFactor * newPos[0] + (1.0f-adjustFactor) * oldPos[0];
-			setPos[1] = adjustFactor * newPos[1] + (1.0f-adjustFactor) * oldPos[1];
-			setPos[2] = adjustFactor * newPos[2] + (1.0f-adjustFactor) * oldPos[2];
-
-			MeReal fixTime = 1.0f;
-			MeVector3Subtract(fixVel, newPos, setPos);
-			MeVector3Scale(fixVel, 1.0f/fixTime);
-		}
-		else
-		{
-			MeVector3Copy(setPos, newPos);
-			MeVectorSetZero(fixVel, 3);
-		}
-
-		MdtBodySetPosition( body, setPos[0], setPos[1], setPos[2] );
-
-		MdtBodySetQuaternion(body, 
-			newState.Quaternion.W, 
-			newState.Quaternion.X, 
-			newState.Quaternion.Y, 
-			newState.Quaternion.Z);
-
-		MdtBodySetLinearVelocity(body, 
-			K_U2MEScale * newState.LinVel.X + fixVel[0], 
-			K_U2MEScale * newState.LinVel.Y + fixVel[1], 
-			K_U2MEScale * newState.LinVel.Z + fixVel[2]);
-
-		MdtBodySetAngularVelocity(body, 
-			newState.AngVel.X, 
-			newState.AngVel.Y, 
-			newState.AngVel.Z);
-	}
-
 	// If this body is not enabled - we dont need to do anything more.
 	// That includes updating its graphics position.
 	if(!MdtBodyIsEnabled(body) || !KGData->bDoTick)
@@ -473,7 +381,6 @@ void AKVehicle::PostNetReceive()
 	guard(AKVehicle::PostNetReceive);
 
 	Super::PostNetReceive();
-	eventVehicleStateReceived();
 
 	unguard;
 }

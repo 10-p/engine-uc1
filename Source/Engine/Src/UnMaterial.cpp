@@ -461,38 +461,6 @@ void UTexModifier::SetValidated( UBOOL InValidated )
 
 IMPLEMENT_CLASS(UTexModifier);
 
-//
-// UTexPannerTriggered
-//
-FMatrix* UTexPannerTriggered::GetMatrix(FLOAT TimeSeconds)
-{
-	guard(UTexPannerTriggered::GetMatrix);
-
-	FLOAT FakeTime;
-	if( TriggeredTime < 0.f )
-		FakeTime = 0.f;
-	else
-	{
-		FLOAT FakeTimeMax = StopAfterPeriod / PanRate;
-		if( Reverse )
-		{
-			FakeTime = FakeTimeMax - (TimeSeconds - TriggeredTime);
-			if( FakeTime < 0.f )
-				FakeTime = 0.f;
-		}
-		else
-		{
-			FakeTime = (TimeSeconds - TriggeredTime);
-			if( FakeTime > FakeTimeMax )
-				FakeTime = FakeTimeMax;
-		}
-	}
-
-	return UTexPanner::GetMatrix( GIsEditor ? TimeSeconds : FakeTime );
-
-	unguard;
-}
-IMPLEMENT_CLASS(UTexPannerTriggered);
 
 //
 // UTexPanner
@@ -587,38 +555,6 @@ FMatrix* UTexRotator::GetMatrix(FLOAT TimeSeconds)
 }
 IMPLEMENT_CLASS(UTexRotator);
 
-//
-// UTexOscillatorTriggered
-//
-FMatrix* UTexOscillatorTriggered::GetMatrix(FLOAT TimeSeconds)
-{
-	guard(UTexOscillatorTriggered::GetMatrix);
-
-	FLOAT FakeTime;
-	if( TriggeredTime < 0.f )
-		FakeTime = 0.f;
-	else
-	{
-		FLOAT FakeTimeMax = StopAfterPeriod / Max<FLOAT>( UOscillationRate, VOscillationRate );
-		if( Reverse )
-		{
-			FakeTime = FakeTimeMax - (TimeSeconds - TriggeredTime);
-			if( FakeTime < 0.f )
-				FakeTime = 0.f;
-		}
-		else
-		{
-			FakeTime = (TimeSeconds - TriggeredTime);
-			if( FakeTime > FakeTimeMax )
-				FakeTime = FakeTimeMax;
-		}
-	}
-
-	return UTexOscillator::GetMatrix( GIsEditor ? TimeSeconds : FakeTime );
-
-	unguard;
-}
-IMPLEMENT_CLASS(UTexOscillatorTriggered);
 
 //
 // UTexOscillator

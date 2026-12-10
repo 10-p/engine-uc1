@@ -27,22 +27,13 @@ public:
     NO_DEFAULT_CONSTRUCTOR(AAnimBrowserMesh)
 };
 
-struct UNREALED_API FFSectionDigest
-{
-    BYTE MeshSectionMethod;
-    INT MaxRigidParts;
-    INT MinPartFaces;
-    FLOAT MeldSize;
-};
-
 struct UNREALED_API FLODLevel
 {
     FLOAT DistanceFactor;
     FLOAT ReductionFactor;
     FLOAT Hysteresis;
     INT MaxInfluences;
-    BITFIELD RedigestSwitch:1 GCC_PACK(4);
-    FFSectionDigest Rigidize GCC_PACK(4);
+    BITFIELD SwitchRedigest:1 GCC_PACK(4);
 };
 
 struct UNREALED_API FAttachSocket
@@ -61,26 +52,23 @@ class UNREALED_API UMeshEditProps : public UMeshObject
 {
 public:
     INT WBrowserAnimationPtr GCC_PACK(4);
+    INT LODStyle;
+    FLOAT VisSphereRadius;
+    FLOAT LOD_Strength;
+    FLOAT SkinTesselationFactor;
+    FLOAT TestCollisionRadius;
+    FLOAT TestCollisionHeight;
+    class UMeshAnimation* DefaultAnimation;
+    class UMaterial* SpriteMaterial;
+    TArrayNoInit<class UMaterial*> Material;
+    TArrayNoInit<FLODLevel> LODLevels;
+    TArrayNoInit<FAttachSocket> Sockets;
     FVector Scale;
     FVector Translation;
     FRotator Rotation;
     FVector MinVisBound;
     FVector MaxVisBound;
     FVector VisSphereCenter;
-    FLOAT VisSphereRadius;
-    INT LODStyle;
-    class UMeshAnimation* DefaultAnimation;
-    TArrayNoInit<class UMaterial*> Material;
-    FLOAT LOD_Strength;
-    TArrayNoInit<FLODLevel> LODLevels;
-    FLOAT SkinTesselationFactor;
-    FLOAT TestCollisionRadius;
-    FLOAT TestCollisionHeight;
-    TArrayNoInit<FAttachSocket> Sockets;
-    BITFIELD ApplyNewSockets:1 GCC_PACK(4);
-    BITFIELD ContinuousUpdate:1;
-    BITFIELD bImpostorPresent:1;
-    class UMaterial* SpriteMaterial GCC_PACK(4);
     FVector Scale3D;
     FRotator RelativeRotation;
     FVector RelativeLocation;
@@ -88,6 +76,9 @@ public:
     BYTE ImpSpaceMode;
     BYTE ImpDrawMode;
     BYTE ImpLightMode;
+    BITFIELD ApplyNewSockets:1 GCC_PACK(4);
+    BITFIELD ContinuousUpdate:1;
+    BITFIELD bImpostorPresent:1;
     DECLARE_CLASS(UMeshEditProps,UMeshObject,0,UnrealEd)
     #include "UMeshEditProps.h"
 };
@@ -125,12 +116,12 @@ class UNREALED_API USequEditProps : public UObject
 {
 public:
     INT WBrowserAnimationPtr GCC_PACK(4);
-    FVector Translation;
-    FRotator Rotation;
     FLOAT Rate;
     FLOAT Compression;
     FName SequenceName;
     TArrayNoInit<FName> Groups;
+    FVector Translation;
+    FRotator Rotation;
     DECLARE_CLASS(USequEditProps,UObject,0,UnrealEd)
     #include "USequEditProps.h"
 };

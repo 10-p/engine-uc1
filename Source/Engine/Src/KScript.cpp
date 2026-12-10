@@ -15,154 +15,44 @@ IMPLEMENT_CLASS(AKActor);
 IMPLEMENT_CLASS(AKTire);
 IMPLEMENT_CLASS(AKVehicle);
 
+// TU 0x00098130: adds a force at a world position (MdtBodyAddForceAtPosition) to the actor's body.
+void AActor::execKAddForce( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execKAddForce);
+	P_GET_VECTOR(Force);
+	P_GET_VECTOR_OPTX(Position,FVector(0,0,0));
+	P_FINISH;
+#ifdef WITH_KARMA
+	McdModelID model = getKModel();
+	MdtBodyID body = model ? McdModelGetBody(model) : 0;
+	if( body )
+		MdtBodyAddForceAtPosition( body, Force.X, Force.Y, Force.Z, Position.X, Position.Y, Position.Z );
+#endif
+	unguard;
+}
+
+// TU 0x000981f0: adds a torque to the actor's body (MdtBodyAddTorque).
+void AActor::execKAddTorque( FFrame& Stack, RESULT_DECL )
+{
+	guard(AActor::execKAddTorque);
+	P_GET_VECTOR(Torque);
+	P_FINISH;
+#ifdef WITH_KARMA
+	McdModelID model = getKModel();
+	MdtBodyID body = model ? McdModelGetBody(model) : 0;
+	if( body )
+		MdtBodyAddTorque( body, Torque.X, Torque.Y, Torque.Z );
+#endif
+	unguard;
+}
+
 
 // // //
 
-void AActor::execKGetRBQuaternion( FFrame& Stack, RESULT_DECL )
-{
-	guardSlow(AActor::execKGetRBQuaternion);
-	P_FINISH;
 
-	FQuat Res(0, 0, 0, 1);
 
-#ifdef WITH_KARMA
-	McdModelID model = this->getKModel();
-	if(!model)
-	{
-		*(FQuat*)Result = Res;
-		return;
-	}
 
-	MdtBodyID body = McdModelGetBody(model);
-	if(!body)
-	{
-		*(FQuat*)Result = Res;
-		return;
-	}
 
-	MeVector4 q;
-	MdtBodyGetQuaternion(body, q);
-	Res.W = q[0];
-	Res.X = q[1];
-	Res.Y = q[2];
-	Res.Z = q[3];
-#endif
-
-	*(FQuat*)Result = Res; 
-
-	unguardexecSlow;
-}
-
-void AActor::execKGetRigidBodyState( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execKGetRigidBodyState);
-
-	P_GET_STRUCT_REF(FKRigidBodyState, RBstate);
-	P_FINISH;
-
-#ifdef WITH_KARMA
-	McdModelID model = this->getKModel();
-    if(!model)
-        return;
-
-	MdtBodyID body = McdModelGetBody(model);
-	if(!body)
-		return;
-
-	MeVector3 tmp;
-	MdtBodyGetPosition(body, tmp);
-	RBstate->Position.X = tmp[0] * K_ME2UScale;
-	RBstate->Position.Y = tmp[1] * K_ME2UScale;
-	RBstate->Position.Z = tmp[2] * K_ME2UScale;
-
-	MeVector4 q;
-	MdtBodyGetQuaternion(body, q);
-	RBstate->Quaternion.W = q[0];
-	RBstate->Quaternion.X = q[1];
-	RBstate->Quaternion.Y = q[2];
-	RBstate->Quaternion.Z = q[3];
-
-	MdtBodyGetLinearVelocity(body, tmp);
-	RBstate->LinVel.X = tmp[0] * K_ME2UScale;
-	RBstate->LinVel.Y = tmp[1] * K_ME2UScale;
-	RBstate->LinVel.Z = tmp[2] * K_ME2UScale;
-
-	MdtBodyGetAngularVelocity(body, tmp);
-	RBstate->AngVel.X = tmp[0];
-	RBstate->AngVel.Y = tmp[1];
-	RBstate->AngVel.Z = tmp[2];
-#endif
-
-	unguard;
-}
-
-void AActor::execKDrawRigidBodyState( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execKDrawRigidBodyState);
-
-	P_GET_STRUCT(FKRigidBodyState, RBstate);
-	P_GET_UBOOL(AltColour);
-	P_FINISH;
-
-#ifdef WITH_KARMA
-	FVector pos(RBstate.Position.X, RBstate.Position.Y, RBstate.Position.Z);
-
-	MeVector4 quat = {RBstate.Quaternion.W, RBstate.Quaternion.X, RBstate.Quaternion.Y, RBstate.Quaternion.Z};
-	MeMatrix4 tm;
-	MeQuaternionToTM(tm, quat);
-
-	FVector x, y, z;
-	KME2UPosition(&x, tm[0]);
-	KME2UPosition(&y, tm[1]);
-	KME2UPosition(&z, tm[2]);
-
-	const float AxisLength = 1.8f;
-
-	if(!AltColour)
-	{
-		GTempLineBatcher->AddLine(pos, pos + AxisLength * x, FColor(255, 0, 0));
-		GTempLineBatcher->AddLine(pos, pos + AxisLength * y, FColor(0, 255, 0));
-		GTempLineBatcher->AddLine(pos, pos + AxisLength * z, FColor(0, 0, 255));
-	}
-	else
-	{
-		GTempLineBatcher->AddLine(pos, pos + 0.8f * AxisLength * x, FColor(255, 128, 128));
-		GTempLineBatcher->AddLine(pos, pos + 0.8f * AxisLength * y, FColor(128, 255, 128));
-		GTempLineBatcher->AddLine(pos, pos + 0.8f * AxisLength * z, FColor(128, 128, 255));
-	}
-#endif
-
-	unguard;
-}
-
-void AActor::execKRBVecToVector( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execKRBVecToVector);
-
-	P_GET_STRUCT(FKRBVec, RBvec);
-	P_FINISH;
-
-	FVector vec(RBvec.X, RBvec.Y, RBvec.Z);
-	*(FVector*)Result = vec;
-
-	unguard;
-}
-
-void AActor::execKRBVecFromVector( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execKRBVecFromVector);
-
-	P_GET_VECTOR(v);
-	P_FINISH;
-
-	FKRBVec RBvec;
-	RBvec.X = v.X;
-	RBvec.Y = v.Y;
-	RBvec.Z = v.Z;
-	*(FKRBVec*)Result = RBvec;
-
-	unguard;
-}
 
 /*** MASS ***/
 
@@ -609,37 +499,6 @@ void AActor::execKWake( FFrame& Stack, RESULT_DECL )
     unguard;
 }
 
-// Return if this actor's body is currently being simualted
-// JTODO: Fix for ragdolls.
-void AActor::execKIsAwake( FFrame& Stack, RESULT_DECL )
-{
-	guard(AActor::execKIsAwake);
-
-	P_FINISH;
-
-#ifdef WITH_KARMA
-    McdModelID model = this->getKModel();
-	if(!model)
-	{
-		*(UBOOL*)Result = 0;
-		return;
-	}
-
-	MdtBodyID body = McdModelGetBody(model);
-	if(!body)
-	{
-		*(UBOOL*)Result = 0;
-		return;
-	}
-
-	if(MdtBodyIsEnabled(body))
-		*(UBOOL*)Result = 1;
-	else
-		*(UBOOL*)Result = 0;
-#endif
-
-    unguard;
-}
 
 // Add an instantaneous impulse to the Karma physics off this Actor.
 // This is useful for shooting stuff.
@@ -788,17 +647,24 @@ void AActor::execKSetSkelVel( FFrame& Stack, RESULT_DECL )
 	unguard;
 }
 
-// Apply a constant force to a particular bone, until turned off.
-// RampTime indicates the time taken for force to reach full strength.
+// Apply a constant lift to a particular bone, until turned off; it reaches LiftVel over RampTime (TU 0x00099610:
+// UC1 takes a speed and a ramp time where UT2003 takes curves; the ramp is built here as a two-point curve).
 void AActor::execKAddBoneLifter( FFrame& Stack, RESULT_DECL )
 {
 	guard(AActor::execKAddBoneLifter);
 
 	P_GET_NAME(BoneName);
-	P_GET_STRUCT(FInterpCurve, LiftVel);
-	P_GET_FLOAT(LateralFriction);
-	P_GET_STRUCT(FInterpCurve, Softness);
+	P_GET_FLOAT(LiftSpeed);
+	P_GET_FLOAT_OPTX(LateralFriction,0.f);
+	P_GET_FLOAT_OPTX(RampTime,0.f);
 	P_FINISH;
+
+	if( RampTime < 0.f )
+		RampTime = 0.f;
+	FInterpCurve LiftVel, Softness;
+	if( RampTime > 0.f )
+		LiftVel.AddPoint( 0.f, 0.f );
+	LiftVel.AddPoint( RampTime, LiftSpeed );
 
 #ifdef WITH_KARMA
 	RTN_WITH_ERR_IF(!MeshInstance || !MeshInstance->IsA(USkeletalMeshInstance::StaticClass()), 
@@ -1001,11 +867,8 @@ void AActor::execKMakeRagdollAvailable( FFrame& Stack, RESULT_DECL )
 		check(ragdoll->KParams);
 		UKarmaParamsSkel* skelParams = Cast<UKarmaParamsSkel>(ragdoll->KParams);
 		check(skelParams);
-		if(!skelParams->bKImportantRagdoll)
-		{
-			ragdoll->KFreezeRagdoll();
-			doneFrozen = 1;
-		}
+		ragdoll->KFreezeRagdoll();
+		doneFrozen = 1;
 	}
 
 	// If we still dont have a free ragdoll - warn

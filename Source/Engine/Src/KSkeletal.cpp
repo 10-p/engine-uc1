@@ -562,10 +562,6 @@ void MEAPI KInitSkeletonKarma(USkeletalMeshInstance* inst)
 
 	inst->KSkelIsInitialised = 1;
 
-	// Initialise the 'last frame' velocity magnitude as infinity.
-	// So if the very first frame's velocity is low, the KVelDropBelow event will be triggered.
-	skelParams->KLastVel = MEINFINITY;
-
 	// Now turn collision back on, with the new bounding box.
 	guard(Reenable Collision);
 	actor->SetCollision(1, 0, 0);
@@ -605,38 +601,8 @@ void MEAPI KInitSkeletonKarma(USkeletalMeshInstance* inst)
 	// Set initial angular and linear velocity.
 	KSetSkelVel(inst, skelParams->KStartLinVel, skelParams->KStartAngVel);
 
-	// If we are applying a shot to a bone at startup, do the line check here.
-	if(skelParams->KShotStrength > 0)
-	{
-		FCheckResult res(1);
-		UBOOL noHit = inst->LineCheck(res, actor, skelParams->KShotEnd, skelParams->KShotStart, FVector(0, 0, 0), 0, 0);
-		if(!noHit && inst->KLastTraceHit != -1)
-		{
-			check(inst->KLastTraceHit >= inst->KPhysRootIndex && inst->KLastTraceHit <= inst->KPhysLastIndex);
-
-			McdModelID hitBoneModel = inst->KSkelModels(inst->KLastTraceHit);
-			check(hitBoneModel);
-			MdtBodyID hitBoneBody = McdModelGetBody(hitBoneModel);
-			if(hitBoneBody)
-			{
-				// Scale both to ME sizes - for both mass AND velocity!
-
-				FVector shotImpulse = (skelParams->KShotEnd - skelParams->KShotStart).SafeNormal();
-				shotImpulse *= (K_U2MEMassScale * skelParams->KShotStrength);
-
-				MeVector3 kimpulse;
-				KU2MEPosition(kimpulse, shotImpulse);
-				MdtBodyAddImpulse(hitBoneBody, kimpulse[0], kimpulse[1], kimpulse[2]);
-				MdtBodyEnable(hitBoneBody);
-			}
-		}
-	}
-
 	inst->KRagdollAge = 0.f;
 
-	// If desired, schedule first convulsion (give it at least 1 second though)
-	if(skelParams->bKDoConvulsions)
-		inst->KNextConvulsionTime = inst->KRagdollAge + 1.0f + skelParams->KConvulseSpacing.GetRand();
 
 #if PROFILE_INITSKEL
 	unclock(Timer);
@@ -947,8 +913,8 @@ void KUpdateRagdollTrilist(AActor* actor, UBOOL bDoubleRateActors)
 		return;
 	}
 
-	// Only update tri-list for the actors we want.
-	if(kp->bKDoubleTickRate != bDoubleRateActors)
+	// Only update tri-list for the actors we want (UC1 has no double-rate actors).
+	if(bDoubleRateActors)
 		return;
 
 	USkeletalMeshInstance* inst = NULL;
@@ -1351,75 +1317,7 @@ BUGGYINLINE void AActor::physKarmaRagDoll_internal(FLOAT deltaTime)
 			atRoot=false;
     } // FOR EACH BONE.
 
-	// 'VelDropBelow' event.
-	guard(VelDropBelow);
-	FLOAT velMag = this->Velocity.Size();
-
-	// If we have just crossed the threshold, trigger event.
-	if(velMag < kparams->KVelDropBelowThreshold && kparams->KLastVel > kparams->KVelDropBelowThreshold)
-	{
-		this->eventKVelDropBelow();
-	}
-	kparams->KLastVel = velMag;
-	unguard;
-
-	// Apply convulsions if desired
-	guard(Convulse);
-
 	inst->KRagdollAge += deltaTime; // update ragdoll age
-
-	const FLOAT ConvulseStrength = 0.5f;
-	const FLOAT ConvulseStiffness = 1000.f;
-
-	// Relax limits if it is time to.
-	if(inst->KRagdollAge > inst->KRelaxLimitTime && inst->KLimitsAreReduced)
-	{
-		ScaleJointLimits(inst, 1.f/ConvulseStrength, MEINFINITY);
-		inst->KLimitsAreReduced = 0;
-
-		// If still convulsing, Schedule next convulsion!
-		if(kparams->bKDoConvulsions)
-		{
-			inst->KNextConvulsionTime = inst->KRagdollAge + kparams->KConvulseSpacing.GetRand();
-			//debugf(TEXT("END CONVULSION. Next Convulsion: %f"), inst->KNextConvulsionTime);
-		}
-	}
-
-	// If this ragdoll is convulsing, 
-	// and we are not currently convulsed, 
-	// and its time for the next convulsion.
-	if(	kparams->bKDoConvulsions && 
-		!inst->KLimitsAreReduced &&
-		inst->KRagdollAge > inst->KNextConvulsionTime )
-	{
-		//debugf(TEXT("START CONVULSION."));
-
-		// Call script event for effects etc.
-		eventKSkelConvulse();
-
-		// Make sure we have enabled the skeleton (iterate over model until we find one with a body).
-		UBOOL haveEnabled = 0;
-		for(INT modelIdx = inst->KPhysRootIndex; modelIdx <= inst->KPhysLastIndex && !haveEnabled; modelIdx++)
-		{
-
-			McdModelID model = inst->KSkelModels(modelIdx);
-			if(!model)
-				continue;
-
-			MdtBodyID body = McdModelGetBody(model);
-			if(!body)
-				continue;
-
-			MdtBodyEnable(body);
-			haveEnabled = 1;
-		}
-
-		// Reduce joint limits to cause ragdoll to convulse
-		ScaleJointLimits(inst, ConvulseStrength, ConvulseStiffness);
-		inst->KRelaxLimitTime = inst->KRagdollAge + 0.1f; // Convulse for 0.1 seconds.
-		inst->KLimitsAreReduced = 1;
-	}
-	unguard;
 
 	// Apply constant bone forces.
 	guard(BoneLifters);

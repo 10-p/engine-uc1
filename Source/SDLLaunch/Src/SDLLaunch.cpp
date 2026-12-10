@@ -122,8 +122,6 @@ static void AndroidRedirectStdioToLogcat()
 #include "UnIpDrvCommandlets.h"
 #include "UnIpDrvNative.h"
 #include "XInterface.h"
-#include "UWeb.h"
-#include "UWebNative.h"
 // void autoInitializeRegistrantsEditor(INT &Lookup); // the Editor is not built
 
 #if USE_PIXOMATIC
@@ -1190,11 +1188,8 @@ int main(int argc, char **argv)
         RegisterNamesXInterface();
         AUTO_INITIALIZE_REGISTRANTS_XINTERFACE;
         AUTO_INITIALIZE_REGISTRANTS_XGAME;
-        AUTO_INITIALIZE_REGISTRANTS_UWEB;
         // autoInitializeRegistrantsEditor(Lookup); // the Editor is not built
 
-        GNativeLookupFuncs[Lookup++] = &FindUWebUWebResponseNative;
-        GNativeLookupFuncs[Lookup++] = &FindUWebUWebRequestNative;
         check( Lookup < ARRAY_COUNT(GNativeLookupFuncs) );
 
 

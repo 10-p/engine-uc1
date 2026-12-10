@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Write the boot inis (Engine/Config/{,web/,android/}Default.ini and DefUser.ini) from UC1's disc inis.
+
+The disc's Default.ini/DefUser.ini (cooked as System/DefaultXbox.ini, DefUserXbox.ini) are taken as they are, with:
+- the Xbox drivers mapped to this port's (XboxDrv.XboxClient -> SDL2Drv.SDL2Client, D3DDrv -> OpenGLDrv,
+  XBoxAudio.XBoxAudioSubsystem -> ALAudio.ALAudioSubsystem; the load-save manager line is dropped);
+- this port's driver sections added, each set's taken from its current Default.ini (the web and Android sets
+  keep their GL4ESDrv render device);
+- the [ConfigVersion] section first.
+The [Engine.Input] pad bindings stay as the disc has them.
+
+  mkinis-uc1.py <cooked UC1 System dir> [<config version>]
+"""
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG = os.path.join(HERE, '..', '..', 'Engine', 'Config')
+# Sections this port adds, copied from the current Default.ini.
+PORT_SECTIONS = ['SDL2Drv.SDL2Client', 'ALAudio.ALAudioSubsystem', 'WebRTCDrv.WebRTCNetDriver',
+                 'OpenGLDrv.OpenGLRenderDevice', 'PixoDrv.PixoRenderDevice', 'Engine.NullRenderDevice',
+                 'GL4ESDrv.GL4ESRenderDevice', 'ufront.Shadows', 'ufront.AutoFOV']
+# Disc sections replaced by the port's.
+DROP_SECTIONS = ['XboxDrv.XboxClient', 'XBoxAudio.XBoxAudioSubsystem', 'D3DDrv.D3DRenderDevice']
+
+
+def sections(text):
+    """[(name, [lines])] in file order; lines without the header."""
+    out = []
+    cur = None
+    for line in text.splitlines():
+        m = re.match(r'^\[(.+)\]\s*$', line)
+        if m:
+            cur = (m.group(1), [])
+            out.append(cur)
+        elif cur is not None:
+            cur[1].append(line)
+    return out
+
+
+def render(secs):
+    text = []
+    for name, lines in secs:
+        while lines and not lines[-1].strip():
+            lines = lines[:-1]
+        text.append('[%s]' % name)
+        text += lines
+        text.append('')
+    return '\n'.join(text) + '\n'
+
+
+def write_set(sysdir, version, setdir):
+    disc = sections(open(os.path.join(sysdir, 'DefaultXbox.ini'), encoding='latin-1').read())
+    port = dict(sections(open(os.path.join(setdir, 'Default.ini'), encoding='latin-1').read()))
+    renderdevice = [l for l in port['Engine.Engine'] if l.startswith('RenderDevice=')][0]
+    out = [('ConfigVersion', ['Version=%s' % version])]
+    for name, lines in disc:
+        if name in DROP_SECTIONS:
+            continue
+        if name == 'Engine.Engine':
+            new = []
+            for l in lines:
+                k = l.split('=', 1)[0]
+                if k == 'RenderDevice' and 'D3DDrv' in l:
+                    l = renderdevice
+                elif k == 'AudioDevice':
+                    l = 'AudioDevice=ALAudio.ALAudioSubsystem'
+                elif k == 'ViewportManager':
+                    l = 'ViewportManager=SDL2Drv.SDL2Client'
+                elif k == 'LoadSaveManager':
+                    continue
+                new.append(l)
+            lines = new
+        if name == 'URL':
+            lines = [('EXEName=uc1-bin' if l.startswith('EXEName=') else l) for l in lines]
+        out.append((name, lines))
+        if name == 'IpDrv.TcpNetDriver':
+            out.append(('WebRTCDrv.WebRTCNetDriver', port['WebRTCDrv.WebRTCNetDriver']))
+    for name in PORT_SECTIONS:
+        if name not in [n for n, _ in out]:
+            out.append((name, port[name]))
+    open(os.path.join(setdir, 'Default.ini'), 'w', newline='').write(render(out))
+    user = sections(open(os.path.join(sysdir, 'DefUserXbox.ini'), encoding='latin-1').read())
+    open(os.path.join(setdir, 'DefUser.ini'), 'w', newline='').write(
+        render([('ConfigVersion', ['Version=%s' % version])] + user))
+
+
+def main():
+    sysdir = sys.argv[1]
+    version = sys.argv[2] if len(sys.argv) > 2 else '2'
+    for sub in ('', 'web', 'android'):
+        write_set(sysdir, version, os.path.join(CONFIG, sub))
+
+
+if __name__ == '__main__':
+    main()

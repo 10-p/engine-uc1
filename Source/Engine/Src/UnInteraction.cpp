@@ -10,7 +10,6 @@ Revision history:
 
 IMPLEMENT_CLASS(UInteraction);
 IMPLEMENT_CLASS(UConsole);
-IMPLEMENT_CLASS(UBaseGUIController);
 
 //
 // Initialize the state system

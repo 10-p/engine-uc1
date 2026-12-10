@@ -39,7 +39,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE UCC_NO_EDITOR=1 WITH_SPEEX=0)
 
 # Headless static link set (SDLLaunch's minus the client-only packages: render driver, SDL viewport,
 # ALAudio). --whole-archive keeps every module's package-registrant global ctor.
-set(LINK_PACKAGES Engine Core Fire IpDrv UWeb XGame XInterface zlib ogg vorbis)
+set(LINK_PACKAGES Engine Core Fire IpDrv XGame XInterface zlib ogg vorbis)
 
 if(MINGW)
   # A console program; the C++ runtime and winpthread are linked statically by the root options, so it imports

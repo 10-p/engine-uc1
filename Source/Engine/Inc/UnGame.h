@@ -26,16 +26,20 @@ class ENGINE_API UGameEngine : public UEngine
 	ULevel*			GEntry;
 	UPendingLevel*	GPendingLevel;
 	FURL			LastURL;
+	FURL			PostInitURL;
 	TArrayNoInit<FString> ServerActors;
 	TArrayNoInit<FString> ServerPackages;
 
 	TArray<UPackageCheckInfo*> PackageValidation;	// The Database of allowed MD5s
 
-    // gam ---
-    FStringNoInit   MainMenuClass;
-    FStringNoInit   ConnectingMenuClass;
-    FStringNoInit   DisconnectMenuClass;
-    // --- gam
+	// Menu classes of the loading screens and of a lost connection.
+	FStringNoInit	LoadingVignette;
+	FStringNoInit	UnloadingVignette;
+	FStringNoInit	SinglePlayerVignette;
+	FStringNoInit	ConnectingVignette;
+	FStringNoInit	DisconnectMenuClass;
+	FStringNoInit	DisconnectMenuArgs;
+	BITFIELD		FramePresentPending:1;
 
 	// Constructors.
 	UGameEngine();
@@ -65,7 +69,7 @@ class ENGINE_API UGameEngine : public UEngine
 	virtual ULevel* LoadMap( const FURL& URL, UPendingLevel* Pending, const TMap<FString,FString>* TravelInfo, FString& Error );
 	virtual void SaveGame( INT Position );
 	virtual void CancelPending();
-	virtual void PaintProgress( AVignette* Vignette = NULL, FLOAT Progress = 0.0F ); // gam
+	virtual void PaintProgress( FLOAT Progress = 0.0F );
 	virtual void UpdateConnectingMessage();
 	virtual void BuildServerMasterMap( UNetDriver* NetDriver, ULevel* InLevel );
 	virtual void NotifyLevelChange();

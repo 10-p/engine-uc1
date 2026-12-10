@@ -65,6 +65,11 @@ CORE_API UBOOL appIsDebuggerPresent();
 #define debugf				GLog->Logf
 #define appErrorf			GError->Logf
 
+// A UC1 behaviour not ported yet: logged once per call site with the address of the Title Update XBE function
+// that implements it on the Xbox.
+#define UC1_NOT_PORTED(TUAddress,What) \
+	{ static UBOOL UC1Logged=0; if( !UC1Logged ) { UC1Logged=1; GLog->Logf( NAME_Warning, TEXT("UC1_NOT_PORTED: %s (TU 0x%08x)"), What, (DWORD)(TUAddress) ); } }
+
 #if DO_GUARD_SLOW
 	#define debugfSlow		GLog->Logf
 	#define appErrorfSlow	GError->Logf

@@ -383,7 +383,10 @@ void AController::execPickTarget( FFrame& Stack, RESULT_DECL )
 	P_GET_VECTOR(FireDir);
 	P_GET_VECTOR(projStart);
 	P_GET_FLOAT(MaxRange);
+	P_GET_UBOOL_OPTX(bAnyTeam,0);
 	P_FINISH;
+	// TU 0x000dbe90 selects the target with a different aim test (the Xbox's auto-aim).
+	UC1_NOT_PORTED( 0x000dbe90, TEXT("AController::execPickTarget's UC1 aim test (UT2003's runs)") );
 	APawn *pick = NULL;
 	FLOAT VerticalAim = *bestAim * 3.f - 2.f;
 	FCheckResult Hit(1.f);
@@ -393,7 +396,7 @@ void AController::execPickTarget( FFrame& Stack, RESULT_DECL )
 	{
 		// look for best controlled pawn target which is on same team
 		if ( (next != this) && next->Pawn && (next->Pawn->Health > 0) && next->Pawn->bProjTarget
-			&& (!PlayerReplicationInfo || !next->PlayerReplicationInfo
+			&& (bAnyTeam || !PlayerReplicationInfo || !next->PlayerReplicationInfo
 				|| !Level->Game->bTeamGame
 				|| (PlayerReplicationInfo->Team != next->PlayerReplicationInfo->Team)) )
 		{

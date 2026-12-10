@@ -118,23 +118,7 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 	}
 	else if( ParseCommand(&Text,TEXT("FAILCODE")) )
 	{
-		// Notify console.
-		if( Engine->Client &&
-			Engine->Client->Viewports(0) &&
-			Engine->Client->Viewports(0)->Console )
-		{
-			FURL NewURL(URL);
-
-	        for( INT i=NewURL.Op.Num()-1; i>=0; i-- )
-	        {
-		        if( !appStrPrefix( *NewURL.Op(i), TEXT("PASSWORD=") ) )
-		        {
-			        NewURL.Op.Remove( i );
-			        break;
-			    }
-	        }
-			CastChecked<UConsole>(Engine->Client->Viewports(0)->Console)->eventConnectFailure( Text, *NewURL.String() );
-		}
+		// TU 0x00135d00: UC1 notifies nothing here (no console ConnectFailure).
 	}
 	else if( ParseCommand( &Text, TEXT("USES") ) )
 	{

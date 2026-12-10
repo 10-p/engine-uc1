@@ -1,15 +1,12 @@
 #=============================================================================
-# XInterface - In-game HUD and menus
-#
-# HUD base, GUI framework, server browser UI, menu components.
+# XInterface - UC1's HUD widgets and native menu system (AMenuBase)
 #=============================================================================
 
 project(XInterface CXX)
 
 set(SRC_FILES
   "Src/AHudBase.cpp"
-  "Src/UnGUI.cpp"
-  "Src/UnGUICore.cpp"
+  "Src/UnMenuBase.cpp"
   "Src/XInterface.cpp"
 )
 
