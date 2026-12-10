@@ -895,7 +895,10 @@ CORE_API INT wvsnprintf( TCHAR *buf, INT max, const TCHAR *fmt, va_list args )
             }
             break;
 
+            // The upper-cased Core.det/est/frt [Progress] strings use %S (the other character width in a wide
+            // printf); it prints a TCHAR string like %s.
             case 's':
+            case 'S':
             {
                 src++;
                 TCHAR *val = va_arg(args, TCHAR *);
