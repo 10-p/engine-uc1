@@ -1019,6 +1019,15 @@ UBOOL UUC1ALAudioSubsystem::Init()
 			Attribs[n++] = ALC_STEREO_HRTF_SOFT;
 		}
 	}
+	// The Xbox mixed every voice at 0 dB mix-bin headroom (XACT's engine start, TU 0x002c96a4), so loud moments add
+	// up past full scale; OpenAL Soft's limiter takes those peaks on every output format (its own default only
+	// covers integer ones).
+	const UBOOL bHasLimiter = GAL.alcIsExtensionPresent( S->Device, "ALC_SOFT_output_limiter" );
+	if( bHasLimiter )
+	{
+		Attribs[n++] = ALC_OUTPUT_LIMITER_SOFT;
+		Attribs[n++] = ALC_TRUE;
+	}
 	Attribs[n] = 0;
 	S->Context = GAL.alcCreateContext( S->Device, Attribs );
 	if( !S->Context || !GAL.alcMakeContextCurrent( S->Context ) )
@@ -1094,11 +1103,14 @@ UBOOL UUC1ALAudioSubsystem::Init()
 	ALCint HRTFActive = 0;
 	if( bHasHRTF )
 		GAL.alcGetIntegerv( S->Device, ALC_HRTF_SOFT, 1, &HRTFActive );
-	debugf( NAME_Init, TEXT("UC1ALAudio: %s on \"%s\" (backend %s) at %d Hz: %d sources, %d voices, reverb %s, HRTF %s%s"),
+	ALCint LimiterOn = 0;
+	if( bHasLimiter )
+		GAL.alcGetIntegerv( S->Device, ALC_OUTPUT_LIMITER_SOFT, 1, &LimiterOn );
+	debugf( NAME_Init, TEXT("UC1ALAudio: %s on \"%s\" (backend %s) at %d Hz: %d sources, %d voices, reverb %s, HRTF %s, output limiter %s%s"),
 		appFromAnsi((const ANSICHAR*)GAL.alGetString( AL_VERSION )), appFromAnsi(DeviceName ? DeviceName : ""),
 		S->Backend.Len() ? *S->Backend : TEXT("unknown"), OutRate, S->Sources.Num(), S->Voices.Num(),
 		!S->bEFX ? TEXT("off (no EFX: dry sound)") : S->bEAXReverb ? TEXT("EFX (EAX reverb)") : TEXT("EFX (standard reverb)"),
-		HRTFActive ? TEXT("on") : TEXT("off"), Wave.Len() ? *FString::Printf( TEXT(", writing %s"), *Wave ) : TEXT("") );
+		HRTFActive ? TEXT("on") : TEXT("off"), LimiterOn ? TEXT("on") : TEXT("off"), Wave.Len() ? *FString::Printf( TEXT(", writing %s"), *Wave ) : TEXT("") );
 	debugf( NAME_Init, TEXT("UC1ALAudio: volumes: music %.2f, sound %.2f, voice %.2f"), MusicVolume, SoundVolume, VoiceVolume );
 	USound::Audio = this;
 	return 1;
