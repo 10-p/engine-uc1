@@ -909,6 +909,12 @@ add_subdirectory(Thirdparty/Theora)
 # Engine Modules
 #-----------------------------------------------------------------------------
 
+# Windows: OpenAL Soft's official prebuilt release, fetched before the audio modules so UC1ALAudio compiles
+# against its headers and SDLLaunch ships its DLL (cmake/OpenALMingw.cmake).
+if(MINGW)
+  include(${CMAKE_SOURCE_DIR}/cmake/OpenALMingw.cmake)
+endif()
+
 add_subdirectory(Source/Core)
 add_subdirectory(Source/Engine)
 add_subdirectory(Source/Fire)

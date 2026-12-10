@@ -469,7 +469,7 @@ endif()
 # in the exe's import table. Without the DLL the game runs without sound.
 #-----------------------------------------------------------------------------
 if(MINGW)
-  include(${CMAKE_SOURCE_DIR}/cmake/OpenALMingw.cmake)
+  # OPENAL_MINGW_RUNTIME_DLL comes from cmake/OpenALMingw.cmake, included by the root CMakeLists.txt.
   add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${OPENAL_MINGW_RUNTIME_DLL}"

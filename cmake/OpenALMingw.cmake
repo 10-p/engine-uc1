@@ -1,13 +1,14 @@
 # OpenALMingw.cmake — the OpenAL Soft runtime DLL for the MinGW-w64 (Windows) build.
 #
-# UT2003's ALAudio is DYNAMIC_BIND: it asks the platform layer for "OpenAL32.dll" by name at run time and
-# resolves every entry point from the handle. So this build needs the DLL and nothing else (no import
-# library, no headers, no link-time dependency), and a missing DLL degrades to "no sound" instead of "will
-# not start". A run-time LoadLibrary does not appear in the exe's import table, so the import table does
+# UT2003's ALAudio and UC1ALAudio are DYNAMIC_BIND: they ask the platform layer for "OpenAL32.dll" by name at
+# run time and resolve every entry point from the handle. So this build needs the DLL and, for UC1ALAudio's
+# EFX/extension declarations, the release's headers (no import library, no link-time dependency), and a
+# missing DLL degrades to "no sound" instead of "will not start". A run-time LoadLibrary does not appear in the exe's import table, so the import table does
 # not show that the DLL is needed.
 #
 # Nothing binary is vendored into git; this fetches OpenAL Soft's own official prebuilt Windows binaries.
-# Sets OPENAL_MINGW_RUNTIME_DLL (+ _NAME) for the launcher's POST_BUILD copy.
+# Sets openalmingw_SOURCE_DIR (the headers) and OPENAL_MINGW_RUNTIME_DLL (+ _NAME) for the launcher's POST_BUILD
+# copy. Included once, by the root CMakeLists.txt, before the audio modules.
 
 set(OPENAL_MINGW_VERSION "1.25.2" CACHE STRING "OpenAL Soft release to fetch for the MinGW build")
 set(OPENAL_MINGW_SHA256  "67a0c4b800bd860c93c04f38caf8cbe4875f9c84700ac430efc451f70e265434"

@@ -7,7 +7,7 @@
 #include "UnLinker.h"
 #include "LinearReplay.h"
 #include "zlib.h"
-#if __linux__
+#if __linux__ && !defined(__ANDROID__)
 #include <execinfo.h>
 #include <unistd.h>
 #endif
@@ -359,7 +359,7 @@ void FFileManagerLinearReplay::Fail( INT Item, INT Pos, INT At, BYTE Expected, B
 		What, *Items(Item).Name, Pos, *StreamName, At, What, Expected, Got, *Where );
 	new(PhaseReport)FString( Message );
 	Finish();
-#if __linux__
+#if __linux__ && !defined(__ANDROID__)
 	// The native call stack of the diverging read.
 	void* Frames[64];
 	INT Count = backtrace( Frames, ARRAY_COUNT(Frames) );
@@ -374,7 +374,7 @@ void FFileManagerLinearReplay::Abort( const TCHAR* Message )
 	FlushRun();
 	new(PhaseReport)FString( FString::Printf( TEXT("%s (stream offset %i)"), Message, StreamPos ) );
 	Finish();
-#if __linux__
+#if __linux__ && !defined(__ANDROID__)
 	void* Frames[64];
 	INT Count = backtrace( Frames, ARRAY_COUNT(Frames) );
 	fprintf( stderr, "Linear replay: call stack:\n" );
