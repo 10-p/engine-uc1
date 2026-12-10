@@ -11,12 +11,15 @@
     player's lost-controller menu only while the pad, not the keyboard, was the device last used.
 =============================================================================*/
 
+#ifdef __EMSCRIPTEN__
+// Before the engine headers: emscripten/html5.h pulls in <time.h>, whose clock() UnFile.h's clock macro would mangle.
+#include <emscripten/em_asm.h>
+#include <emscripten/html5.h>
+#include <string.h>
+#endif
 #include "SDL2Drv.h"
 #include "SDL2InputTest.h"
 #include "UC1Pad.h"
-#ifdef __EMSCRIPTEN__
-#include <emscripten/em_asm.h>
-#endif
 
 FName NAME_SDL2Input;
 
@@ -395,6 +398,38 @@ UViewport* USDL2Client::PadOwner( INT Port )
     Reading.
 -----------------------------------------------------------------------------*/
 
+#ifdef __EMSCRIPTEN__
+//
+// The triggers' travel as the browser gives it (the standard layout's buttons 6 and 7, Gamepad.buttons[i].value):
+// SDL's Emscripten driver reports those buttons as on or off at the browser's own threshold, and UC1's is 30/255.
+//
+static void WebPadTriggers( INT WebIndex, FUC1PadInput& In )
+{
+    EmscriptenGamepadEvent State;
+    if( WebIndex < 0 || emscripten_get_gamepad_status( WebIndex, &State ) != EMSCRIPTEN_RESULT_SUCCESS )
+        return;
+    if( strcmp( State.mapping, "standard" ) != 0 || State.numButtons < 8 )
+        return;
+    for( INT t = 0; t < 2; t++ )
+        In.Buttons[6 + t] = (BYTE)Clamp( (INT)( State.analogButton[6 + t] * 255.0 ), 0, 255 );
+}
+#endif
+
+//
+// A port's pad in UC1's terms (XInputGetState); in the browser with the press that listed the pad and the triggers'
+// travel.
+//
+static void ReadPort( FSDL2Pads* Pads, INT Port, FUC1PadInput& In )
+{
+#ifdef __EMSCRIPTEN__
+    UC1PadRead( Pads->Port[Port].Controller, In, Pads->HeldButtons[Port], Pads->HeldAxes[Port] );
+    Pads->HeldButtons[Port] = Pads->HeldAxes[Port] = 0;
+    WebPadTriggers( Pads->WebIndex[Port], In );
+#else
+    UC1PadRead( Pads->Port[Port].Controller, In );
+#endif
+}
+
 //
 // The viewport's input update (TU 0x0002ed60): in a level that merges the pads all four ports, else the viewport's
 // own (a network split-screen player's is its replicated NetSplitID).
@@ -415,12 +450,7 @@ void USDL2Client::UpdateViewportPads( USDL2Viewport* Viewport, FLOAT DeltaSecond
             FUC1Pad& Pad = Pads->Port[Port];
             if( !Pad.Controller )
                 continue;
-#ifdef __EMSCRIPTEN__
-            UC1PadRead( Pad.Controller, In, Pads->HeldButtons[Port], Pads->HeldAxes[Port] );
-            Pads->HeldButtons[Port] = Pads->HeldAxes[Port] = 0;
-#else
-            UC1PadRead( Pad.Controller, In );
-#endif
+            ReadPort( Pads, Port, In );
             UC1PadUpdate( Pad, Port, In, true, Now, Viewport->CurrentTime, DeltaSeconds, Sink );
         }
         return;
@@ -433,12 +463,7 @@ void USDL2Client::UpdateViewportPads( USDL2Viewport* Viewport, FLOAT DeltaSecond
         if( Port >= 0 && Port < UC1_PAD_PORTS && Pads->Port[Port].Controller )
         {
             FUC1Pad& Pad = Pads->Port[Port];
-#ifdef __EMSCRIPTEN__
-            UC1PadRead( Pad.Controller, In, Pads->HeldButtons[Port], Pads->HeldAxes[Port] );
-            Pads->HeldButtons[Port] = Pads->HeldAxes[Port] = 0;
-#else
-            UC1PadRead( Pad.Controller, In );
-#endif
+            ReadPort( Pads, Port, In );
             UC1PadUpdate( Pad, Port, In, false, Now, Viewport->CurrentTime, DeltaSeconds, Sink );
         }
     }
@@ -501,12 +526,7 @@ void USDL2Client::TickPads()
         if( !Pad.Controller )
             continue;
         FUC1PadInput In;
-#ifdef __EMSCRIPTEN__
-        UC1PadRead( Pad.Controller, In, Pads->HeldButtons[Port], Pads->HeldAxes[Port] );
-        Pads->HeldButtons[Port] = Pads->HeldAxes[Port] = 0;
-#else
-        UC1PadRead( Pad.Controller, In );
-#endif
+        ReadPort( Pads, Port, In );
         if( UC1PadUnowned( Pad, In ) && !MenuLevel && !RollingDemo )
         {
             if( LoggingInput() )
