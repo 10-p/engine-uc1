@@ -1,0 +1,41 @@
+# Split screen on a game map: pad 0 is player one; Start on pad 1 (a pad no player has) joins player two, whose
+# viewport takes the bottom half of the window; its pad drives its own viewport; FULLSCREENVIEWPORT and the
+# keyboard's player.
+#   tools/dev/inputtest/run.sh <run-tree> split.scen <out-dir> 'Entry?Game=XGame.xDeathMatch' -windowed -nosound
+#   tools/dev/inputtest/check.py split <out-dir>/game.log
+waitlog Game class is
+sleep 5
+pad 0 attach
+sleep 0.5
+pad 1 attach
+sleep 0.5
+viewports before
+log mark join
+pad 1 button start 1
+sleep 0.2
+pad 1 button start 0
+sleep 1.5
+viewports joined
+log mark own-pad
+pad 1 button a 1
+sleep 0.15
+pad 1 button a 0
+sleep 0.3
+pad 0 button b 1
+sleep 0.15
+pad 0 button b 0
+sleep 0.3
+log mark keyboard
+key W 1
+sleep 0.3
+key W 0
+sleep 0.3
+log mark fullscreen
+exec FULLSCREENVIEWPORT 0
+sleep 0.3
+viewports fullscreen
+exec FULLSCREENVIEWPORT -1
+sleep 0.3
+viewports split
+exec NUMVIEWPORTS
+log mark end

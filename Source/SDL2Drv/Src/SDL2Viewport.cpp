@@ -506,6 +506,11 @@ UBOOL USDL2Viewport::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
         return 1;
     }
 
+    else if( SubViewport && (ParseCommand(&Cmd,TEXT("SETRES")) || ParseCommand(&Cmd,TEXT("TOGGLEFULLSCREEN"))) )
+    {
+        // The window is the first viewport's.
+        return 1;
+    }
     else if( ParseCommand(&Cmd,TEXT("SETRES")) )
     {
         INT X=appAtoi(Cmd);
@@ -857,6 +862,10 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
 {
     guard(USDL2Viewport::ResizeViewport);
     USDL2Client* Client = GetOuterUSDL2Client();
+
+    // A split-screen viewport's size is its rectangle of the window (UpdateSplit): it has no window to resize.
+    if( SubViewport )
+        return 1;
 
     // Remember viewport for audio.
     UViewport* SavedViewport = NULL;

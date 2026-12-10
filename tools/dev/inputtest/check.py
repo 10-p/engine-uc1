@@ -68,10 +68,49 @@ def pads_menu(p):
     check(not any(re.match(r'motors port=0 left=65535', l) for l in r), 'rumble: off under a menu that hides the level')
 
 
+def viewports(lines, tag):
+    out = {}
+    for l in lines:
+        m = re.match(r'vp %s (\d+) split=(\d+) pad=(-?\d+) state=(\d+) rect=(-?\d+),(-?\d+),(\d+),(\d+)' % tag, l)
+        if m:
+            out[int(m.group(1))] = tuple(int(x) for x in m.groups()[1:])
+    frame = None
+    for l in lines:
+        m = re.match(r'vps %s n=\d+ frame=(\d+)x(\d+)' % tag, l)
+        if m:
+            frame = (int(m.group(1)), int(m.group(2)))
+    return out, frame
+
+
+def split(p):
+    j = p.get('join', [])
+    check(any(re.match(r'join port=1: Start', l) for l in j), 'Start on a pad no player has asks to join')
+    vps, frame = viewports(p.get('fullscreen', []) + p.get('join', []) + p.get('own-pad', []), 'joined')
+    check(len(vps) == 2 and frame is not None, 'two viewports after the join', str(vps))
+    if len(vps) == 2 and frame:
+        w, h = frame
+        check(vps[0] == (0, 0, 0, 0, 0, w, h // 2), 'player one: the top half', str(vps[0]))
+        check(vps[1] == (1, 1, 0, 0, h // 2, w, h - h // 2), 'player two (pad 1): the bottom half', str(vps[1]))
+    o = p.get('own-pad', [])
+    check(events(o, 1) == ['Joy1 Press', 'Joy1 Release'] and all('vp=1 port=1' in l for l in o if 'port=1' in l and l.startswith('event')),
+          "pad 1's events reach player two only", str(events(o, 1)))
+    check(all('vp=0 port=0' in l for l in o if 'port=0' in l and l.startswith('event')), "pad 0's events reach player one only")
+    k = p.get('keyboard', [])
+    ax = [float(re.search(r'aBaseY=(\S+)', l).group(1)) for l in k if l.startswith('axes vp=0')]
+    check(bool(ax) and all(abs(a - 87381.336) < 0.01 or abs(a - 174762.672) < 0.01 for a in ax if a),
+          "W is the D-pad's MoveForward for player one (87381 a tick)", str(ax[:4]))
+    f = p.get('fullscreen', [])
+    fs, frame = viewports(f, 'fullscreen')
+    check(len(fs) == 2 and fs[0][3:] == (0, 0) + ((frame[0], frame[1]) if frame else ()) and fs[1][5:] == (0, 0),
+          'FULLSCREENVIEWPORT 0: player one alone', str(fs))
+    sp, _ = viewports(f, 'split')
+    check(len(sp) == 2 and sp[1][4] > 0, 'FULLSCREENVIEWPORT -1: the split layout again', str(sp))
+
+
 def main():
     scen, log = sys.argv[1], sys.argv[2]
     p = parts(log)
-    {'pads-menu': pads_menu}[scen](p)
+    {'pads-menu': pads_menu, 'split': split}[scen](p)
     print('%d failed' % len(FAILED))
     sys.exit(1 if FAILED else 0)
 
