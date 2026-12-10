@@ -197,8 +197,8 @@ render device with OpenGLDrv then GL4ESDrv, the audio device with ALAudio (or `U
 `IpDrv.TcpNetDriver` becomes `WebRTCDrv.WebRTCNetDriver`. `-NoReplaceViewport` and `-NoReplaceRenderDevice` turn
 the first two replacements off.
 
-- `[<Device>] NumAASamples` (OpenGLDrv, GL4ESDrv; 0 = off): MSAA sample count. The native ini ships 0, the web ini
-  4. On the web it decides the WebGL `antialias` flag only. An ini without the key is read through the old
+- `[<Device>] NumAASamples` (OpenGLDrv, GL4ESDrv; 0 = off): MSAA sample count. Every ini ships 0
+  (UC1's Title Update leaves antialiasing off); an ini without the key gets 4. On the web it decides the WebGL `antialias` flag only. An ini without the key is read through the old
   `MultisampleBuffers`/`MultisampleSamples` pair.
 - DXT textures (GL4ESDrv) go to the GPU as they are where it has S3TC. Where it has not, gl4es transcodes them at
   upload to ASTC 4x4 (decoded at 8-bit precision where the GPU offers it) or ETC2, and only with neither decodes them
