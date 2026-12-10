@@ -5407,7 +5407,7 @@ void USkeletalMeshInstance::Render( FDynamicActor* Owner, FLevelSceneNode* Scene
 
 	// Actor's light debugging
 	// #SKEL - this bone # criterium helps focus on player lighting - still a hack, though.	
-	if( SceneNode->Viewport->Actor->GetLevel()->Engine->bShowLightStats && (NumHardwareLights>0) && (SkelMesh->RefSkeleton.Num() > 30) &&  SceneNode && SceneNode->Viewport ) 
+	if( GShowLightStats && (NumHardwareLights>0) && (SkelMesh->RefSkeleton.Num() > 30) &&  SceneNode && SceneNode->Viewport ) 
 	{
 		if( Blends.Num() && SceneNode->Viewport->Canvas )
 		{

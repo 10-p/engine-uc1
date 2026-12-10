@@ -12,6 +12,7 @@
 	Object class implementation.
 -----------------------------------------------------------------------------*/
 
+ENGINE_API UBOOL GShowLightStats = 0;
 IMPLEMENT_CLASS(UEngine);
 IMPLEMENT_CLASS(URenderDevice);
 
@@ -351,7 +352,7 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		} 
 		else if( ParseCommand(&Cmd,TEXT("LIGHT")) )
 		{
-			bShowLightStats = !bShowLightStats;
+			GShowLightStats = !GShowLightStats;
 			Result = 1;
 		}
 		else if( ParseCommand(&Cmd,TEXT("DEFAULT")) || ParseCommand(&Cmd,TEXT("RESET")))

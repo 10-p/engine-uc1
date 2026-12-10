@@ -1645,71 +1645,52 @@ void ATerrainInfo::PostLoad()
 	// remember that we've just loaded so we rebuild terrain data before we try to render.
 	JustLoaded = 1;
 
-	// Generate DomMaterialBitmap at loadtime
-	// Dont do this in editor. Don't think we'd need it, and it would change as you paint.
-	if(!GIsEditor)
+	unguard;
+}
+
+UMaterial* ATerrainInfo::GetQuadDomMaterialBitmap( INT x, INT y )
+{
+	guard(ATerrainInfo::GetQuadDomMaterialBitmap);
+
+	int NumLayers=0;
+	while(NumLayers < ARRAY_COUNT(Layers) && Layers[NumLayers].Texture && Layers[NumLayers].AlphaMap)
+		NumLayers++;
+
+	// Weights of every layer at the quad's corners, each layer scaling the ones below by its alpha.
+	BYTE W[4][32];
+	W[0][0] = W[1][0] = W[2][0] = W[3][0] = 1;
+	for( INT l=1; l<NumLayers; l++ )
 	{
-		if(QuadDomMaterialBitmap.Num() != 0)
+		W[0][l] = GetLayerAlpha(x,   y,   l);
+		W[1][l] = GetLayerAlpha(x+1, y,   l);
+		W[2][l] = GetLayerAlpha(x,   y+1, l);
+		W[3][l] = GetLayerAlpha(x+1, y+1, l);
+		for(INT i=0; i<l; i++ )
 		{
-			debugf(TEXT("DomMaterialBitmap not empty."));
-			QuadDomMaterialBitmap.Empty();
-		}
-		QuadDomMaterialBitmap.AddZeroed( HeightmapX * HeightmapY );
-
-		int NumLayers=0;
-		while(NumLayers < ARRAY_COUNT(Layers) && Layers[NumLayers].Texture && Layers[NumLayers].AlphaMap)
-			NumLayers++;
-
-		// For each quad - find dominant material.
-		for(INT y=0; y<HeightmapY-1; y++)
-		{
-			for(INT x=0; x<HeightmapX-1; x++)
-			{
-				// To find dominant material, we need to build a 'temporary' weight-map.
-				// (we might not have a stored one)
-				BYTE W[4][32];
-				W[0][0] = W[1][0] = W[2][0] = W[3][0] = 1;
-
-				for( INT l=1; l<NumLayers; l++ )
-				{
-					// Work up layers. Each time, scaling weights of all layers below by 
-					// this layers alpha.
-
-					W[0][l] = GetLayerAlpha(x,   y,   l);
-					W[1][l] = GetLayerAlpha(x+1, y,   l);
-					W[2][l] = GetLayerAlpha(x,   y+1, l);
-					W[3][l] = GetLayerAlpha(x+1, y+1, l);
-
-					for(INT i=0; i<l; i++ )
-					{
-						W[0][i] = W[0][i] * (1 - W[0][l]);
-						W[1][i] = W[1][i] * (1 - W[1][l]);
-						W[2][i] = W[2][i] * (1 - W[2][l]);
-						W[3][i] = W[3][i] * (1 - W[3][l]);
-					}
-				} 
-
-				// Now we have weights for the corners of all layers at this location, 
-				// find layer with max (dominant) overall weight.
-				UMaterial* domMat = NULL;
-				INT maxWeight = 0;			
-				for( INT l=0; l<NumLayers; l++ )
-				{
-					INT quadWeight = W[0][l] + W[1][l] + W[2][l] + W[3][l];
-					if(quadWeight > maxWeight)
-					{
-						domMat = Layers[l].Texture;
-						maxWeight = quadWeight;
-					}
-				}
-
-				QuadDomMaterialBitmap(x + (y * HeightmapX)) = domMat;
-			}
+			W[0][i] = W[0][i] * (1 - W[0][l]);
+			W[1][i] = W[1][i] * (1 - W[1][l]);
+			W[2][i] = W[2][i] * (1 - W[2][l]);
+			W[3][i] = W[3][i] * (1 - W[3][l]);
 		}
 	}
 
+	// The layer with the largest overall weight.
+	UMaterial* domMat = NULL;
+	INT maxWeight = 0;
+	for( INT l=0; l<NumLayers; l++ )
+	{
+		INT quadWeight = W[0][l] + W[1][l] + W[2][l] + W[3][l];
+		if(quadWeight > maxWeight)
+		{
+			domMat = Layers[l].Texture;
+			maxWeight = quadWeight;
+		}
+	}
+	return domMat;
+
 	unguard;
 }
+
 
 FVector ATerrainInfo::GetVertexNormal( INT x, INT y )
 {
@@ -3742,7 +3723,7 @@ void ATerrainInfo::UpdateDecorations( INT SectorIndex )
 							Rotation.Yaw	= 65535 * appSRand();
 
 						// Position/Rotation/Scale.
-						DecoInfo.Location	= Location + Normal * DecoLayerOffset;
+						DecoInfo.Location	= Location;
 						DecoInfo.Rotation	= Rotation;
 						DecoInfo.Scale		= DecoLayer.ScaleMultiplier.GetSRand();
 						DecoInfo.Distance	= Counter++;

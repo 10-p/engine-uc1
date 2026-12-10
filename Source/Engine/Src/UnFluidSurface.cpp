@@ -1029,7 +1029,7 @@ void AFluidSurfaceInfo::SimpleFillVertexBuffer(void* Dest)
 	FFluidSurfaceVertex* Vertex = (FFluidSurfaceVertex*)Dest;
 	const FVector defNorm = FVector(0, 0, 1);
 
-	FColor Color = FluidColor.RenderColor();
+	FColor Color = FColor(255,255,255,255) /* UC1 has no FluidColor */;
 	Color.A = 0;
 
 	// //
@@ -1103,8 +1103,8 @@ void AFluidSurfaceInfo::FillVertexBuffer(void* Dest)
 		OldH = &(Verts0);
 	}
 
-	FColor Color	= FluidColor.RenderColor();
-	FColor ColorA	= FluidColor.RenderColor();
+	FColor Color	= FColor(255,255,255,255) /* UC1 has no FluidColor */;
+	FColor ColorA	= FColor(255,255,255,255) /* UC1 has no FluidColor */;
 	Color.A = 0;
 
 	// used for velocity alpha

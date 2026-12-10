@@ -40,7 +40,6 @@ public:
     FPlane          ColorModulate;  // sjs - modulate all colors by this before rendering
     BITFIELD        bRenderLevel;   // gam - Will render the level if enabled.
 	UFont			*TinyFont, *SmallFont, *MedFont;
-	FStringNoInit	TinyFontName, SmallFontName, MedFontName;
 	UViewport*		Viewport;
     FCanvasUtil*    pCanvasUtil; // sjs - shared canvas util for batching successive canvas rendering funcs
 

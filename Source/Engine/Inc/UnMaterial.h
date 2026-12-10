@@ -60,6 +60,7 @@ class ENGINE_API UMaterial : public UObject
 	UMaterial*	DefaultMaterial;
 	BITFIELD	UseFallback:1		GCC_PACK(4);
     BITFIELD	Validated:1;
+    BITFIELD	bAlwaysTick:1;		// UC1: the material is ticked even when nothing draws it.
     BYTE        SurfaceType  		GCC_PACK(4); // sjs
 
 	// Constructor.

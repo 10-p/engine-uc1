@@ -149,20 +149,23 @@ class ENGINE_API USound : public UObject
 
         static      UAudioSubsystem *Audio;
 
-    FLOAT       Likelihood; // Used in a USoundGroup to distribute random sounds.
-
 	protected:
 
-	// Variables.
+	// Variables, in UC1's script order.
 	FSoundData	Data;
 	FName		FileType;
 	FString		Filename;
-	INT			OriginalSize;
 	FLOAT       Duration;
 	INT			Handle;
 	INT			Flags;
+
+	public:
+    FLOAT       Likelihood; // Used in a USoundGroup to distribute random sounds.
+
+	protected:
     FLOAT       BaseRadius; // sjs
     FLOAT       VelocityScale; // gam
+	BITFIELD	bCompressable:1;	// UC1: the sound may be stored compressed.
 };
 
 //

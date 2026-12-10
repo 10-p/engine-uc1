@@ -393,9 +393,7 @@ class ENGINE_API ATerrainInfo : public AInfo
     FVector						TerrainScale;
 	FTerrainLayer				Layers[32];
 	TArray<FDecorationLayer>	DecoLayers;
-	FLOAT						DecoLayerOffset;
     BITFIELD					Inverted:1		GCC_PACK(4);
-    BITFIELD					bKCollisionHalfRes:1;
 
 	// Variables.
 	UBOOL						JustLoaded		GCC_PACK(4);
@@ -415,7 +413,6 @@ class ENGINE_API ATerrainInfo : public AInfo
 	INT							ShowGrid;
 	TArray<DWORD>				QuadVisibilityBitmap;
 	TArray<DWORD>				EdgeTurnBitmap;
-	TArray<UMaterial*>			QuadDomMaterialBitmap; // Dominant material of each quad.
 	TArray<FTerrainRenderCombination> RenderCombinations;
 	TArray<FTerrainVertexStream> VertexStreams;
 	TArray<FColor>				VertexColors;
@@ -535,13 +532,8 @@ class ENGINE_API ATerrainInfo : public AInfo
 		else
 			EdgeTurnBitmap(Index) &= ~Bitmask;
 	}
-	UMaterial* GetQuadDomMaterialBitmap( INT x, INT y )
-	{
-		if(QuadDomMaterialBitmap.Num() > 0)
-			return (UMaterial*)QuadDomMaterialBitmap(x + (y * HeightmapX));
-		else
-			return NULL;
-	}
+	// The dominant layer material of a quad, worked out on demand (UC1 keeps no bitmap of it).
+	UMaterial* GetQuadDomMaterialBitmap( INT x, INT y );
 	FVector HeightmapToWorld( FVector H )
 	{
 		return H.TransformPointBy( ToWorld );

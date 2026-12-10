@@ -610,7 +610,7 @@ TList<FDynamicLight*>* GetRelevantLights(FSceneNode* SceneNode,FDynamicActor* Dy
 
 	// Actor's light debugging
 
-	if(SceneNode->Viewport->Actor->GetLevel()->Engine->bShowLightStats && RenderActor->IsA(APawn::StaticClass()) && SceneNode && SceneNode->Viewport && SceneNode->Viewport->Canvas && SceneNode->Viewport->LodSceneNode == SceneNode)
+	if(GShowLightStats && RenderActor->IsA(APawn::StaticClass()) && SceneNode && SceneNode->Viewport && SceneNode->Viewport->Canvas && SceneNode->Viewport->LodSceneNode == SceneNode)
 	{
 		UCanvas* Canvas = SceneNode->Viewport->Canvas;
 		FString	LightString;			

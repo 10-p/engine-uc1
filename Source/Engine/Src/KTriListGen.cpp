@@ -35,7 +35,7 @@ static void MEAPI KAddHeightmapTriangles(ATerrainInfo* t,
     INT ix, iy, k, m, spanX, spanY, vert_count = 0, tri_count = 0;
 
 	INT stride = 1;
-	if(t->bKCollisionHalfRes)
+	if(0 /* UC1 has no bKCollisionHalfRes */)
 	{
 		// If using the bKCollisionHalfRes flag, we ensure the sizes of the query region are even.
 		if( (max[0] - min[0]) & 0x01 ) // If size is odd.
@@ -92,7 +92,7 @@ static void MEAPI KAddHeightmapTriangles(ATerrainInfo* t,
         for(ix=min[0], lix=0; ix<max[0]; ix += stride, lix++)
         {
             /* Check if this sqare is 'visible' */
-            if(t->bKCollisionHalfRes || t->GetQuadVisibilityBitmap(ix, iy))
+            if(0 /* UC1 has no bKCollisionHalfRes */ || t->GetQuadVisibilityBitmap(ix, iy))
             {
 				// Here we figure out the material (note for bKCollisionHalfRes, uses bottom-left quad)
 				MeReal quadFriction = 1, quadRestitution = 1;
@@ -108,7 +108,7 @@ static void MEAPI KAddHeightmapTriangles(ATerrainInfo* t,
 
 					// If bKCollisionHalfRes, ignore edge turn bitmap.
                     MeBool turn;
-					if(t->bKCollisionHalfRes)
+					if(0 /* UC1 has no bKCollisionHalfRes */)
 						turn = 0;
 					else
 						turn = t->GetEdgeTurnBitmap(ix, iy);

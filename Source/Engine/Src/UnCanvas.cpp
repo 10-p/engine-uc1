@@ -592,25 +592,13 @@ void UCanvas::Init( UViewport* InViewport )
 	guard(UCanvas::UCanvas);
 	Viewport = InViewport;
 
-	// Load default fonts
-	TinyFont	= Cast<UFont>( StaticLoadObject( UFont::StaticClass(), NULL, *TinyFontName, NULL, LOAD_NoWarn, NULL ) );
+	// UC1's Canvas takes its fonts from its defaults; a missing one falls back to the engine's.
 	if( !TinyFont )
-	{
-		GWarn->Logf(TEXT("Could not load stock Tiny font %s"), *TinyFontName);
-		TinyFont=FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
-	}
-	SmallFont	= Cast<UFont>( StaticLoadObject( UFont::StaticClass(), NULL, *SmallFontName, NULL, LOAD_NoWarn, NULL ) );
+		TinyFont = FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
 	if( !SmallFont )
-	{
-		GWarn->Logf(TEXT("Could not load stock Small font %s"), *SmallFontName);
-		SmallFont=FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
-	}
-	MedFont		= Cast<UFont>( StaticLoadObject( UFont::StaticClass(), NULL, *MedFontName, NULL, LOAD_NoWarn, NULL ) );
+		SmallFont = FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
 	if( !MedFont )
-	{
-		GWarn->Logf(TEXT("Could not load stock Medium font %s"), *MedFontName);
-		MedFont=FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
-	}
+		MedFont = FindObjectChecked<UFont>(ANY_PACKAGE,TEXT("DefaultFont"));
 	unguard;
 }
 void UCanvas::Update()

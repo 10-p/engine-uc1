@@ -100,7 +100,6 @@ void FSoundData::Load()
 
 		// Register it.
 		guard(2);
-		Owner->OriginalSize = Num();
 		if( Owner->Audio && !GIsEditor )
 			Owner->Audio->RegisterSound( Owner );
 		unguard;
@@ -108,7 +107,6 @@ void FSoundData::Load()
 		// Register it.
 		guard(RegisterSound);
 		Owner->Duration = GetPeriod();
-		Owner->OriginalSize = Num();
 		if( Owner->Audio && !GIsEditor )
 			Owner->Audio->RegisterSound( Owner );
 		unguard;
@@ -202,7 +200,7 @@ void USound::Serialize( FArchive& Ar )
 	{
 		Ar << Data;
 	}
-	else Ar.CountBytes( OriginalSize, OriginalSize );
+	else Ar.CountBytes( Data.Num(), Data.Num() );
 
     if( Ar.IsLoading() ) // gam
 	    Flags = 0;
@@ -258,7 +256,7 @@ const TCHAR* USound::GetFilename()
 INT USound::GetOriginalSize()
 {
 	guard(USound::GetOriginalSize);
-    return (OriginalSize);
+    return Data.Num();
     unguard;
 }
 INT USound::GetHandle()

@@ -14,6 +14,9 @@
 	Unreal engine.
 -----------------------------------------------------------------------------*/
 
+// STAT LIGHT: dynamic lighting statistics (UC1's engine has no member for it).
+extern ENGINE_API UBOOL GShowLightStats;
+
 class ENGINE_API UEngine : public USubsystem
 {
 	DECLARE_ABSTRACT_CLASS(UEngine,USubsystem,CLASS_Config|CLASS_Transient,Engine)
@@ -37,13 +40,13 @@ class ENGINE_API UEngine : public USubsystem
 	UBOOL					bShowRenderStats;
 	UBOOL					bShowHardwareStats;
 	UBOOL					bShowGameStats;
-	UBOOL					bShowNetStats;
 	UBOOL					bShowAnimStats;		 // Show animation statistics.
+	UBOOL					bShowNetStats;
 	UBOOL					bShowHistograph;
 	UBOOL					bShowXboxMemStats;
 	UBOOL					bShowMatineeStats;	// Show Matinee specific information
 	UBOOL					bShowAudioStats;
-	UBOOL					bShowLightStats;    // Show dynamic lighting statistics.
+	UBOOL					bShowLocation;		// UC1: show the viewer's location.
 
 	INT						TickCycles GCC_PACK(4);
 	INT						GameCycles, ClientCycles;

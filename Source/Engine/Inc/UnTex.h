@@ -250,7 +250,6 @@ class ENGINE_API UTexture : public UBitmapMaterial
 	// Flags.
 	BITFIELD	bMasked:1 GCC_PACK(4);		// Texture is masked.
 	BITFIELD	bAlphaTexture:1;			// Texture is an alphatexture.
-	BITFIELD	bTwoSided:1;				// Texture should be rendered two sided when placed directly on a surface.
 	BITFIELD	bHighColorQuality:1;		// High color quality hint.
 	BITFIELD	bHighTextureQuality:1;		// High color quality hint.
 	BITFIELD	bRealtime:1;				// Texture changes in realtime.

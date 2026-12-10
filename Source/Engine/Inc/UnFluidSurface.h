@@ -89,7 +89,6 @@ public:
 	FLOAT NoRenderZ                 GCC_PACK(4);
 	FLOAT WarmUpTime;
 	FLOAT UpdateRate;
-	FColor FluidColor;
     TArrayNoInit<FLOAT> Verts0;
     TArrayNoInit<FLOAT> Verts1;
 	TArrayNoInit<BYTE>	VertAlpha;
