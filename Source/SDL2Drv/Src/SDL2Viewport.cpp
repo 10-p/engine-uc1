@@ -954,6 +954,8 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
             appErrorf( TEXT("SDL_CreateWindow failed: %s"), appFromAnsi(SDL_GetError()) );
             return 0;
         }
+        // No system pointer over the game window (SetMouseCapture).
+        SDL_ShowCursor( SDL_DISABLE );
         // On Emscripten, if resolution was 0x0, query the actual canvas size.
         // SDL2's Emscripten backend maps the window to the HTML canvas element.
         if( NewX == 0 || NewY == 0 )
@@ -1739,6 +1741,11 @@ void USDL2Viewport::SetMouseCapture( UBOOL Capture, UBOOL Clip, UBOOL FocusOnly 
     guard(USDL2Viewport::SetMouseCapture);
 
     SDL_SetRelativeMouseMode( Capture ? SDL_TRUE : SDL_FALSE );
+
+    // No system pointer over the game window, captured or not: UC1 draws none (its menus' own pointer is for a
+    // console-less build), its menus take the mouse's buttons and wheel for the focused widget, and the pad and the
+    // keyboard move the focus (the menus warp the pointer to it).
+    SDL_ShowCursor( SDL_DISABLE );
 
     // On release (entering a menu) seed the cursor to the viewport centre so the GUI
     // has a sane absolute position until the first motion event refreshes it.
