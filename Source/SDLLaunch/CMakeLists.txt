@@ -372,7 +372,7 @@ if(EMSCRIPTEN)
   add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/emit-artifact-meta.mjs
       --out=$<TARGET_FILE_DIR:${PROJECT_NAME}>
-      --target=ut2003 --abi=${UE_ABI_VERSION}
+      --target=uc1 --abi=${UE_ABI_VERSION}
       --gitSha=${META_GIT_SHA} --builtAt=${META_BUILT_AT} --emcc=${META_EMCC}
       ${META_DEPS}
     COMMENT "Emitting artifact meta.json"
