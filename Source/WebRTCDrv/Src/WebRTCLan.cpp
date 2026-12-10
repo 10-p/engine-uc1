@@ -12,7 +12,7 @@
 	already knows the servers: the glue's discovery lists the broker's peers (the page's own room) and
 	status-pings each for what its host pushed (ue_net_set_listen_status, which UWebRTCNetDriver fills with the
 	host's beacon text). A receiver's REPORT is answered once per discovered server, from an address 10.199.0.N
-	whose N indexes an append-only room table, so that the page's join (a travel to
+	whose N indexes (from 1) an append-only room table, so that the page's join (a travel to
 	"10.199.0.N:7777/<Map>?XSessionID=...?Game=...?LAN") is turned back into the room key by
 	UWebRTCNetDriver::InitConnect. The XNet key strings stay empty, as every host's beacon has them off the Xbox.
 
@@ -107,9 +107,10 @@ static INT RoomIndex( const FString& Room )
 	return GRooms.Num() - 1;
 }
 
+// 10.199.0.0 itself is never handed out: the first room is 10.199.0.1.
 static DWORD AddrForRoom( const FString& Room )
 {
-	return LAN_ADDR_BASE | (DWORD)(RoomIndex( Room ) & 0xFFFF);
+	return LAN_ADDR_BASE | (DWORD)((RoomIndex( Room ) + 1) & 0xFFFF);
 }
 
 static FString AddrString( DWORD A )
@@ -339,8 +340,8 @@ FString WebRTCLan_RoomForHost( const TCHAR* Host )
 	DWORD Addr = ((DWORD)Oct[0]<<24) | ((DWORD)Oct[1]<<16) | ((DWORD)Oct[2]<<8) | (DWORD)Oct[3];
 	if( (Addr & LAN_ADDR_MASK) != LAN_ADDR_BASE )
 		return FString();
-	INT Index = (INT)(Addr & 0xFFFF);
-	if( Index >= GRooms.Num() )
+	INT Index = (INT)(Addr & 0xFFFF) - 1;
+	if( Index < 0 || Index >= GRooms.Num() )
 		return FString();
 	return GRooms( Index );
 }
