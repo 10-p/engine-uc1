@@ -23,6 +23,7 @@ FString FURL::DefaultHost;
 FString FURL::DefaultPortal;
 FString FURL::DefaultMapExt;
 FString FURL::DefaultSaveExt;
+FString FURL::DefaultConnectionFailed;
 INT		FURL::DefaultPort=0;
 
 // Static init.
@@ -40,6 +41,7 @@ void FURL::StaticInit()
 	DefaultPortal				= GConfig->GetStr( TEXT("URL"), TEXT("Portal") );
 	DefaultMapExt				= GConfig->GetStr( TEXT("URL"), TEXT("MapExt") );
 	DefaultSaveExt				= GConfig->GetStr( TEXT("URL"), TEXT("SaveExt") );
+	DefaultConnectionFailed		= GConfig->GetStr( TEXT("URL"), TEXT("ConnectionFailed") );	// TU 0x001c36a0
 	DefaultPort					= appAtoi( GConfig->GetStr( TEXT("URL"), TEXT("Port") ) );
 
 	unguard;
@@ -57,6 +59,7 @@ void FURL::StaticExit()
 	DefaultPortal				= TEXT("");
 	DefaultMapExt				= TEXT("");
 	DefaultSaveExt				= TEXT("");
+	DefaultConnectionFailed		= TEXT("");
 
 	unguard;
 }
