@@ -123,7 +123,17 @@ void UProperty::Serialize( FArchive& Ar )
 	Super::Serialize( Ar );
 
 	// Archive the basic info.
-	Ar << ArrayDim << PropertyFlags << Category;
+	if( Ar.LicenseeVer()>=PACKAGE_LICENSEE_UC1 )
+	{
+		_WORD Dim16 = ArrayDim;
+		Ar << Dim16;
+		ArrayDim = Dim16;
+	}
+	else
+		Ar << ArrayDim;
+	Ar << PropertyFlags << Category;
+	if( Ar.IsLoading() )
+		PropertyFlags &= ~CPF_UC1Unused;
 	if( PropertyFlags & CPF_Net )
 		Ar << RepOffset;
 	if( PropertyFlags & CPF_CommentString )	// MC: Support Property Comments fully;

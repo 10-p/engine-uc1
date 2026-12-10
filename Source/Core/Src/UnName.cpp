@@ -237,6 +237,39 @@ CORE_API FArchive& operator<<( FArchive& Ar, FNameEntry& E )
 		}
 		E.Name[Count] = 0;
 	}
+	else if( Ar.LicenseeVer()>=PACKAGE_LICENSEE_UC1 )
+	{
+		// INT16 character count (negative: UNICHAR characters), the characters, then a NUL.
+		SWORD Count = 0;
+		if( Ar.IsLoading() )
+		{
+			Ar << Count;
+			INT Len = Abs((INT)Count);
+			check(Len<NAME_SIZE);
+			for( INT i=0; i<=Len; i++ )
+			{
+				if( Count>=0 )
+					{ BYTE ACh; Ar << ACh; E.Name[i] = FromAnsi(ACh); }
+				else
+					{ UNICHAR UCh; Ar << UCh; E.Name[i] = FromUnicode(UCh); }
+			}
+			E.Name[Len] = 0;
+		}
+		else
+		{
+			UBOOL Ansi = appIsPureAnsi( E.Name );
+			INT Len = appStrlen( E.Name );
+			Count = Ansi ? Len : -Len;
+			Ar << Count;
+			for( INT i=0; i<=Len; i++ )
+			{
+				if( Ansi )
+					{ BYTE ACh = ToAnsi(E.Name[i]); Ar << ACh; }
+				else
+					{ UNICHAR UCh = ToUnicode(E.Name[i]); Ar << UCh; }
+			}
+		}
+	}
 	else
 	{
 		FString Str( E.Name );

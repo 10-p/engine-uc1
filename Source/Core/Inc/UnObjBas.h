@@ -151,6 +151,7 @@ enum EPropertyFlags
 	CPF_EditInlineUse= 0x10000000, // EditInline with Use button.
 	CPF_Deprecated  		= 0x20000000, // Property is deprecated.  Read it from an archive, but don't save it.
 	CPF_EditInlineNotify	= 0x40000000, // EditInline, notify outer object on editor change.
+	CPF_UC1Unused			= 0x80000000, // Set by UC1's compiler on most members; cleared at load, no meaning here.
 			
 
 	// Combinations of flags.
