@@ -358,9 +358,21 @@ void UGameEngine::Init()
 
 	UBOOL Success = Browse( URL, NULL, Error );
 
-	// If waiting for a network connection, go into the starting level.
+	// If waiting for a network connection, go into the starting level. UC1 ships none ([URL] Map is UT2003's
+	// Index.ut2, which the Xbox never browsed: it only connected from a running game): the client then waits in
+	// Entry, as it does after a failed travel.
 	if( !Success && Error==TEXT("") && appStricmp( Parm, *FURL::DefaultNetBrowseMap )!=0 )
-		Success = Browse( FURL(&DefaultURL,*FURL::DefaultNetBrowseMap,TRAVEL_Partial), NULL, Error );
+	{
+		FURL NetBrowseURL( &DefaultURL, *FURL::DefaultNetBrowseMap, TRAVEL_Partial );
+		TCHAR NetBrowseFile[256];
+		if( appFindPackageFile( *NetBrowseURL.Map, NULL, NetBrowseFile ) )
+			Success = Browse( NetBrowseURL, NULL, Error );
+		else if( GPendingLevel && GEntry )
+		{
+			GLevel = GEntry;
+			Success = 1;
+		}
+	}
 
 	// Handle failure.
 	if( !Success )
