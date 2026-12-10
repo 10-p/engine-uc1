@@ -482,6 +482,32 @@ it drives `UC1Pad.cpp` with virtual controllers and checks the event stream agai
 stick values, repeat timing, merge mode, Start on a free pad, hot-plug, the rumble table, the mouse's stick values).
 It needs no display; its exit status is 0 when every check passes.
 
+## Rebuilding UC1's maps
+
+UC1's maps (and the static mesh packages only maps use) are not in the disc's module archive: each map's `.lin`
+recording holds what the Xbox read to load it. Engine-uc2's cook cuts the packages out of the recordings; this engine's
+linear replay (`uc1-bin -linearreplay`, Source/SDLLaunch/Src/LinearReplay.h) loads each recording as the Xbox did and
+tells the cook where every byte belongs. The whole sequence, with the disc's files in `<disc>`, its downloadable
+content in `<dlc>` and engine-uc2 beside this repository:
+
+1. Build the native preset (Build, above).
+2. A run tree for the replays: the archive's members, the disc's localisation and Karma data, the game and its inis.
+
+   ```bash
+   python3 ../engine-uc2/tools/xumd.py extract "<disc>/System/XBoxGame.umd" replaytree
+   cp "<disc>"/System/*.int "<disc>"/System/*.det "<disc>"/System/*.est "<disc>"/System/*.frt "<disc>"/System/*.itt replaytree/System/
+   mkdir -p replaytree/KarmaData && cp "<disc>"/*.ka replaytree/KarmaData/
+   cp build-native/Source/SDLLaunch/uc1-pixo.bin replaytree/System/uc1-bin
+   cp build-native/Source/SDLLaunch/libopenal.so Engine/Config/Default.ini Engine/Config/DefUser.ini replaytree/System/
+   ```
+3. Replay every map, the downloadable content's too, one at a time (no window or sound, nice'd, 4 GB memory cap):
+   `tools/dev/replay-maps.sh "<disc>/System" replaytree replays --dlc "<dlc>"`. One line per map tells how much of
+   its recording the engine read; a map whose recording it did not read to the end, or whose read differs from the
+   archive's member, is an engine divergence. `replays/<Map>/` holds the map's packages and `reads.txt`.
+4. Cook with the replays: `python3 ../engine-uc2/tools/cook.py --in "<disc>" --in "<dlc>" --out UC1` followed by one
+   `--replay replays/<Map>` per map.
+5. The canonical asset tree: `../engine-uc2/tools/dev/mkassets-uc1.sh UC1 <asset tree>`.
+
 ## Layout
 
 | Dir | What |
