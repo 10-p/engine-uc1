@@ -119,7 +119,8 @@ struct FUC1MusicSlot
 	ALuint				Buffers[UC1_MUSIC_BUFFERS];
 	UBOOL				bLoop, bEnded;
 	FLOAT				BaseMB;		// the sound's own volume and headroom
-	FUC1MusicSlot() : Cue(-1), Sound(-1), Source(0), bLoop(0), bEnded(0), BaseMB(0.f) { appMemzero( Buffers, sizeof(Buffers) ); }
+	INT					WaitCue;	// a queued cue waiting for the cue of its sound layer to end (XACT state 4), -1 none
+	FUC1MusicSlot() : Cue(-1), Sound(-1), Source(0), bLoop(0), bEnded(0), BaseMB(0.f), WaitCue(-1) { appMemzero( Buffers, sizeof(Buffers) ); }
 };
 
 struct FUC1CueStats
@@ -1553,6 +1554,7 @@ static void StopMusicSlot( FUC1MusicSlot& M )
 	M.Stream.Close();
 	M.Cue = -1;
 	M.Sound = -1;
+	M.WaitCue = -1;
 	M.Song = TEXT("");
 }
 
@@ -1562,23 +1564,35 @@ static FLOAT MusicGain( UUC1ALAudioSubsystem* Audio, const FUC1MusicSlot& M )
 	return MBToGain( Clamp( M.BaseMB + CalcVolumeMB( Audio->MusicVolume ), -10000.f, 0.f ) );
 }
 
-// XACT's sound layers (IXACTSoundBank_Play, TU 0x002ca431): a cue on a layer first stops the playing cues of that
-// layer on its source (TU 0x002ce15b). Music plays with no source and its sounds share one layer, so a new song ends
-// the one playing; the stopped song keeps its music handle (MusicCue[] is the subsystem's, not XACT's).
-static void StopLayerCues( UUC1ALAudioSubsystem* Audio, FUC1AudioState* S, const FUC2Cue& Cue, INT SoundIndex )
+// XACT's sound layers (TU 0x002ca431, from IXACTSoundBank_Play TU 0x002cadae): for each playing cue on the sound
+// layer of the new cue and on the same source (music has none):
+// - when the playing cue has cue flag 2 it gets a transition (TU 0x002cd718);
+// - else, when the new cue has cue flag 1 (Queue), the new cue is prepared but waits (TU 0x002ca4ca sets play flag
+//   0x80; TU 0x002ce0ef puts the cue in state 4 instead of starting it) and starts when the playing cue ends;
+// - else the playing cue stops (TU 0x002ce15b).
+// UC1's sound banks set neither flag on any cue and give a layer to the music sounds only (layer 0), so a new song
+// stops the one playing. The transition is not ported: no cue of UC1 has the flag. Returns 1 when the new cue waits.
+// The stopped song keeps its music handle (MusicCue[] is the subsystem's, not XACT's).
+static UBOOL StopLayerCues( UUC1ALAudioSubsystem* Audio, FUC1AudioState* S, const FUC2Cue& Cue, INT SoundIndex )
 {
 	guard(StopLayerCues);
 	const FString& Layer = S->Bank->Sounds(SoundIndex).Layer;
 	if( !Layer.Len() )
-		return;
-	// Not here: a playing cue with cue flag 2 gets a transition instead (TU 0x002cd718); the cue tables lack the flag.
-	if( Cue.bQueue )
-		UC1_NOT_PORTED( 0x002ca4ca, TEXT("an XACT cue that waits for the playing cue of its sound layer") );
+		return 0;
+	UBOOL bWaits = 0;
 	for( INT i=0; i<UC1_MUSIC_HANDLES; i++ )
 	{
 		FUC1MusicSlot& M = S->Music[i];
 		if( M.Sound<0 || S->Bank->Sounds(M.Sound).Layer!=Layer )
 			continue;
+		if( Cue.bQueue )
+		{
+			// TU 0x002ca4ca
+			debugf( NAME_Log, TEXT("UC1Audio: [%7.2f] music %s: cue %s plays on, cue %s waits for it on its sound layer %s"),
+				(FLOAT)(appSeconds() - S->T0), *M.Song, *S->Bank->Cues(M.Cue).Name, *Cue.Name, *Layer );
+			bWaits = 1;
+			continue;
+		}
 		debugf( NAME_Log, TEXT("UC1Audio: [%7.2f] music %s: cue %s stops, cue %s plays on its sound layer %s"),
 			(FLOAT)(appSeconds() - S->T0), *M.Song, *S->Bank->Cues(M.Cue).Name, *Cue.Name, *Layer );
 		INT Handle = M.Cue;
@@ -1588,9 +1602,17 @@ static void StopLayerCues( UUC1ALAudioSubsystem* Audio, FUC1AudioState* S, const
 	for( INT i=S->Insts.Num()-1; i>=0; i-- )
 		if( S->Insts(i).Source<0 && S->Bank->Sounds(S->Insts(i).Sound).Layer==Layer )
 		{
+			if( Cue.bQueue )
+			{
+				// TU 0x002ca4ca
+				CueLogf( Audio->CueLog, S, TEXT("%s: cue plays on, cue %s waits for it on its sound layer %s"), *S->Insts(i).Name, *Cue.Name, *Layer );
+				bWaits = 1;
+				continue;
+			}
 			CueLogf( Audio->CueLog, S, TEXT("%s: cue stops, cue %s plays on its sound layer %s"), *S->Insts(i).Name, *Cue.Name, *Layer );
 			RemoveInst( S, i );
 		}
+	return bWaits;
 	unguard;
 }
 
@@ -1601,7 +1623,14 @@ static UBOOL StartMusicCue( UUC1ALAudioSubsystem* Audio, FUC1AudioState* S, FUC1
 	FUC2Cue& Cue = S->Bank->Cues(CueIndex);
 	if( !Cue.Sounds.Num() )
 		return 0;
-	StopLayerCues( Audio, S, Cue, Cue.Sounds(0) );
+	if( StopLayerCues( Audio, S, Cue, Cue.Sounds(0) ) )
+	{
+		// Queued (TU 0x002ce0ef, state 4): UpdateMusic starts it when the cue of its layer ends.
+		M.Cue		= CueIndex;
+		M.WaitCue	= CueIndex;
+		M.Song		= Song;
+		return 1;
+	}
 	FUC2Sound& Snd = S->Bank->Sounds(Cue.Sounds(0));
 	if( !Snd.Tracks.Num() || !Snd.Tracks(0).Variations.Num() )
 		return 0;
@@ -1763,6 +1792,26 @@ static void UpdateMusic( UUC1ALAudioSubsystem* Audio, FUC1AudioState* S )
 				M.Cue = Cue;
 			}
 		}
+	}
+	// A queued cue starts once no cue plays on its sound layer any more (XACT's state 4 to 2).
+	for( INT i=0; i<UC1_MUSIC_HANDLES; i++ )
+	{
+		FUC1MusicSlot& W = S->Music[i];
+		if( W.WaitCue<0 || !S->Bank->Cues(W.WaitCue).Sounds.Num() )
+			continue;
+		const FString& Layer = S->Bank->Sounds(S->Bank->Cues(W.WaitCue).Sounds(0)).Layer;
+		UBOOL bBusy = 0;
+		for( INT j=0; j<UC1_MUSIC_HANDLES && !bBusy; j++ )
+			bBusy = S->Music[j].Sound>=0 && S->Bank->Sounds(S->Music[j].Sound).Layer==Layer;
+		for( INT j=0; j<S->Insts.Num() && !bBusy; j++ )
+			bBusy = S->Insts(j).Source<0 && S->Bank->Sounds(S->Insts(j).Sound).Layer==Layer;
+		if( bBusy )
+			continue;
+		INT WaitCue = W.WaitCue;
+		FString Song = W.Song;
+		W.WaitCue = -1;
+		if( !StartMusicCue( Audio, S, W, WaitCue, Song ) )
+			W.Cue = -1;
 	}
 }
 
