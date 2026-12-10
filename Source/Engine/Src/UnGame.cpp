@@ -1954,6 +1954,9 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 			if( Viewport->RenDev )
 				Viewport->RenDev->Flush(Viewport);
 		}
+
+		// The Xbox relaunched the game for every level: the client starts afresh with the new level's players.
+		Client->NotifyLevelLoaded();
 	}
 	unguard;
 

@@ -436,6 +436,32 @@ void USDL2Client::RenderViewports()
 }
 
 /*-----------------------------------------------------------------------------
+    A new level.
+-----------------------------------------------------------------------------*/
+
+//
+// The Xbox changed levels by relaunching the game (UGameEngine::Browse's RELAUNCH, analysis/tu/fixes.md), so after
+// every level change its client started afresh: one viewport drawn alone (FULLSCREENVIEWPORT 0, from the client's
+// SetClientTravel) became the split layout again, as the client's init sets FullscreenViewport to -1 (TU
+// 0x00028836); each port answers SPLIT_PROF_GET twice again; no viewport was the last current one; the pads were
+// opened afresh. The split-screen players themselves came back from the relaunch's VP<i>= options (TU 0x000fa3e5),
+// which keeping their viewports here reproduces.
+//
+void USDL2Client::NotifyLevelLoaded()
+{
+    guard(USDL2Client::NotifyLevelLoaded);
+    FullscreenViewport = -1;
+    for( INT i = 0; i < 4; i++ )
+        SplitProfGetCount[i] = 0;
+    LastCurrent = NULL;
+    ResetPads();
+    UpdateSplit();
+    if( LoggingInput() )
+        debugf( SDL2INPUT, TEXT("level loaded: %i viewport(s), split layout"), Viewports.Num() );
+    unguard;
+}
+
+/*-----------------------------------------------------------------------------
     Console commands.
 -----------------------------------------------------------------------------*/
 
@@ -559,8 +585,8 @@ UBOOL USDL2Client::SplitExec( const TCHAR* Cmd, FOutputDevice& Ar )
         if( SplitProfGetCount[Port] == 2 )
             return 1;
         SplitProfGetCount[Port]++;
-        FString Name;
-        if( Parse( appCmdLine(), *FString::Printf( TEXT("PROF%d="), Port ), Name ) )
+        FString Name = RelaunchProfile[Port];
+        if( Name.Len() || Parse( appCmdLine(), *FString::Printf( TEXT("PROF%d="), Port ), Name ) )
             Ar.Logf( TEXT("%s"), *Name );
         return 1;
     }

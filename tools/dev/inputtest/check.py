@@ -167,6 +167,12 @@ def travel(p):
     a = p.get('arrived', [])
     check(any(re.match(r'vp game 0 .* actor=(?!None)', l) for l in a), "travel: player one has the new level's player")
     check(events(a, 0) == ['Joy1 Press', 'Joy1 Release'], "travel: the pad reaches the new level's player", str(events(a, 0)))
+    check(any(re.match(r'vps game n=1 frame=\S+ fullscreen=-1', l) for l in a),
+          "travel: the new level starts with the split layout (the relaunch's client init)")
+    r = p.get('rumble', [])
+    check(any(re.match(r'motors port=0 left=65535 right=65535', l) for l in r), 'travel: the pad rumbles in the new level')
+    vps, frame = viewports(p.get('join', []), 'joined')
+    check(len(vps) == 2 and vps[1][5] > 0 and vps[1][6] > 0, 'travel: a player joining after the travel is drawn', str(vps))
 
 
 def main():
