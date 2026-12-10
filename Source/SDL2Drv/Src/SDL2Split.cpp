@@ -461,6 +461,19 @@ void USDL2Client::NotifyLevelLoaded()
     unguard;
 }
 
+//
+// The relaunch's PROF<port>= (TU 0x000d6040 and 0x0002b8c8 read it from the command line): the profile the port's
+// player had at the last level change, else the real command line's.
+//
+FString USDL2Client::GetRelaunchProfile( INT Port )
+{
+    guard(USDL2Client::GetRelaunchProfile);
+    if( Port >= 0 && Port < 4 && RelaunchProfile[Port].Len() )
+        return RelaunchProfile[Port];
+    return UClient::GetRelaunchProfile( Port );
+    unguard;
+}
+
 /*-----------------------------------------------------------------------------
     Console commands.
 -----------------------------------------------------------------------------*/
@@ -585,8 +598,8 @@ UBOOL USDL2Client::SplitExec( const TCHAR* Cmd, FOutputDevice& Ar )
         if( SplitProfGetCount[Port] == 2 )
             return 1;
         SplitProfGetCount[Port]++;
-        FString Name = RelaunchProfile[Port];
-        if( Name.Len() || Parse( appCmdLine(), *FString::Printf( TEXT("PROF%d="), Port ), Name ) )
+        FString Name = GetRelaunchProfile( Port );
+        if( Name.Len() )
             Ar.Logf( TEXT("%s"), *Name );
         return 1;
     }

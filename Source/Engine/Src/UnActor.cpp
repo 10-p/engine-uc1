@@ -1392,7 +1392,25 @@ void APlayerController::SetPlayer( UPlayer* InPlayer )
 
 	// initialize the input system only if local player
 	if ( Cast<UViewport>(InPlayer) )
+	{
 		eventInitInputSystem();
+
+		// TU 0x000d6040 (called from SetPlayer, TU 0x000d6220): the profile the relaunch named for the viewport's
+		// pad is loaded into the player, so a player keeps its profile (ProfileName, settings) from level to level.
+		UViewport* Viewport = (UViewport*)InPlayer;
+		UEngine* Engine = GetLevel()->Engine;
+		if( Viewport->GetOuterUClient() && Engine )
+		{
+			FString Name = Viewport->GetOuterUClient()->GetRelaunchProfile( Viewport->GamePadIndex );
+			if( Name.Len() )
+			{
+				Engine->Exec( *FString::Printf( TEXT("LOADSAVE PROFILE LOAD DEVICE=0 NAME=%s GAMEPADINDEX=%d"), *Name, Viewport->GamePadIndex ), *GLog );
+				FStringOutputDevice Character;
+				Engine->Exec( *FString::Printf( TEXT("LOADSAVE PROFILE GETCHARACTER DEVICE=0 NAME=%s"), *Name ), Character );
+				eventUpdatePlayer( Name, Character );
+			}
+		}
+	}
 
 	// Voice chat.
 	if( Level->NetMode == NM_Client && GetLevel()->Engine->Audio )
