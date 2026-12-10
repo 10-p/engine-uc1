@@ -7,6 +7,7 @@ The disc's Default.ini/DefUser.ini (cooked as System/DefaultXbox.ini, DefUserXbo
 - the disc's [XBoxAudio.XBoxAudioSubsystem] values as [UC1ALAudio.UC1ALAudioSubsystem] (AmbientFactor, which no class
   reads, left out), followed by the port's own keys of that section in the current Default.ini;
 - [URL] Port 7777 for the game (UT2003's and UC2's port; the Xbox's 1000 is a privileged port on Linux);
+- [Engine.GameEngine] TitleUpdate=True first (the Xbox Live Title Update's behaviour; False runs the disc's);
 - this port's driver sections added, each set's taken from its current Default.ini (the web and Android sets
   keep their GL4ESDrv render device);
 - the [ConfigVersion] section first;
@@ -100,6 +101,8 @@ def write_set(sysdir, version, setdir):
                      if '=' in l and l.split('=', 1)[0] not in disc_keys]
             name = AUDIO_SECTION[1]
             lines = [l for l in lines if l.split('=', 1)[0] not in AUDIO_SECTION[2] and l.strip()] + extra
+        if name == 'Engine.GameEngine':
+            lines = ['TitleUpdate=True'] + [l for l in lines if not l.startswith('TitleUpdate=')]
         if name == 'URL':
             lines = [('EXEName=uc1-bin' if l.startswith('EXEName=') else
                       'Port=7777' if l.startswith('Port=') else l) for l in lines]

@@ -409,8 +409,9 @@ UBOOL UGL4ESRenderDevice::SetRes(UViewport* Viewport,INT NewX,INT NewY,UBOOL Ful
 	SDL_GL_SetAttribute( SDL_GL_BLUE_SIZE, ColorBytes<=2 ? 5 : 8 );
 	SDL_GL_SetAttribute( SDL_GL_DEPTH_SIZE, ColorBytes<=2 ? 16 : 24 );
 	SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
-	SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, NumAASamples > 1 ? 1 : 0 );
-	SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, NumAASamples > 1 ? NumAASamples : 0 );
+	INT AASamples = UC1MultisampleCount( NumAASamples );
+	SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, AASamples > 1 ? 1 : 0 );
+	SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, AASamples > 1 ? AASamples : 0 );
 
 	// Change window size. Without an OpenGL ES context (no ES driver) the mode set fails here, before gl4es
 	// would resolve its functions from a context that does not exist.

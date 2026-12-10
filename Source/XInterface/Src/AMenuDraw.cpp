@@ -122,8 +122,8 @@ void AMenuBase::DrawMenuSprite( UCanvas* C, FMenuSprite* S, FRenderBounds& B )
 	Box[3] = (TC.Y2 - TC.Y1) + 1;
 	Box[4] = S->PosX * C->ClipX;
 	Box[5] = S->PosY * C->ClipY;
-	// The Title Update keeps the bg06 backdrop at full width below 640 pixels.
-	if( ResScaleX < 1.f && S->WidgetTexture->GetFName() == MenuNames().bg06 )
+	// The Title Update keeps the bg06 backdrop at full width below 640 pixels (TU 0x002030e0).
+	if( GTitleUpdate && ResScaleX < 1.f && S->WidgetTexture->GetFName() == MenuNames().bg06 )
 		S->ScaleX = 1.f;
 	if( S->ScaleMode == MSM_Fit || S->ScaleMode == MSM_FitStretch )
 	{
@@ -198,8 +198,8 @@ void AMenuBase::DrawTextSegments( UCanvas* C, FMenuText* T, const FString& Str, 
 {
 	if( !T->Text.Len() )
 		return;
-	// The Title Update widens MenuLiveAutoUpdate's word-wrapped texts.
-	if( T->bWordWrap == 1 && T->MaxSizeX == 0.6f && MenuNamed( this, MenuNames().MenuLiveAutoUpdate ) )
+	// The Title Update widens MenuLiveAutoUpdate's word-wrapped texts (TU 0x00203f60).
+	if( GTitleUpdate && T->bWordWrap == 1 && T->MaxSizeX == 0.6f && MenuNamed( this, MenuNames().MenuLiveAutoUpdate ) )
 		T->MaxSizeX = 0.85f;
 	UFont* Font;
 	FLOAT SX, SY;

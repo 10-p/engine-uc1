@@ -758,6 +758,11 @@ UBOOL ULevel::Listen( FString& Error )
 		return 0;
 	}
 
+	// The Title Update's Xbox Live host gets back the reservations of the players who follow it to this map, kept in
+	// Z:\RSCache.bin when it changed map (TU 0x0010c9af, through the client's slot 37, TU 0x00028300). Live only.
+	if( GTitleUpdate )
+		UC1_NOT_PORTED( 0x00016dd0, TEXT("Xbox Live reservation cache Z:\\RSCache.bin (restored here; saved by XLIVE CLIENT_TRAVEL, TU 0x00016ba0)") );
+
 	// Create net driver.
 	UClass* NetDriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, TEXT("ini:Engine.Engine.NetworkDevice"), NULL, LOAD_NoFail, NULL );
 	NetDriver = (UNetDriver*)StaticConstructObject( NetDriverClass );
@@ -1049,7 +1054,25 @@ void ULevel::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 	{
 		// We are the server.
 		debugf( NAME_DevNet, TEXT("Level server received: %s"), Text );
-		if( ParseCommand(&Text,TEXT("HELLO")) )
+		if( ParseCommand(&Text,TEXT("GETMAPFILE")) )
+		{
+			// UC1 answers a map probe with the level's package (disc 0x0010c4c0); the Title Update says that it
+			// takes join reservations (TU 0x0010ec80).
+			Connection->Logf( GTitleUpdate ? TEXT("MAPFILE FILE=%s RESERVATION=1") : TEXT("MAPFILE FILE=%s"), GetOuter()->GetName() );
+			Connection->FlushNet();
+		}
+		else if( GTitleUpdate && ParseCommand(&Text,TEXT("RESERVE")) )
+		{
+			// The Title Update keeps a slot for a client about to join, or says the server is full (TU 0x0010ee09).
+			FString Gamertag;
+			UBOOL bSpectator = 0, bInvited = 0;
+			Parse( Text, TEXT("GAMERTAG="), Gamertag );
+			ParseUBOOL( Text, TEXT("SPECTATOR="), bSpectator );
+			ParseUBOOL( Text, TEXT("INVITED="), bInvited );
+			Connection->Logf( AddReservation( Gamertag, bSpectator==1, bInvited==1 ) ? TEXT("OK_TO_JOIN") : TEXT("SERVER_FULL") );
+			Connection->FlushNet();
+		}
+		else if( ParseCommand(&Text,TEXT("HELLO")) )
 		{
 			// Versions.
 			INT RemoteMinVer=219, RemoteVer=219;

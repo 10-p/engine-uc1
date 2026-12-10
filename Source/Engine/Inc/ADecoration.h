@@ -5,3 +5,5 @@
 
 	void processLanded(FVector HitNormal, AActor *HitActor, FLOAT remainingTime, INT Iterations);
 
+	virtual EGotoState GotoState( FName NewState );
+

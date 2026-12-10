@@ -133,6 +133,9 @@ void AWeapon::TickAuthoritative( FLOAT DeltaSeconds )
     if( bDeleteMe )
         return;
 
+    if( GTitleUpdate )
+        UC1TitleUpdateWeaponTick( this );
+
     if ( Instigator && Instigator->Weapon == this && !Instigator->bDeleteMe && Instigator->Controller != NULL && !Instigator->Controller->bDeleteMe )
     {
         eventWeaponTick(DeltaSeconds);
@@ -141,6 +144,9 @@ void AWeapon::TickAuthoritative( FLOAT DeltaSeconds )
         {
             if (FireMode[mode] != NULL)
             {
+                // The Title Update stops the Painter firing once it has no ammo (TU 0x0010afb0).
+                if( GTitleUpdate && mode == 0 && BarIndex == 11 && Ammo[0] && Ammo[0]->AmmoAmount == 0 )
+                    FireMode[0]->bIsFiring = 0;
                 FireMode[mode]->ModeTick( DeltaSeconds );
 
                 if (!Instigator || !Instigator->Controller) // pawn was killed during mode tick (ie: shieldgun against the wall)
@@ -1168,6 +1174,8 @@ void ULevel::TickNetServer( FLOAT DeltaSeconds )
 {
 	guard(ULevel::TickNetServer);
 
+	ExpireReservations( DeltaSeconds );
+
 	// Update all clients.
 	INT Updated=0;
 
@@ -1338,6 +1346,7 @@ void ULevel::Tick( ELevelTick TickType, FLOAT DeltaSeconds )
 	FMemMark EngineMark(GEngineMem);
 	GInitRunaway();
 	InTick=1;
+	NumMoves = 0;
 
 	// Update the net code and fetch all incoming packets.
 	guard(UpdatePreNet);

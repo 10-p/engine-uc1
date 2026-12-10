@@ -2212,7 +2212,7 @@ public:
         ProcessEvent(FindFunctionChecked(ENGINE_GameEnding),NULL);
     }
     DECLARE_CLASS(AGameInfo,AInfo,0|CLASS_Config,Engine)
-    NO_DEFAULT_CONSTRUCTOR(AGameInfo)
+    #include "AGameInfo.h"
 };
 
 

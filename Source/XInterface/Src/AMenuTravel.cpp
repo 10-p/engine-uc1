@@ -45,9 +45,9 @@ void AMenuBase::OverlayMenu( AMenu* NewMenu, const FString& InArgs )
 	unguard;
 }
 
-// Replaces this menu; the new one returns to this one's previous menu (TU 0x0020af20). The Title Update ignores a
-// MenuLiveSignIn reached from MenuLivePasscode during an automatic update, and closes MenuConnectionFailed instead of
-// leaving it when it was called from another menu.
+// Replaces this menu; the new one returns to this one's previous menu (TU 0x0020af20). A MenuLiveSignIn reached from
+// MenuLivePasscode during an automatic update is ignored; the Title Update also closes MenuConnectionFailed instead
+// of leaving it when it was called from another menu (disc 0x00208140 has no such case).
 void AMenuBase::GotoMenu( AMenu* NewMenu, const FString& InArgs )
 {
 	guard(AMenuBase::GotoMenu);
@@ -61,7 +61,7 @@ void AMenuBase::GotoMenu( AMenu* NewMenu, const FString& InArgs )
 			if( MenuNamed( TravelMenu, N.MenuLiveAutoUpdate ) && MenuNamed( NewMenu, N.MenuLiveSignIn ) )
 				return;
 		}
-		else if( MenuNamed( this, N.MenuConnectionFailed ) && PreviousMenu )
+		else if( GTitleUpdate && MenuNamed( this, N.MenuConnectionFailed ) && PreviousMenu )
 		{
 			XLevel->DestroyActor( NewMenu );
 			CloseMenu();

@@ -44,8 +44,8 @@ class UNetPendingLevel : public UPendingLevel
 	DECLARE_CLASS(UNetPendingLevel,UPendingLevel,CLASS_Transient,Engine)
 	NO_DEFAULT_CONSTRUCTOR(UNetPendingLevel)
 
-	// Constructors.
-	UNetPendingLevel( UEngine* InEngine, const FURL& InURL );
+	// Constructors. A non-empty InitialText is sent after GETMAPFILE instead of HELLO.
+	UNetPendingLevel( UEngine* InEngine, const FURL& InURL, const TCHAR* InitialText=TEXT("") );
 
 	// FNetworkNotify interface.
 	EAcceptConnection NotifyAcceptingConnection();

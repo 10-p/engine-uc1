@@ -196,6 +196,8 @@ void UGameEngine::PreInit()
 	check(sizeof(*this)==GetClass()->GetPropertiesSize());
 	GGameEnginePreInitDone = 1;
 
+	UC1ReadTitleUpdateSwitch();
+
 	// Call base.
 	UEngine::Init();
 
@@ -1704,6 +1706,10 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 		Parse( *URL.Op(i), TEXT("GAME="), GameClassName, ARRAY_COUNT(GameClassName) );
 		Parse( *URL.Op(i), TEXT("MENU="), MenuClassName, ARRAY_COUNT(MenuClassName) ); // gam
 	}
+	// UC1's menus and console start every game with a bAutoNumBots option. With the Title Update a URL without one
+	// gets the console's True, so the game's script count of bots and the Title Update's native one agree.
+	if( GTitleUpdate && !URL.GetOption(TEXT("bAutoNumBots="),NULL) )
+		appStrcat( Options, TEXT("?bAutoNumBots=True") );
 	// UC1 spawns the four game types a deathmatch map's linear-load recording carries, so that any of them can start
 	// from it, and keeps the one the game turns out to be (TU 0x000f7e24, 0x000f8303, 0x000f8e94).
 	static const TCHAR* UC1GameTypes[ARRAY_COUNT(GUC1PreSpawnedGames)] = { TEXT("xGame.xDeathmatch"), TEXT("xGame.xTeamGame"), TEXT("xGame.xSurvival"), TEXT("xGame.xEndScene") };
@@ -2000,6 +2006,8 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	GTicks=1;
 	unguard;
 #endif
+
+	UC1TitleUpdateLevelLoaded( GLevel );
 
 	// UC1 sends PostLinearize to every actor of a loaded level (UGameEngine::LoadMap, TU 0x000f9640; after a linear
 	// load, TU 0x000f36d0), before its players log in: on a console a team game makes its teams there.
@@ -2378,6 +2386,9 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 				{
 					FUiFitScope UiFit( Viewport );
 					Console->CurMenu->eventDrawMenu( Viewport->Canvas, 1 );
+					if( Viewport->Canvas->pCanvasUtil )
+						Viewport->Canvas->pCanvasUtil->Flush();
+					UC1DrawTeamsUnbalancedOverMenu( &SceneNode, Viewport );
 				}
 				if( Viewport->Canvas->pCanvasUtil )
 					Viewport->Canvas->pCanvasUtil->Flush();
@@ -2749,9 +2760,10 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	}
 	unguard;
 
-	// Handle client travelling.
+	// Handle client travelling: with the Title Update, once the server has a slot for this player (TU 0x000f9cda).
 	guard(ClientTravel);
-	if( Client && Client->Viewports.Num() && Client->Viewports(0)->TravelURL!=TEXT("") )
+	if( Client && Client->Viewports.Num() && Client->Viewports(0)->TravelURL!=TEXT("")
+	&&	(!GTitleUpdate || UC1TickJoinReservation( this, DeltaSeconds )) )
 	{
 		// Travel to new level, and exit.
 		UViewport* Viewport = Client->Viewports( 0 );
