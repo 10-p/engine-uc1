@@ -39,10 +39,17 @@ void APlayerController::execIsSharingScreen( FFrame& Stack, RESULT_DECL )
 	guard(APlayerController::execIsSharingScreen);
 	P_FINISH;
 
+	// Counts the viewports of players still playing (a leaving split-screen player's is not one).
 	*(DWORD*)Result = 0;
 	UClient* Client = (XLevel && XLevel->Engine) ? XLevel->Engine->Client : NULL;
 	if( Client )
-		*(DWORD*)Result = Client->Viewports.Num() != 1;
+	{
+		INT Playing = 0;
+		for( INT i=0; i<Client->Viewports.Num(); i++ )
+			if( Client->Viewports(i)->SplitState == 0 )
+				Playing++;
+		*(DWORD*)Result = Client->Viewports.Num() <= 0 || Playing != 1;
+	}
 
 	unguardexec;
 }
@@ -88,7 +95,7 @@ void ALevelInfo::execAllowStartMenu( FFrame& Stack, RESULT_DECL )
 		for( INT i=0; i<Client->Viewports.Num(); i++ )
 		{
 			UConsole* Console = Cast<UConsole>( Client->Viewports(i)->Console );
-			if( Console && Console->CurMenu && Console->CurMenu->bFullscreenOnly )
+			if( Client->Viewports(i)->SplitState != 1 && Console && Console->CurMenu && Console->CurMenu->bFullscreenOnly )
 			{
 				*(DWORD*)Result = 0;
 				break;

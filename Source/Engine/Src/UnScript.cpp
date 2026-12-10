@@ -181,6 +181,15 @@ void AActor::execConsoleCommand( FFrame& Stack, RESULT_DECL )
 	P_GET_STR(Command);
 	P_FINISH;
 
+	// The local player whose actor runs a command is the client's last current viewport (DISABLESPLIT leaves
+	// that one's split screen; TU 0x0017d260).
+	if( !GIsEditor )
+	{
+		APlayerController* PC = GetTopPlayerController();
+		if( PC && PC->Player && PC->Player->IsA(UViewport::StaticClass()) )
+			((UViewport*)PC->Player)->GetOuterUClient()->LastCurrent = (UViewport*)PC->Player;
+	}
+
 	FStringOutputDevice StrOut;
 	GetLevel()->Engine->Exec( *Command, StrOut );
 	*(FString*)Result = *StrOut;
@@ -2842,6 +2851,25 @@ void AActor::execGetRenderBoundingSphere(FFrame& Stack,RESULT_DECL)
 
 // jdf ---
 
+//
+// The pad port an actor's force feedback plays on: its top player controller's, for a local player (a viewport);
+// -1 (no pad) for anyone else (TU 0x0017ce30).
+//
+static INT FeedbackPort( AActor* Actor )
+{
+	APlayerController* PC = Actor->GetTopPlayerController();
+	if( PC && PC->Player && PC->Player->IsA(UViewport::StaticClass()) )
+		return PC->Player->GamePadIndex;
+	return -1;
+}
+
+static UClient* FeedbackClient( AActor* Actor )
+{
+	ULevel* Level = Actor->GetLevel();
+	return Level && Level->Engine ? Level->Engine->Client : NULL;
+}
+
+// TU 0x0017ce30: the named effect of the pads' table on this actor's player's pad.
 void AActor::execPlayFeedbackEffect( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execPlayFeedbackEffect);
@@ -2849,11 +2877,14 @@ void AActor::execPlayFeedbackEffect( FFrame& Stack, RESULT_DECL )
 	P_GET_STR(EffectName);
 	P_FINISH;
 
-    PlayFeedbackEffect( TCHAR_TO_ANSI(*EffectName) );
+	UClient* Client = FeedbackClient( this );
+	if( Client )
+		Client->PlayFeedbackEffect( FeedbackPort( this ), *EffectName );
 
     unguardSlow;
 }
 
+// TU 0x0017cfb0: stops the rumble of this actor's player's pad (whichever effect is named; "@#$%!" names all).
 void AActor::execStopFeedbackEffect( FFrame& Stack, RESULT_DECL )
 {
 	guardSlow(AActor::execStopFeedbackEffect);
@@ -2861,8 +2892,9 @@ void AActor::execStopFeedbackEffect( FFrame& Stack, RESULT_DECL )
     P_GET_STR_OPTX(EffectName, TEXT("@#$%!"));
 	P_FINISH;
 
-    if( EffectName.Len() )
-        StopFeedbackEffect( EffectName!=TEXT("@#$%!") ? TCHAR_TO_ANSI(*EffectName) : NULL );
+	UClient* Client = FeedbackClient( this );
+	if( EffectName.Len() && Client )
+		Client->StopFeedbackEffect( FeedbackPort( this ) );
 
     unguardSlow;
 }

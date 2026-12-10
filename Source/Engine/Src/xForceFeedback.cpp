@@ -65,7 +65,8 @@ void InitForceFeedback()
 
     GForceFeedbackAvailable = 1;
 #else
-    GForceFeedbackAvailable = 0;
+    // The pads rumble through the viewport manager (UClient::PlayFeedbackEffect), as UC1's client reports at init.
+    GForceFeedbackAvailable = 1;
 #endif
 }
 

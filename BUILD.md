@@ -259,21 +259,27 @@ the first two replacements off.
   leaves fullscreen as Alt+Enter does. With `False` fullscreen is exclusive: the display changes to the mode nearest
   `FullscreenViewportX/Y`, and `SETRES` changes the mode and keeps its size there. Leaving fullscreen gives the window
   back `WindowedViewportX/Y`. The web and Android builds do not read the key.
-- `[SDL2Drv.SDL2Client] UseJoystick` (on by default): game pads, one pad (the first connected), the shared button
-  map, sticks sent as rates. In play the left stick is the move stick: its deadzone is radial (0.12, rescaled from its
-  edge for a spectator), so every direction between the axes keeps both parts. Out of it a player with a pawn gets the
-  direction at full length on the axes, so it sets off at once as on a key, and, with `[SDL2Drv.SDL2Client] PadTiltSpeed` (on unless the ini says False), the tilt past the dead zone is that share of full speed (`GMoveStickPawn`, `GMoveStickSpeed`, read in `APawn::calcVelocity`). On a client of a server the server moves the player at its own speed and corrects the client. With the switch off, a tilt below `[SDL2Drv.SDL2Client] PadWalkTilt` (0.5 of the stick's travel; 0 never) walks, as the Walking button does: the stick keeps a bit of its own set in the player's `bRun` (the Walking
-  key writes the whole byte; the stick sets its bit again the next update), and the moves a client sends to its server
-  carry `bRun`. While a menu is up, any pad button or a stick leaving its rest position takes the
-  cursor until the mouse moves: the GUI draws it and the system cursor is hidden. Only while the pad has the cursor
-  (that press included) do its controls act on the menu; in play and while the mouse has the cursor they give their
-  game keys and axes. The left stick moves the cursor, linear past the deadzone, across the viewport's width in
-  `[SDL2Drv.SDL2Client] PadCursorSeconds` (3.0) at full tilt (in fullscreen, where the GUI adds up the mouse axes
-  itself, times the menu mouse sensitivity). Primary fire (right trigger and bumper) clicks the left button and alt
-  fire the right; A clicks the control under the pad's cursor as primary fire does, and with no control there (or
-  before the pad's cursor shows) is Enter, which activates the focused control; B is Escape (back), and the D-pad the
-  arrow keys, an arrow no control uses moving the focus as Tab does (down and right to the next control, up and left
-  to the previous one). A key-binding page waiting for a key gets the pad's own keys. The right stick's click is `Joy9`, Use; the left stick's click is `Joy8`, Duck.
+- `[SDL2Drv.SDL2Client] UseJoystick` (on by default): game pads, as UC1's Xbox client reads them
+  (`Source/SDL2Drv/Src/UC1Pad.cpp`, `SDL2Pads.cpp`): four ports, a pad taking the first free one (from port 1 with
+  `PadsStartAtPlayerTwo`, port 0 then being the keyboard's player alone). The buttons are `Joy1`-`Joy16` in the Xbox
+  order (A B X Y, Black = right shoulder, White = left shoulder, the triggers, the D-pad, Start, Back, the stick
+  clicks), down above 30 of 255; the sticks are `JoyX`/`JoyY` and `JoyU`/`JoyV` at sThumb/32768 with up positive and no
+  dead zone but the bindings' own. A pressed button repeats after 0.2 s, then every 0.1 s. A viewport reads its
+  player's port (`Player.GamePadIndex`), or all four where the level merges the pads (the menu level). Start on a pad
+  no player has joins a split-screen player during a game. A player whose pad goes gets UC1's lost-controller menu;
+  the first player, who also has the keyboard and the mouse, only while the pad was the device last used, and
+  Escape or Enter closes it. The pads rumble from UC1's effect table (`PadRumble`, on by default; in the browser
+  through the Gamepad API's `vibrationActuator`). `LogInput` logs every pad event (`SDL2Input` lines).
+- The keyboard and the mouse belong to the first player. Keys reach the game through their `[Engine.Input]` bindings
+  (`DefUser.ini` binds them to the pad's commands) and the menus through UC1's console; in a menu the keys of
+  `[SDL2Drv.MenuPadKeys]` are pad buttons (`MenuPadKeys`). In play the mouse is the right stick (`MouseLook`): with
+  `MouseLinear` (on by default) each count turns the view `MouseDegreesPerCount` degrees at the default field of
+  view, up to the pad's fastest turn, through the player's own look curve and the stick's binding; without it the
+  mouse's speed tilts the stick, fully at `MouseStickCounts` counts a second. `MouseSmoothing` averages the mouse's
+  rate over that many seconds.
+- Split screen: a split-screen player's viewport is a rectangle of the window (`Source/SDL2Drv/Src/SDL2Split.cpp`),
+  laid out as UC1 does (two players one above the other, four in the corners); `SplitScreenFullDetail` keeps the
+  single player's detail settings instead of the Xbox's reduced ones.
 - `-usehomedir`: user files under `~/.ut2003` instead of beside the game (the default).
 - A key-less install generates its CD key (63 bits of OS entropy) and saves it to `System/cdkey`.
 - `UT_NO_FAULT_HANDLER=1` (Android: `adb shell setprop debug.ut2003.nofault 1`): leave hardware faults to the OS's
@@ -440,10 +446,13 @@ release.
 ## Input test channel
 
 `-INPUTTEST=<file>` opens the input test channel (`Source/SDL2Drv/Src/SDL2InputTest.h`): commands appended to the file
-drive a virtual SDL game controller that takes the pad's place, run console commands and watch the view and the pawn
-once per input update. `tools/dev/inputtest/run.sh <run-tree> <scenario> <out-dir> [<args>]` runs the native build
-under Xvfb with it and feeds it a scenario (`move.scen`: the move stick's speed against tilt and its directions on
-DM-Antalus); `rate.py` gives the turn rate, the speed, the move direction and the walking share from the log.
+drive up to four virtual SDL game controllers, the mouse and keys, run console commands and watch the view and the
+pawn; every pad event, axis, rumble change and the player's input axes are logged (`SDL2Input` lines).
+
+`uc1-padtest` (built beside SDL2Drv, `build-native/Source/SDL2Drv/uc1-padtest.bin`) is the pad layer's headless test:
+it drives `UC1Pad.cpp` with virtual controllers and checks the event stream against UC1's (button map, threshold,
+stick values, repeat timing, merge mode, Start on a free pad, hot-plug, the rumble table, the mouse's stick values).
+It needs no display; its exit status is 0 when every check passes.
 
 ## Layout
 
@@ -456,4 +465,4 @@ DM-Antalus); `rate.py` gives the turn rate, the speed, the move direction and th
 | `Android/` | the Gradle/NDK project |
 | `cmake/` | CMake modules and the MinGW toolchain file |
 | `tools/dev/sync-android-ini.py` | regenerates `Engine/Config/android/` from the native inis (`--check` verifies) |
-| `tools/dev/inputtest/` | the input test channel's runner, its scenarios and `rate.py` |
+| `tools/dev/inputtest/` | the input test channel's runner and its scenarios |

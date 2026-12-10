@@ -124,8 +124,15 @@ UViewport::UViewport() : RenderTarget(this)
 {
 	guard(UViewport::UViewport);
 
-	// Update viewport array.
+	// Update viewport array. A viewport's split-screen index is its place in the array, its pad port 0 until a
+	// split-screen verb gives it one (TU 0x000cba50).
 	GetOuterUClient()->Viewports.AddItem( this );
+	SplitIndex				= GetOuterUClient()->Viewports.Num() - 1;
+	GamePadIndex			= 0;
+	OriginX = OriginY		= 0;
+	MenuOffsetX				= 0.f;
+	MenuOffsetY				= 0.f;
+	SplitState				= 0;
 
 	// Create canvas.
 	UClass* CanvasClass = StaticLoadClass( UCanvas::StaticClass(), NULL, TEXT("ini:Engine.Engine.Canvas"), NULL, LOAD_NoFail, NULL );
@@ -224,8 +231,10 @@ void UViewport::Destroy()
 
 	#endif
 
-	// Remove from viewport list.
+	// Remove from viewport list; the others' split-screen indices follow their places (TU 0x000cad10).
 	GetOuterUClient()->Viewports.RemoveItem( this );
+	for( INT i=0; i<GetOuterUClient()->Viewports.Num(); i++ )
+		GetOuterUClient()->Viewports(i)->SplitIndex = i;
 
 	Super::Destroy();
 	unguardobj;

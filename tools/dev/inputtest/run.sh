@@ -2,13 +2,12 @@
 # run.sh -- run the native build under Xvfb with the input test channel and feed it a scenario.
 #
 #   tools/dev/inputtest/run.sh <run-tree> <scenario> <out-dir> [engine args...]
-#   tools/dev/inputtest/run.sh run move.scen out/move 'DM-Antalus?Game=XGame.xDeathMatch' -SOFTWARERENDERER
+#   tools/dev/inputtest/run.sh run/uc1 pads.scen out/pads 'DM-Antalus?Game=XGame.xDeathMatch' -NULLRENDERER
 #
 # A scenario is a list of the channel's commands (Source/SDL2Drv/Src/SDL2InputTest.h), one per line, with two
 # more that run here: "sleep <seconds>" and "waitlog <extended regex>" (wait until the log matches it, 120 s at
 # most). Lines starting with # are comments. The game's log goes to <out-dir>/game.log, the commands it was
-# given to <out-dir>/cmds.txt; rate.py beside this script reads the watch lines of the log. The game is the run
-# tree's System/ut2003-pixo.bin, else System/ut2003.bin.
+# given to <out-dir>/cmds.txt. The game is the run tree's System/uc1-bin, else System/uc1-pixo.bin.
 #
 # Xvfb takes the first free display (-displayfd); the game and Xvfb are stopped when the scenario ends.
 set -u
@@ -22,8 +21,8 @@ CMD="$OUT/cmds.txt"
 LOG="$OUT/game.log"
 : > "$CMD"
 : > "$LOG"
-BIN=ut2003-pixo.bin
-[ -x "$RUN/System/$BIN" ] || BIN=ut2003.bin
+BIN=uc1-bin
+[ -x "$RUN/System/$BIN" ] || BIN=uc1-pixo.bin
 
 Xvfb -displayfd 3 -screen 0 1280x800x24 -nolisten tcp 3>"$OUT/display" 2>"$OUT/xvfb.log" &
 XPID=$!

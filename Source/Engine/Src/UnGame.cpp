@@ -335,9 +335,10 @@ void UGameEngine::Init()
 		// Create viewport.
 		UViewport* Viewport = Client->NewViewport( NAME_None );
 
-		// Create the Console (UC1's menus live in it).
+		// Create the Console (UC1's menus live in it), a local interaction of the first viewport as each split-screen
+		// player's is of its own (TU 0x000f3000).
 
-		UInteraction *Console = Client->InteractionMaster->eventAddInteraction(TEXT("ini:Engine.Engine.Console"),NULL);
+		UInteraction *Console = Client->InteractionMaster->eventAddInteraction(TEXT("ini:Engine.Engine.Console"),Viewport);
 
 		if (Console)
 			Client->InteractionMaster->Console = Console;

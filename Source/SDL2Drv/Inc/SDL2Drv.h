@@ -1,5 +1,9 @@
 /*=============================================================================
     SDL2Drv.h: SDL2 viewport and input driver.
+
+    The client owns UC1's four pad ports (SDL2Pads.cpp, from the Title Update XBE's UXboxClient) and the split-screen
+    viewports (SDL2Split.cpp): a split-screen player's viewport is a rectangle of the first viewport's window. The
+    keyboard and the mouse belong to the first viewport's player (SDL2Viewport.cpp).
 =============================================================================*/
 
 #ifndef _INC_SDL2DRV
@@ -40,6 +44,7 @@
 class USDL2Viewport;
 class USDL2Client;
 class FSDL2InputTest;
+struct FSDL2Pads;
 
 /*-----------------------------------------------------------------------------
     USDL2Client.
@@ -55,14 +60,30 @@ class USDL2Client : public UClient, public FNotifyHook
     // Configuration.
     BITFIELD            StartupFullscreen;
     BITFIELD            BorderlessFullscreen; // fullscreen is the display's own mode at its size; off: a mode change to FullscreenViewportX/Y
-    BITFIELD            UseJoystick;        // game pads on (default) or off; read every tick (USDL2Viewport::UpdateInput)
-    FLOAT               PadCursorSeconds;   // the pad's menu cursor: seconds across the viewport's width at full tilt
-    BITFIELD            PadTiltSpeed;       // the move stick's tilt past its deadzone is that share of full speed
-    FLOAT               PadWalkTilt;        // with PadTiltSpeed off, the move stick out of its deadzone but below this tilt walks; 0: never
+    BITFIELD            SplitScreenFullDetail; // split-screen players keep the single player's detail (else the Xbox's)
+    BITFIELD            UseJoystick;        // game pads on (default) or off; read every tick
+    BITFIELD            PadRumble;          // the pads' motors run (the game's own vibration option still applies)
+    BITFIELD            PadsStartAtPlayerTwo; // pads take ports 1-3: port 0 is the keyboard's player, a pad's Start joins
+    BITFIELD            LogInput;           // an SDL2Input log line for every pad event
+    BITFIELD            MouseLook;          // in play the mouse is the first player's right stick (IK_JoyU/IK_JoyV)
+    BITFIELD            MouseLinear;        // the mouse's speed is the view's turn rate, up to the pad's fastest
+    FLOAT               MouseDegreesPerCount; // MouseLinear: degrees of turn per mouse count at the default view
+    FLOAT               MouseStickCounts;   // without MouseLinear: mouse counts a second that tilt the stick fully
+    FLOAT               MouseSmoothing;     // seconds the mouse's rate is averaged over (0: none)
+    BITFIELD            MenuPadKeys;        // in UC1's menus the keys of [SDL2Drv.MenuPadKeys] are pad buttons
 
     // Variables.
     UBOOL               InMenuLoop;
-    UViewport*          LastCurrent;
+    FSDL2Pads*          Pads;               // the four pad ports (SDL2Pads.cpp)
+    FSDL2InputTest*     InputTest;          // the input test channel (-INPUTTEST=), NULL without it
+    INT                 FullscreenViewport; // the viewport index drawn alone (FULLSCREENVIEWPORT), -1 for the split layout
+    INT                 SplitProfGetCount[4]; // SPLIT_PROF_GET answers given per port
+    INT                 WindowSizeX,        // the window's frame, which the split-screen layout divides
+                        WindowSizeY;
+    DOUBLE              LastKeyboardTime;   // appSeconds of the keyboard's or the mouse's last use
+    DOUBLE              LastPadTime;        // appSeconds of the last button press on the first player's pad
+    UBOOL               SplitDetail;        // the split-screen detail is in force
+    INT                 SavedDetail[5];     // the player's Coronas, Decals, NoDynamicLights, DecoLayers, DetailTextures
 
     // Constructors.
     USDL2Client();
@@ -86,6 +107,39 @@ class USDL2Client : public UClient, public FNotifyHook
     UViewport* GetLastCurrent();
     class UViewport* NewViewport( const FName Name );
     void TeardownSR();
+    void PlayFeedbackEffect( INT Port, const TCHAR* EffectName );
+    void StopFeedbackEffect( INT Port );
+
+    // Events (SDL2Viewport.cpp).
+    void PumpEvents();
+    USDL2Viewport* KeyboardViewport();
+
+    // Pads (SDL2Pads.cpp).
+    void InitPads();
+    void ExitPads();
+    void PadAdded( INT DeviceIndex );
+    void PadRemoved( INT InstanceID );
+    void PadsOnOff();
+    void UpdateViewportPads( USDL2Viewport* Viewport, FLOAT DeltaSeconds );
+    void TickPads();
+    void TickRumble();
+    UBOOL PadConnected( INT Port );
+    UViewport* PadOwner( INT Port );
+    UBOOL LoggingInput();
+    UBOOL PadExec( const TCHAR* Cmd, FOutputDevice& Ar );
+    void ShowLostController( UViewport* Viewport );
+
+    // Split screen (SDL2Split.cpp).
+    UBOOL SplitExec( const TCHAR* Cmd, FOutputDevice& Ar );
+    UBOOL CannotAddSplit( ALevelInfo* Info );
+    UViewport* OpenNewViewport( FURL& URL );
+    void UpdateSplit();
+    void TryJoinSplit( INT Port );
+    void ShowSplitMessage( UViewport* Viewport, const TCHAR* Msg );
+    void OpenMenuOnViewport( const TCHAR* MenuClass, const TCHAR* Args, UViewport* Viewport );
+    void RemoveLeavingViewports();
+    void RenderViewports();
+    UBOOL MenuBlocksLevel( UViewport* Viewport );
 };
 
 /*-----------------------------------------------------------------------------
@@ -105,7 +159,10 @@ class USDL2Viewport : public UViewport
     SDL_GLContext       GLContext;
     DWORD               BlitFlags;
     DWORD               ViewportButtonFlags;
-    FSDL2InputTest*     InputTest;          // the input test channel (-INPUTTEST=), NULL without it
+    UBOOL               SubViewport;        // a split-screen player's rectangle of the first viewport's window
+    FLOAT               MouseCounts[2];     // the mouse's relative motion since the last input update (x right, y up)
+    FLOAT               MouseRate[2];       // its smoothed rate, counts a second
+    FLOAT               MouseStick[2];      // the right stick values the mouse gave last update (0 when idle)
 
     // SDL2 scancode to EInputKey translation map (static, shared across all viewports).
     static BYTE         KeyMap[SDL2DRV_MAX_SCANCODES];
@@ -119,6 +176,9 @@ class USDL2Viewport : public UViewport
     void Destroy();
     void ShutdownAfterError();
 
+    // UPlayer interface.
+    void ReadInput( FLOAT DeltaSeconds );
+
     // UViewport interface.
     UBOOL Lock( BYTE* HitData=NULL, INT* HitSize=0 );
     UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar );
@@ -131,23 +191,29 @@ class USDL2Viewport : public UViewport
     void OpenWindow( PTRINT ParentWindow, UBOOL Temporary, INT NewX, INT NewY, INT OpenX, INT OpenY );
     void CloseWindow();
     void UpdateInput( UBOOL Reset, FLOAT DeltaSeconds );
-    void ClosePad();
-    UBOOL UsePad( INT DeviceIndex );
-    void MovePadCursor( FLOAT X, FLOAT Y, FLOAT DeltaSeconds );
-    void UpdatePadCursor();
-    void TakePadCursor();
     void* GetWindow();
     void SetMouseCapture( UBOOL Capture, UBOOL Clip, UBOOL FocusOnly );
+    void GetFrameSize( INT& X, INT& Y );
 
     // USDL2Viewport interface.
     void ToggleFullscreen();
     void EndFullscreen();
+#ifndef SDL2DRV_REGISTRATION_ONLY
+    void HandleEvent( const SDL_Event& Ev );
+#endif
+    void UpdateMouseStick( FLOAT DeltaSeconds );
+    UBOOL MenuShown();
+    BYTE MenuPadKey( BYTE Key );
+    USDL2Viewport* GetWindowViewport();
 
     UBOOL CauseInputEvent( INT iKey, EInputAction Action, FLOAT Delta=0.0 );
     virtual UBOOL TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY, UBOOL Fullscreen );
     TCHAR* GetLocalizedKeyName( EInputKey Key );
 };
 
+// SDL2Input: the log name of the input lines (LogInput and the input test channel).
+extern FName NAME_SDL2Input;
+#define SDL2INPUT ((EName)NAME_SDL2Input.GetIndex())
 
 #define AUTO_INITIALIZE_REGISTRANTS_SDL2DRV \
     USDL2Viewport::StaticClass(); \
