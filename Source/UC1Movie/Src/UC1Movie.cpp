@@ -15,8 +15,8 @@
 	    TitleUpdate=False: Start, Back or either thumbstick); both thumbsticks at once, skippable or not, turn on
 	    the -FSAA switch (TU 0x0002fbdf), which takes effect when the engine's device starts after the movie.
 	    The keyboard's Escape, Enter and Space and the left mouse button skip as the pad's buttons do.
-	-NOMOVIES shows none of it; nor does a linear-load replay (-LINEARREPLAY=), as the Xbox's linear-save boot had
-	none.
+	The boot screens wait for a start at the default map (the menu level). -NOMOVIES shows none of it; nor does a
+	linear-load replay (-LINEARREPLAY=), as the Xbox's linear-save boot had none.
 =============================================================================*/
 
 #include "UC1MoviePrivate.h"
@@ -501,6 +501,16 @@ void FUC1MoviePlayback::Boot( UViewport* Viewport )
 	{
 		debugf( NAME_Log, TEXT("UC1Movie: no boot movies ([UC1Movie] BootMovies=%s%s)"), *Mode,
 			bPlayed ? TEXT(", BootMoviesPlayed=True") : TEXT("") );
+		return;
+	}
+	// A start straight into a map or a server (a command-line URL, a web link, an invitation) is not a console's
+	// boot: the screens wait for a start at the default map, the menu level.
+	ULevel* Level = Viewport->Actor->GetLevel();
+	FURL Default( NULL, *FURL::DefaultLocalMap, TRAVEL_Absolute );
+	if( !Level || appStricmp( *Level->URL.Map, *Default.Map ) != 0 )
+	{
+		debugf( NAME_Log, TEXT("UC1Movie: no boot movies: this start goes to %s, not to %s"),
+			Level ? *Level->URL.Map : TEXT("no level"), *Default.Map );
 		return;
 	}
 	FString AnyMovie;

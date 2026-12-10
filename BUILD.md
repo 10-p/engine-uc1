@@ -201,7 +201,8 @@ and `Help/copyright.tga`, `Help/splash.tga`. The sound plays through the audio d
 (`UAudioSubsystem::OpenMovieAudio`, UC1ALAudio) at full gain, every other sound paused, and the pictures follow its
 clock (real time without one).
 
-- Boot, at the end of `UGameEngine::Init` (the menu level loaded, the window open): when `[UC1Movie] BootMovies` says
+- Boot, at the end of `UGameEngine::Init` (the window open), on a start that goes to the default map (`[URL]
+  LocalMap`, the menu level; not a start straight into a map or a server): when `[UC1Movie] BootMovies` says
   this start plays them (`FirstRun`, the default: until a start has played them, which writes `BootMoviesPlayed=True`;
   `Always`; `Never`), copyright.tga for 2 s (4 s once a start has played them), Atari (skippable only once a start
   has played them), UC Intro (skippable), then splash.tga until the menu's first frame. The screens give the input
