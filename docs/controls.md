@@ -81,13 +81,16 @@ the same look settings as the pad. These settings are in `[SDL2Drv.SDL2Client]`:
 | Keys | What they do |
 |---|---|
 | Up, Down, Left, Right | move the focus, as the D-pad does |
-| Enter, Space | select, as A does |
+| Enter, Space | A |
 | Escape | back, as B does |
 | mouse buttons | select the focused item |
 | mouse wheel | scroll |
 
+Enter and Space are A, so a page that asks for A (the first start's "A: CONTINUE") goes on with them.
 `[SDL2Drv.MenuPadKeys]` makes more keys act as pad buttons in the menus: BackSpace as B, Delete as X, Insert as Y,
-Tab as Start. BackSpace still erases in a text field. `[SDL2Drv.SDL2Client] MenuPadKeys=False` turns these off.
+Tab as Start (a line there for Enter or Space maps it to another button). BackSpace still erases in a text field, and
+on the on-screen keyboard's pages every key stays a key. `[SDL2Drv.SDL2Client] MenuPadKeys=False` turns these off
+(Enter and Space then select only what has the focus).
 The game shows no mouse pointer.
 
 ## Split screen

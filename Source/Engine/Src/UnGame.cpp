@@ -216,6 +216,32 @@ static void SendPostLinearize( ULevel* Level )
 	unguard;
 }
 
+// A level URL with a saved game or mutators: LoadMap held them back from InitGame (TU 0x000f7cf2, 0x000f7d35), and the
+// game gets every option once the level is loaded, in GPostInitGameOptions.
+static UBOOL   GPostInitGame = 0;
+static FString GPostInitGameOptions;
+
+//
+// UC1's PostInitGame before PostLinearize (TU 0x000f94e5 in LoadMap, 0x000f3360 under linear load): the server's game
+// gets every option of the URL, to PostInitGame (which loads the saved game and adds the mutators) and then to InitGame
+// again.
+//
+static void SendPostInitGame( ULevel* Level )
+{
+	guard(SendPostInitGame);
+	if( !GPostInitGame || !Level || !Level->GetLevelInfo() || Level->GetLevelInfo()->NetMode==NM_Client )
+		return;
+	GPostInitGame = 0;
+	AGameInfo* Game = Level->GetLevelInfo()->Game;
+	if( !Game )
+		return;
+	FString Error;
+	Game->eventPostInitGame( GPostInitGameOptions, Error );
+	FString Error2;
+	Game->eventInitGame( GPostInitGameOptions, Error2 );
+	unguard;
+}
+
 void UGameEngine::PreInit()
 {
 	guard(UGameEngine::PreInit);
@@ -461,7 +487,10 @@ void UGameEngine::PostInit( const FURL& URL )
 	guard(UGameEngine::PostInit);
 	GGameEngineStarting = 0;
 	if( GLevel )
+	{
+		SendPostInitGame( GLevel );
 		SendPostLinearize( GLevel );
+	}
 
 	if( Client && Client->Viewports.Num() )
 	{
@@ -1808,8 +1837,18 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	TCHAR MenuClassName[256]=TEXT(""); // gam
 	FString Error=TEXT("");
 	guard(InitGameInfo);
+	GPostInitGame = 0;
+	GPostInitGameOptions = TEXT("");
 	for( INT i=0; i<URL.Op.Num(); i++ )
 	{
+		GPostInitGameOptions += FString(TEXT("?")) + URL.Op(i);
+		// A saved game and the mutators are PostInitGame's (TU 0x000f7cf2, 0x000f7d35).
+		TCHAR Held[1024];
+		if( Parse( *URL.Op(i), TEXT("SaveGame"), Held, ARRAY_COUNT(Held) ) || Parse( *URL.Op(i), TEXT("Mutators="), Held, ARRAY_COUNT(Held) ) )
+		{
+			GPostInitGame = 1;
+			continue;
+		}
 		appStrcat( Options, TEXT("?") );
 		appStrcat( Options, *URL.Op(i) );
 		Parse( *URL.Op(i), TEXT("GAME="), GameClassName, ARRAY_COUNT(GameClassName) );
@@ -1818,7 +1857,10 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	// UC1's menus and console start every game with a bAutoNumBots option. With the Title Update a URL without one
 	// gets the console's True, so the game's script count of bots and the Title Update's native one agree.
 	if( GTitleUpdate && !URL.GetOption(TEXT("bAutoNumBots="),NULL) )
+	{
 		appStrcat( Options, TEXT("?bAutoNumBots=True") );
+		GPostInitGameOptions += TEXT("?bAutoNumBots=True");
+	}
 	// UC1 spawns the four game types a deathmatch map's linear-load recording carries, so that any of them can start
 	// from it, and keeps the one the game turns out to be (TU 0x000f7e24, 0x000f8303, 0x000f8e94).
 	static const TCHAR* UC1GameTypes[ARRAY_COUNT(GUC1PreSpawnedGames)] = { TEXT("xGame.xDeathmatch"), TEXT("xGame.xTeamGame"), TEXT("xGame.xSurvival"), TEXT("xGame.xEndScene") };
@@ -2122,7 +2164,10 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	// it after its relaunch for every level (TU 0x000f36d0). At the engine's start LoadMap leaves it to PostInit, as
 	// UC1's does under linear load (TU 0x000f9617).
 	if( !GGameEngineStarting )
+	{
+		SendPostInitGame( GLevel );
 		SendPostLinearize( GLevel );
+	}
 
 	// Client init.
 	guard(ClientInit);

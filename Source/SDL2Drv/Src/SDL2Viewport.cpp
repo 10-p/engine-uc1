@@ -1236,9 +1236,23 @@ UBOOL USDL2Viewport::MenuShown()
 }
 
 // [SDL2Drv.MenuPadKeys] <Key>=<JoyN>: keyboard keys that are pad buttons in UC1's menus, for the buttons the
-// console's own keyboard handling has no key for. Read once.
+// console's own keyboard handling has no key for. Read once. Enter and Space are A unless the section maps them: the
+// console gives them only HandleInputSelect, and a page that answers A in its pad handling alone (the profile
+// warning's A: CONTINUE) would not answer them.
 static BYTE  GMenuPadKeys[IK_MAX];
 static UBOOL GMenuPadKeysRead = 0;
+
+//
+// Whether a menu is UC1's on-screen keyboard: MenuVirtualKeyboard or a page made from it (the profile and saved
+// game name pages).
+//
+static UBOOL IsVirtualKeyboard( AMenu* Menu )
+{
+    for( UClass* Class = Menu->GetClass(); Class; Class = Class->GetSuperClass() )
+        if( appStricmp( Class->GetName(), TEXT("MenuVirtualKeyboard") ) == 0 )
+            return 1;
+    return 0;
+}
 
 //
 // The pad key a keyboard key is while a menu shows (IK_None: the key itself). Not in a menu that takes raw keys, the
@@ -1253,6 +1267,8 @@ BYTE USDL2Viewport::MenuPadKey( BYTE Key )
     {
         GMenuPadKeysRead = 1;
         appMemzero( GMenuPadKeys, sizeof(GMenuPadKeys) );
+        GMenuPadKeys[IK_Enter] = IK_Joy1;
+        GMenuPadKeys[IK_Space] = IK_Joy1;
         TMultiMap<FString,FString>* Section = GConfig->GetSectionPrivate( TEXT("SDL2Drv.MenuPadKeys"), 0, 1 );
         for( INT Pass = 0; Section && Pass < 1; Pass++ )
         for( TMultiMap<FString,FString>::TIterator It( *Section ); It; ++It )
@@ -1266,8 +1282,7 @@ BYTE USDL2Viewport::MenuPadKey( BYTE Key )
     }
     AMenu* Menu = ShownMenu( this );
     UConsole* Console = Cast<UConsole>( this->Console );
-    if( !Menu || Menu->bRawKeyboardInput || (Console && Console->bTyping)
-    ||  appStricmp( Menu->GetClass()->GetName(), TEXT("MenuVirtualKeyboard") ) == 0 )
+    if( !Menu || Menu->bRawKeyboardInput || (Console && Console->bTyping) || IsVirtualKeyboard( Menu ) )
         return IK_None;
     return GMenuPadKeys[Key];
     unguard;
