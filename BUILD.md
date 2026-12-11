@@ -189,9 +189,14 @@ UC1's audio device is `UC1ALAudio.UC1ALAudioSubsystem` (`Source/UC1ALAudio`, the
 XACT subsystem on the same openal-soft (dlopen'd natively, linked on the web). It plays the shared cooker's output
 (`tools/cook-audio.py` of engine-uc2) beside `System/`: `Sounds/Everything.uc2cues` (the disc's `Everything.xsb`),
 `Sounds/<Bank>.uc2wb` + `.ogp` (its wave banks as Ogg Vorbis) and `Music/<Cue>.ogg` (the streamed music cues). Without
-`Everything.uc2cues` the game runs silent. `[UC1ALAudio.UC1ALAudioSubsystem] WaveFile=<file>` renders to a wave file
-through openal-soft's wave writer instead of a device (tests); `ucc-bin UC1ALAudio.UC1AudioCheck [PACKAGES=1]` decodes
-every cooked wave and resolves every cue (and every Sound object of `Sounds/*.uax`) without a device.
+`Everything.uc2cues` the game runs silent. The device opens with the ini's `UseHRTF` asked of OpenAL Soft
+(`ALC_SOFT_HRTF`, on or off, and the stereo-HRTF output mode when on), its limiter on and one auxiliary send for the
+zones' reverb (EFX, `UseEFX`); the log names the device, the backend, the reverb, the volumes, and the HRTF setting it
+read and what OpenAL Soft made of it (`UC1ALAudio: HRTF requested (UseHRTF=True); HRTF is ACTIVE, data set "Default
+HRTF" (status 0x1)`, `UC1ALAudio: HRTF off (UseHRTF=False); HRTF is inactive (status 0x0)`).
+`[UC1ALAudio.UC1ALAudioSubsystem] WaveFile=<file>` renders to a wave file through openal-soft's wave writer instead
+of a device (tests); `ucc-bin UC1ALAudio.UC1AudioCheck [PACKAGES=1]` decodes every cooked wave and resolves every cue
+(and every Sound object of `Sounds/*.uax`) without a device.
 
 ## Movies and boot screens
 

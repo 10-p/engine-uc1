@@ -1128,6 +1128,18 @@ UBOOL UUC1ALAudioSubsystem::Init()
 		S->Backend.Len() ? *S->Backend : TEXT("unknown"), OutRate, S->Sources.Num(), S->Voices.Num(),
 		!S->bEFX ? TEXT("off (no EFX: dry sound)") : S->bEAXReverb ? TEXT("EFX (EAX reverb)") : TEXT("EFX (standard reverb)"),
 		HRTFActive ? TEXT("on") : TEXT("off"), LimiterOn ? TEXT("on") : TEXT("off"), Wave.Len() ? *FString::Printf( TEXT(", writing %s"), *Wave ) : TEXT("") );
+	// The UseHRTF read and what OpenAL Soft made of it (no data set, or a device without the stereo-HRTF mode, says no).
+	if( !bHasHRTF )
+		debugf( NAME_Init, TEXT("UC1ALAudio: HRTF not supported by this OpenAL (UseHRTF=%s)"), UseHRTF ? TEXT("True") : TEXT("False") );
+	else
+	{
+		ALCint Status = 0;
+		GAL.alcGetIntegerv( S->Device, ALC_HRTF_STATUS_SOFT, 1, &Status );
+		const ALCchar* HRTFName = HRTFActive ? GAL.alcGetString( S->Device, ALC_HRTF_SPECIFIER_SOFT ) : NULL;
+		debugf( NAME_Init, TEXT("UC1ALAudio: HRTF %s; HRTF is %s%s (status 0x%x)"),
+			UseHRTF ? TEXT("requested (UseHRTF=True)") : TEXT("off (UseHRTF=False)"), HRTFActive ? TEXT("ACTIVE") : TEXT("inactive"),
+			HRTFName ? *FString::Printf( TEXT(", data set \"%s\""), appFromAnsi(HRTFName) ) : TEXT(""), Status );
+	}
 	debugf( NAME_Init, TEXT("UC1ALAudio: volumes: music %.2f, sound %.2f, voice %.2f"), MusicVolume, SoundVolume, VoiceVolume );
 	USound::Audio = this;
 	return 1;
