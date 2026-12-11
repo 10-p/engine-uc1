@@ -296,51 +296,76 @@ IMPLEMENT_FUNCTION( UObject, EX_DefaultVariable, execDefaultVariable );
 // The packages' bytecode was compiled for 32-bit pointers: the zero-fill size an EX_Context or EX_ClassContext keeps
 // for the expression it skips on None is the value's 32-bit size (4 for an object reference, 12 for a string). Here
 // the size comes from the skipped expression's property or function; an expression of another kind, or a virtual
-// function whose name has more than one return size, keeps the stored size, which is never made smaller.
+// call whose name has functions of different sizes for that stored size, keeps the stored size, never made smaller.
 static INT ScriptValueSize( UProperty* Property )
 {
 	if( !Property )
 		return 0;
 	return Cast<UBoolProperty>(Property) ? (INT)sizeof(BITFIELD) : Property->ElementSize;
 }
-static INT ScriptReturnSize( UFunction* Function )
+static UProperty* ScriptReturnProperty( UFunction* Function )
 {
 	if( Function )
 		for( TFieldIterator<UProperty> It(Function); It && (It->PropertyFlags & CPF_Parm); ++It )
 			if( It->PropertyFlags & CPF_ReturnParm )
-				return ScriptValueSize( *It );
-	return 0;
+				return *It;
+	return NULL;
 }
-// The return size of the functions with a native index, or of every function with a name (-1 when they differ).
-static INT ScriptReturnSizeOf( FName Name, INT iNative )
+static INT ScriptReturnSize( UFunction* Function )
 {
-	static TMap<FName,INT> ByName;
-	static TMap<INT,INT> ByNative;
-	INT* Known = iNative ? ByNative.Find( iNative ) : ByName.Find( Name );
-	if( Known )
-		return *Known;
+	return ScriptValueSize( ScriptReturnProperty(Function) );
+}
+// A value's size in the 32-bit bytecode; a struct counts as its size here when that is the stored one (a struct
+// that did not widen), else as unknown (-1).
+static INT ScriptValueSize32( UProperty* Property, INT StoredSize )
+{
+	if( !Property )
+		return 0;
+	if( Cast<UStructProperty>(Property) )
+		return Property->ElementSize==StoredSize ? StoredSize : -1;
+	if( Cast<UObjectProperty>(Property) )
+		return 4;
+	if( Cast<UStrProperty>(Property) || Cast<UArrayProperty>(Property) )
+		return 12;
+	if( Cast<UDelegateProperty>(Property) )
+		return 8;
+	if( Cast<UMapProperty>(Property) )
+		return 20;
+	return ScriptValueSize( Property );
+}
+// The return size of the function with a native index, or of the functions with a name whose 32-bit return size is
+// the stored size (one name can be an exec function without a value and a function returning an object); -1 when
+// they differ.
+static INT ScriptReturnSizeOf( FName Name, INT iNative, INT StoredSize )
+{
+	static TMap<QWORD,INT> Known;
+	const QWORD Key = iNative ? (QWORD)iNative : (((QWORD)(DWORD)Name.GetIndex() + 1) << 16) | (QWORD)StoredSize;
+	INT* Cached = Known.Find( Key );
+	if( Cached )
+		return *Cached;
 	INT Size = 0;
 	UBOOL Found = 0;
 	for( TObjectIterator<UFunction> It; It; ++It )
-		if( iNative ? It->iNative==iNative : It->GetFName()==Name )
+	{
+		if( iNative ? It->iNative!=iNative : It->GetFName()!=Name )
+			continue;
+		UProperty* Return = ScriptReturnProperty( *It );
+		if( !iNative && ScriptValueSize32(Return,StoredSize)!=StoredSize )
+			continue;
+		INT ThisSize = ScriptValueSize( Return );
+		if( Found && ThisSize!=Size )
 		{
-			INT ThisSize = ScriptReturnSize( *It );
-			if( Found && ThisSize!=Size )
-			{
-				Size = -1;
-				break;
-			}
-			Size = ThisSize;
-			Found = 1;
-			if( iNative )
-				break;
+			Size = -1;
+			break;
 		}
+		Size = ThisSize;
+		Found = 1;
+		if( iNative )
+			break;
+	}
 	if( !Found )
 		return 0;
-	if( iNative )
-		ByNative.Set( iNative, Size );
-	else
-		ByName.Set( Name, Size );
+	Known.Set( Key, Size );
 	return Size;
 }
 static UObject* ScriptObjectAt( BYTE* Code )
@@ -385,7 +410,7 @@ static INT SkippedValueSize( FFrame& Stack, BYTE* Code, INT StoredSize )
 		{
 			FName Name;
 			appMemcpy( &Name, Code, sizeof(FName) );
-			Size = ScriptReturnSizeOf( Name, 0 );
+			Size = ScriptReturnSizeOf( Name, 0, StoredSize );
 			break;
 		}
 		case EX_DelegateFunction:
@@ -396,9 +421,9 @@ static INT SkippedValueSize( FFrame& Stack, BYTE* Code, INT StoredSize )
 		}
 		default:
 			if( Token >= EX_FirstNative )
-				Size = ScriptReturnSizeOf( NAME_None, Token );
+				Size = ScriptReturnSizeOf( NAME_None, Token, StoredSize );
 			else if( Token >= EX_ExtendedNative )
-				Size = ScriptReturnSizeOf( NAME_None, (Token-EX_ExtendedNative)*0x100 + *Code );
+				Size = ScriptReturnSizeOf( NAME_None, (Token-EX_ExtendedNative)*0x100 + *Code, StoredSize );
 			break;
 	}
 	return Size > StoredSize ? Size : StoredSize;
