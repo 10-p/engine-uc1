@@ -284,7 +284,9 @@ the first two replacements off.
   GL4ESDrv) and `Vertex buffers:` (GL4ESDrv) lines of every mode set, OpenGLDrv's and GL4ESDrv's device information
   of every mode set after the process's first (the `GL_VENDOR`/`GL_RENDERER`/`GL_VERSION` lines, the `Device
   supports:` list, the buffer formats, anisotropy, multisampling, pixel shaders, render targets and the lightmap
-  filter), and the EAX room-effect line. Status lines, warnings, errors and command answers are logged either way.
+  filter), the EAX room-effect line, and UC1ALAudio's `DevSound: UC1Audio:` lines (each cue request with
+  `CueLog=True`, each wave bank registered, each zone reverb, the decoded-wave cache's evictions and the sound summary
+  at exit). Status lines, warnings, errors and command answers are logged either way.
 - `[ufront.AutoFOV]` (`AutoFOV`, `ReferenceAspect`, `WeaponScale`, `AutoFOVUI`, `UIScale`, `UIFit`): aspect-correct
   field of view, HUD scale, and menus and HUD in a centred 4:3 rectangle of the window (the `Default.ini` sets
   document the keys).

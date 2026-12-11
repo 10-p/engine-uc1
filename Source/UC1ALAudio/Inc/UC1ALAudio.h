@@ -42,7 +42,7 @@ class UUC1ALAudioSubsystem : public UAudioSubsystem
 	INT				MaxVoices;			// OpenAL sources for the cues' waves
 	UBOOL			UseEFX;				// the zones' I3DL2 reverb through EFX when the device has it
 	UBOOL			UseHRTF;			// headphone virtualisation (OpenAL Soft's HRTF, stereo output), off by default
-	UBOOL			CueLog;				// one DevSound line per cue request (DevSound is suppressed by default)
+	UBOOL			CueLog;				// one DevSound line per cue request, with -UFRONTLOG
 
 	// Everything else (OpenAL objects, cooked data, sources, music).
 	FUC1AudioState*	State;
