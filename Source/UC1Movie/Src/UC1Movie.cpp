@@ -6,8 +6,8 @@
 	    cache already had the Atari movie), then Atari, skippable only when the cache existed before, chained to
 	    UC Intro, always skippable (StartMovie TU 0x0002fe80 with bChainIntro), then the splash screen
 	    (TU 0x00032b80) while the engine loads; with a valid cache there is no movie and no splash. A PC has no
-	    cache to build: [UC1Movie] BootMovies says which starts play them (Never, the default; FirstRun: until one
-	    boot has played them, the cache's first build; Always: every start), [UC1Movie] BootMoviesPlayed is what the
+	    cache to build: [UC1Movie] BootMovies says which starts play them (FirstRun, the default: until one boot has
+	    played them, the cache's first build; Always: every start; Never), [UC1Movie] BootMoviesPlayed is what the
 	    cache's existence was;
 	  - the end video (PLAYENDVIDEO): UCEnd, skippable, then the splash screen;
 	  - UC Intro's pictures carry two short grey bars in rows 1 and 2 (the disc's ucintro.wmv), not picture, which a
@@ -513,7 +513,7 @@ void FUC1MoviePlayback::Boot( UViewport* Viewport )
 		return;
 	FString Mode;
 	if( !GConfig->GetString( TEXT("UC1Movie"), TEXT("BootMovies"), Mode ) || !Mode.Len() )
-		Mode = TEXT("Never");
+		Mode = TEXT("FirstRun");
 	UBOOL bPlayed = 0;
 	GConfig->GetBool( TEXT("UC1Movie"), TEXT("BootMoviesPlayed"), bPlayed );
 	UBOOL bBoot = appStricmp( *Mode, TEXT("Always") ) == 0 || (appStricmp( *Mode, TEXT("FirstRun") ) == 0 && !bPlayed);

@@ -204,10 +204,11 @@ clock (real time without one).
 
 - Boot, at the end of `UGameEngine::Init` (the window open), on a start that goes to the default map (`[URL]
   LocalMap`, the menu level; not a start straight into a map or a server): when `[UC1Movie] BootMovies` says
-  this start plays them (`Never`, the default; `FirstRun`: until a start has played them, which writes
-  `BootMoviesPlayed=True`; `Always`), copyright.tga for 2 s (4 s once a start has played them), Atari (skippable only once a start
-  has played them), UC Intro (skippable), then splash.tga until the menu's first frame. The screens give the input
-  back once the keys and buttons pressed during them are up.
+  this start plays them (`FirstRun`, the default: until a start has played them, which writes
+  `BootMoviesPlayed=True`, as the Xbox played them when it built its hard-disk cache; `Always`; `Never`),
+  copyright.tga for 2 s (4 s once a start has played them), Atari (skippable only once a start has played them), UC
+  Intro (skippable), then splash.tga until the menu's first frame. The screens give the input back once the keys and
+  buttons pressed during them are up.
 - UC Intro's pictures carry two short grey bars in rows 1 and 2 (the disc's `ucintro.wmv`), not picture, which a
   TV's overscan hid: its top three rows draw black.
 - `PLAYENDVIDEO` (the single-player ladder's end, from `xEndScene`): every sound stops, UCEnd plays (skippable), the
@@ -220,8 +221,11 @@ clock (real time without one).
   2 samples on a client when the device's `NumAASamples` is 0 and the Title Update is on). OpenGLDrv then starts its
   window and context again with multisampling; GL4ESDrv and the web's WebGL context keep the one they started with
   (`-FSAA` on the command line gives it to them from the start).
-- `-NOMOVIES` shows no boot screen and no movie (the input test runner passes it); a linear-load replay
-  (`-LINEARREPLAY=`) and `BENCHMARK` show no movie either.
+- `-NOMOVIES` on the command line shows no boot screen and no movie, whatever `BootMovies` says, and leaves
+  `BootMoviesPlayed` as it is (`./uc1-pixo.bin -NOMOVIES`; the input test runner passes it). The web launcher's
+  default engine options carry it (the frontend's `targets/uc1` `defaults.engineOptions`, the Advanced field), so a
+  player who deletes it gets the movies on a start that `BootMovies` allows. A linear-load replay (`-LINEARREPLAY=`)
+  and `BENCHMARK` show no movie either.
 - `ucc-bin UC1Movie.UC1MovieCheck` decodes every movie of `Movies/` with the game's player and checks its pictures and
   sound frames against the streams' lengths.
 
@@ -297,6 +301,8 @@ the first two replacements off.
 - `WHEREAMI` / `TELEPORT <x> <y> <z> [<yaw> [<pitch>]]`: allowed in a standalone game and for a listen server's
   host; `[Engine.GameEngine] AllowNetCheats=True` (test harnesses only) opens them elsewhere.
 - `FLUSHCONFIG`: write the config cache to disk now.
+- `-NOMOVIES`: no boot screens, boot movies or end video on this start (Movies and boot screens, above); without it a
+  start to the menu level plays them as `[UC1Movie] BootMovies` says (`FirstRun` by default).
 - `RELAUNCH [<arguments>]` (Epic's command; the menus' restart and a mod's activation, `-mod=<folder>`, use it): the
   game exits and its running executable starts again with the arguments (Linux and Windows; Android and the web only
   exit). With `-server` (Host Game's Dedicated button: `<url> -server`) the UCC takes over instead: `./ucc-bin server
