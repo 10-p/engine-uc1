@@ -288,6 +288,148 @@ void UObject::execDefaultVariable( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( UObject, EX_DefaultVariable, execDefaultVariable );
 
+#if PLATFORM_64BITS
+/*-----------------------------------------------------------------------------
+	The value size of a skipped context expression.
+-----------------------------------------------------------------------------*/
+
+// The packages' bytecode was compiled for 32-bit pointers: the zero-fill size an EX_Context or EX_ClassContext keeps
+// for the expression it skips on None is the value's 32-bit size (4 for an object reference, 12 for a string). Here
+// the size comes from the skipped expression's property or function; an expression of another kind, or a virtual
+// call whose name has functions of different sizes for that stored size, keeps the stored size, never made smaller.
+static INT ScriptValueSize( UProperty* Property )
+{
+	if( !Property )
+		return 0;
+	return Cast<UBoolProperty>(Property) ? (INT)sizeof(BITFIELD) : Property->ElementSize;
+}
+static UProperty* ScriptReturnProperty( UFunction* Function )
+{
+	if( Function )
+		for( TFieldIterator<UProperty> It(Function); It && (It->PropertyFlags & CPF_Parm); ++It )
+			if( It->PropertyFlags & CPF_ReturnParm )
+				return *It;
+	return NULL;
+}
+static INT ScriptReturnSize( UFunction* Function )
+{
+	return ScriptValueSize( ScriptReturnProperty(Function) );
+}
+// A value's size in the 32-bit bytecode; a struct counts as its size here when that is the stored one (a struct
+// that did not widen), else as unknown (-1).
+static INT ScriptValueSize32( UProperty* Property, INT StoredSize )
+{
+	if( !Property )
+		return 0;
+	if( Cast<UStructProperty>(Property) )
+		return Property->ElementSize==StoredSize ? StoredSize : -1;
+	if( Cast<UObjectProperty>(Property) )
+		return 4;
+	if( Cast<UStrProperty>(Property) || Cast<UArrayProperty>(Property) )
+		return 12;
+	if( Cast<UDelegateProperty>(Property) )
+		return 8;
+	if( Cast<UMapProperty>(Property) )
+		return 20;
+	return ScriptValueSize( Property );
+}
+// The return size of the function with a native index, or of the functions with a name whose 32-bit return size is
+// the stored size (one name can be an exec function without a value and a function returning an object); -1 when
+// they differ.
+static INT ScriptReturnSizeOf( FName Name, INT iNative, INT StoredSize )
+{
+	static TMap<QWORD,INT> Known;
+	const QWORD Key = iNative ? (QWORD)iNative : (((QWORD)(DWORD)Name.GetIndex() + 1) << 16) | (QWORD)StoredSize;
+	INT* Cached = Known.Find( Key );
+	if( Cached )
+		return *Cached;
+	INT Size = 0;
+	UBOOL Found = 0;
+	for( TObjectIterator<UFunction> It; It; ++It )
+	{
+		if( iNative ? It->iNative!=iNative : It->GetFName()!=Name )
+			continue;
+		UProperty* Return = ScriptReturnProperty( *It );
+		if( !iNative && ScriptValueSize32(Return,StoredSize)!=StoredSize )
+			continue;
+		INT ThisSize = ScriptValueSize( Return );
+		if( Found && ThisSize!=Size )
+		{
+			Size = -1;
+			break;
+		}
+		Size = ThisSize;
+		Found = 1;
+		if( iNative )
+			break;
+	}
+	if( !Found )
+		return 0;
+	Known.Set( Key, Size );
+	return Size;
+}
+static UObject* ScriptObjectAt( BYTE* Code )
+{
+	INT Index;
+	appMemcpy( &Index, Code, sizeof(INT) );
+	return UObject::SerialIndexPointer( Index );
+}
+static INT SkippedValueSize( FFrame& Stack, BYTE* Code, INT StoredSize )
+{
+	INT Size = 0;
+	BYTE Token = *Code++;
+	switch( Token )
+	{
+		case EX_LocalVariable:
+		case EX_InstanceVariable:
+		case EX_DefaultVariable:
+		case EX_StructMember:
+			Size = ScriptValueSize( (UProperty*)ScriptObjectAt(Code) );
+			break;
+		case EX_ArrayElement:
+		case EX_DynArrayElement:
+		{
+			// The index expression, then the array variable.
+			INT iCode = Code - &Stack.Node->Script(0);
+			FArchive Skip;
+			Stack.Node->SerializeExpr( iCode, Skip );
+			BYTE* Base = &Stack.Node->Script(iCode);
+			if( *Base==EX_LocalVariable || *Base==EX_InstanceVariable || *Base==EX_DefaultVariable )
+			{
+				UProperty* Property = (UProperty*)ScriptObjectAt( Base+1 );
+				UArrayProperty* Array = Token==EX_DynArrayElement ? Cast<UArrayProperty>(Property) : NULL;
+				Size = Token==EX_DynArrayElement ? (Array ? ScriptValueSize(Array->Inner) : 0) : ScriptValueSize(Property);
+			}
+			break;
+		}
+		case EX_FinalFunction:
+			Size = ScriptReturnSize( (UFunction*)ScriptObjectAt(Code) );
+			break;
+		case EX_VirtualFunction:
+		case EX_GlobalFunction:
+		{
+			FName Name;
+			appMemcpy( &Name, Code, sizeof(FName) );
+			Size = ScriptReturnSizeOf( Name, 0, StoredSize );
+			break;
+		}
+		case EX_DelegateFunction:
+		{
+			UDelegateProperty* Delegate = Cast<UDelegateProperty>( (UProperty*)ScriptObjectAt(Code) );
+			Size = Delegate ? ScriptReturnSize( Delegate->Function ) : 0;
+			break;
+		}
+		default:
+			if( Token >= EX_FirstNative )
+				Size = ScriptReturnSizeOf( NAME_None, Token, StoredSize );
+			else if( Token >= EX_ExtendedNative )
+				Size = ScriptReturnSizeOf( NAME_None, (Token-EX_ExtendedNative)*0x100 + *Code, StoredSize );
+			break;
+	}
+	return Size > StoredSize ? Size : StoredSize;
+}
+#endif
+
 void UObject::execClassContext( FFrame& Stack, RESULT_DECL )
 {
 	guard(UObject::execClassContext);
@@ -306,7 +448,11 @@ void UObject::execClassContext( FFrame& Stack, RESULT_DECL )
 	{
         Stack.Logf( NAME_Error, TEXT("Accessed null class context") ); // gam
 		INT wSkip = Stack.ReadWord();
-		BYTE bSize = *Stack.Code++;
+		INT bSize = *Stack.Code++;
+#if PLATFORM_64BITS
+		if( Result )
+			bSize = SkippedValueSize( Stack, Stack.Code, bSize );
+#endif
 		Stack.Code += wSkip;
 		GPropAddr = NULL;
 		GPropObject = NULL;
@@ -671,7 +817,13 @@ void UObject::execSwitch( FFrame& Stack, RESULT_DECL )
 	guardSlow(UObject::execSwitch);
 
 	// Get switch size.
-	BYTE bSize = *Stack.Code++;
+	INT bSize = *Stack.Code++;
+#if PLATFORM_64BITS
+	// The stored size is the 32-bit one: an object reference is compared at its full size (the buffers' upper bytes
+	// stay zero for a 4-byte value).
+	if( bSize==sizeof(INT) )
+		bSize = sizeof(UObject*);
+#endif
 
 	// Get switch expression.
 	BYTE SwitchBuffer[1024], Buffer[1024];
@@ -899,7 +1051,11 @@ void UObject::execContext( FFrame& Stack, RESULT_DECL )
 			GDebugger->NotifyAccessedNone();	// jmw
 
 		INT wSkip = Stack.ReadWord();
-		BYTE bSize = *Stack.Code++;
+		INT bSize = *Stack.Code++;
+#if PLATFORM_64BITS
+		if( Result )
+			bSize = SkippedValueSize( Stack, Stack.Code, bSize );
+#endif
 		Stack.Code += wSkip;
 		GPropAddr = NULL;
 		GProperty = NULL;

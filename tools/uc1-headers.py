@@ -8,9 +8,10 @@ cpptext is not stored in the packages: a class's C++ declarations come from Sour
 file exists (included inside the class), else the class gets NO_DEFAULT_CONSTRUCTOR.
 
   uc1-headers.py --sys <dir with the .u files> [--src Source] [--pkg Engine ...] [--check]
-  uc1-headers.py --sys <dir> --layout          class sizes as UStruct::Link computes them (32-bit)
+  uc1-headers.py --sys <dir> --layout [--bits 64]  class sizes as UStruct::Link computes them (default 32-bit)
   uc1-headers.py --sys <dir> --mirror <Class>  the members of a class as C++ (noexport mirrors)
-  uc1-headers.py --sys <dir> --checks <file>    static_asserts of every native class's C++ size and member offsets
+  uc1-headers.py --sys <dir> --checks <file>    static_asserts of the C++ size and member offsets of every native class
+                                                and of the script structs C++ declares, at 32 and 64 bits
 """
 import argparse
 import os
@@ -44,8 +45,14 @@ PTRINT_ARRAYS = {('Actor', 'OctreeNodes')}
 # Script structs a native member uses that the package does not mark native: exported like native ones.
 EXTRA_STRUCTS = {('GameInfo', 'VoiceChannel')}
 
-# C++ names of the noexport mirrors' members where they differ from the script's (None: no C++ member).
+# C++ names of the noexport mirrors' and hand-written structs' members where they differ from the script's (None: no
+# C++ member).
 MIRROR_NAMES = {
+    ('FMatrix', 'XPlane'): 'M[0]', ('FMatrix', 'YPlane'): 'M[1]', ('FMatrix', 'ZPlane'): 'M[2]',
+    ('FMatrix', 'WPlane'): 'M[3]', ('FTerrainLayer', 'TerrainMatrix'): 'TextureMatrix',
+    ('FParticleBeamEndPoint', 'offset'): 'Offset', ('FOrientation', 'EaseIntime'): 'EaseInTime',
+    ('FActorRenderDataPtr', 'Ptr'): None, ('FLightRenderDataPtr', 'Ptr'): None, ('FProjectorRenderInfoPtr', 'Ptr'): None,
+    ('FStaticMeshProjectorRenderInfoPtr', 'Ptr'): None,
     ('UCanvas', 'DrawColor'): 'Color', ('UEngine', 'AudioDevice'): 'AudioDeviceClass',
     ('UEngine', 'Console'): 'ConsoleClass', ('UEngine', 'C_VolumeBrush'): 'C_Volume',
     ('UEngine', 'DefaultMenu'): 'DefaultMenuClass', ('UEngine', 'DefaultPlayerMenu'): 'DefaultPlayerMenuClass',
@@ -538,13 +545,67 @@ def read_object_order(src):
                 INTRINSIC[pkg][n.group(1)[1:]] = line
 
 
-def layout(world, o, cache):
-    """PropertiesSize of a class or struct as UStruct::Link computes it at 32 bits; also fills member offsets."""
-    key = (o.pkg.name, o.index)
+class Abi:
+    """The C++ sizes UStruct::Link lays script properties out with at one pointer width: a pointer, an FArray/FString,
+    a TMap, an FScriptDelegate, and the stand-ins it widens ((package, struct, property) -> bytes, all members)."""
+
+    def __init__(self, bits, ptr, array, tmap, delegate, placeholders):
+        self.bits = bits
+        self.ptr = ptr
+        self.array = array
+        self.tmap = tmap
+        self.delegate = delegate
+        self.placeholders = placeholders
+
+
+ABI32 = Abi(32, 4, 12, 20, 8, {})
+
+# The 64-bit C++ sizes (LP64 and LLP64) of the types the 64-bit layout and the stand-ins' size expressions in
+# Core/Src/UnClass.cpp use; the 64-bit checks assert each of them.
+SIZES64 = {
+    'void*': 8, 'UObject*': 8, 'UClass*': 8, 'DWORD': 4, 'INT': 4, 'FName': 4, 'FArray': 16, 'FString': 16,
+    'TMap<BYTE,BYTE>': 32, 'FScriptDelegate': 16, 'UObject': 72, 'FExec': 8, 'FOutputDevice': 8,
+    'TLazyArray<BYTE>': 40, 'TMap<FString,FString>': 32, 'TMultiMap<FString,FString>': 32,
+}
+
+
+def abi64(src):
+    """The 64-bit Abi: the stand-ins and their size expressions from GNativePlaceholders (Core/Src/UnClass.cpp),
+    evaluated with SIZES64. Returns (Abi, the sizeof() terms used)."""
+    text = open(os.path.join(src, 'Core', 'Src', 'UnClass.cpp'), errors='replace').read()
+    body = text[text.index('GNativePlaceholders[] ='):]
+    body = body[:body.index('};')]
+    used = {'void*', 'FName', 'FArray', 'FString', 'TMap<BYTE,BYTE>', 'FScriptDelegate'}
+    ph = {}
+    for m in re.finditer(r'\{\s*TEXT\("(\w+)"\),\s*TEXT\("(\w+)"\),\s*TEXT\("(\w+)"\),\s*(.+?),\s*(PH_Member|PH_ArrayElement)\s*\}',
+                         body):
+        pkg, struct, prop, expr, kind = m.groups()
+
+        def size_of(t):
+            t = t.group(1).replace(' ', '')
+            if t not in SIZES64:
+                raise KeyError('no 64-bit size for sizeof(%s) (GNativePlaceholders): add it to SIZES64' % t)
+            used.add(t)
+            return str(SIZES64[t])
+        e = re.sub(r'sizeof\(([^()]+)\)', size_of, expr).replace('(INT)', '')
+        if not re.fullmatch(r'[\d\s()+\-*,]*(Align[\d\s()+\-*,]*)*', e):
+            raise ValueError('cannot evaluate the stand-in size %s' % expr)
+        size = eval(e, {'__builtins__': {}, 'Align': lambda a, b: (a + b - 1) // b * b})
+        if kind == 'PH_Member':
+            ph[(pkg.lower(), struct.lower(), prop.lower())] = size
+    if not ph:
+        raise ValueError('GNativePlaceholders not found in Core/Src/UnClass.cpp')
+    a = SIZES64
+    return Abi(64, a['void*'], a['FArray'], a['TMap<BYTE,BYTE>'], a['FScriptDelegate'], ph), used
+
+
+def layout(world, o, cache, abi=ABI32):
+    """PropertiesSize of a class or struct as UStruct::Link computes it with `abi`; also fills member offsets."""
+    key = (abi.bits, o.pkg.name, o.index)
     if key in cache:
         return cache[key]
     sup = world.super_of(o) if o.super else None
-    size = (layout(world, sup, cache)[0] + 3) & ~3 if sup is not None else 0
+    size = (layout(world, sup, cache, abi)[0] + 3) & ~3 if sup is not None else 0
     offs = []
     prevbool = None
     for f in props(o.pkg, o):
@@ -558,23 +619,84 @@ def layout(world, o, cache):
         elif k == 'ByteProperty':
             al, es = 1, 1
         elif k in ('StrProperty', 'ArrayProperty'):
-            al, es = 4, 12
+            al, es = 4, abi.array
         elif k == 'MapProperty':
-            al, es = 4, 20
+            al, es = 4, abi.tmap
         elif k == 'DelegateProperty':
-            al, es = 4, 8
+            al, es = 4, abi.delegate
+        elif k in ('ObjectProperty', 'ClassProperty'):
+            al, es = 4, abi.ptr
         elif k == 'StructProperty':
-            es = layout(world, world.cls(f.pkg, f.struct), cache)[0]
+            es = layout(world, world.cls(f.pkg, f.struct), cache, abi)[0]
             al = 2 if es == 2 else 4 if es >= 4 else 1
         else:
             al, es = 4, 4
         off = (size + al - 1) & ~(al - 1)
         offs.append((f.name, off, k))
-        size = off + es * f.arraydim
+        wide = abi.placeholders.get((o.pkg.name.lower(), o.name.lower(), f.name.lower())) \
+            if k in ('IntProperty', 'ByteProperty') else None
+        size = off + (wide if wide is not None else es * f.arraydim)
         prevbool = (off, 0) if k == 'BoolProperty' else None
     size = (size + 3) & ~3
     cache[key] = (size, offs)
     return cache[key]
+
+
+# Script structs whose C++ type has another name, and those not checked (None).
+STRUCT_NAMES = {('TerrainInfo', 'NormalPair'): 'FTerrainNormalPair'}
+
+
+def cpp_types(src):
+    """Names of the structs, classes and typedefs the checked packages' headers declare."""
+    out = set()
+    for pn in CHECK_PACKAGES:
+        d = os.path.join(src, pn, 'Inc')
+        for fn in sorted(os.listdir(d)):
+            if fn.endswith('.h'):
+                t = open(os.path.join(d, fn), errors='replace').read()
+                out |= set(re.findall(r'^\s*(?:struct|class)\s+(?:\w+_API\s+)?(F\w+)\b[^;]*$', t, re.M))
+                out |= set(re.findall(r'^\s*typedef\s+[^;]*\b(F\w+)\s*;', t, re.M))
+    return out
+
+
+# Packages whose native classes the checks cover (the ones the checks' includes declare).
+CHECK_PACKAGES = ['Core', 'Engine', 'Fire', 'IpDrv', 'XGame', 'XInterface']
+
+
+def check_lines(w, abi, types, structs):
+    """CHECK_SIZE/CHECK_OFFSET lines of every native class (structs=False) or of the script structs of native classes
+    that C++ declares (structs=True), at `abi`'s width."""
+    cache = {}
+    out = []
+    for pn in CHECK_PACKAGES:
+        p = w.pkgs.get(pn)
+        if not p:
+            continue
+        for r in p.class_exports():
+            o = p.obj(r)
+            if not (o.objflags & U.RF_Native):
+                continue
+            if structs:
+                items = []
+                for s in p.fields(o):
+                    if s.kind != 'Struct':
+                        continue
+                    cn = STRUCT_NAMES.get((o.name, s.name), 'F' + s.name)
+                    if cn is not None and cn in types:
+                        items.append((s, cn))
+            else:
+                items = [(o, w.name_cpp(o))]
+            for s, cn in items:
+                size, offs = layout(w, s, cache, abi)
+                out.append('CHECK_SIZE(%s, %d)' % (cn, size))
+                for n, off, k in offs:
+                    if k == 'BoolProperty':
+                        continue
+                    n = MIRROR_NAMES.get((cn, n), n)
+                    if n is not None:
+                        out.append('CHECK_OFFSET(%s, %s, %d)' % (cn, n, off))
+    # Script structs of one C++ type (declared by more than one class) are checked once where they agree.
+    return list(dict.fromkeys(out))
 
 
 def main():
@@ -584,6 +706,7 @@ def main():
     ap.add_argument('--pkg', nargs='*')
     ap.add_argument('--out', help='write headers under this directory instead of Source/<Pkg>/Inc')
     ap.add_argument('--layout', action='store_true')
+    ap.add_argument('--bits', type=int, choices=(32, 64), default=32, help='--layout at this pointer width')
     ap.add_argument('--mirror', nargs='*')
     ap.add_argument('--checks')
     a = ap.parse_args()
@@ -592,6 +715,7 @@ def main():
     w = World(a.sys, ALL_PACKAGES)
     if a.layout:
         cache = {}
+        abi = abi64(a.src)[0] if a.bits == 64 else ABI32
         for pn in PACKAGES:
             p = w.pkgs.get(pn)
             if not p:
@@ -599,37 +723,32 @@ def main():
             for r in p.class_exports():
                 o = p.obj(r)
                 if o.objflags & U.RF_Native:
-                    print('%s\t%s\t%d' % (pn, w.name_cpp(o), layout(w, o, cache)[0]))
+                    print('%s\t%s\t%d' % (pn, w.name_cpp(o), layout(w, o, cache, abi)[0]))
         return
     if a.checks:
-        cache = {}
+        a64, used = abi64(a.src)
+        types = cpp_types(a.src)
         out = ['/*=============================================================================',
-               '\tUC1LayoutChecks.cpp: every native class\'s C++ size and member offsets (bools excepted) against',
-               '\tUC1\'s script layout. Generated by tools/uc1-headers.py --checks; compiled without access control.',
+               '\tUC1LayoutChecks.cpp: the C++ size and member offsets (bools excepted) of every native class and of the',
+               '\tscript structs C++ declares, against UC1\'s script layout as UStruct::Link computes it at the build\'s',
+               '\tpointer width. Generated by tools/uc1-headers.py --checks; compiled without access control.',
                '=============================================================================*/', '',
                '#include <cstddef>',
                '#include "XInterface.h"', '#include "EnginePrivate.h"', '#include "UnFractal.h"', '',
-               '// The script layout is the 32-bit one (a 64-bit build widens the pointer stand-ins).',
-               '#if !PLATFORM_64BITS',
                '#define CHECK_SIZE(C,S) static_assert(sizeof(C)==S, #C " size");',
-               '#define CHECK_OFFSET(C,M,O) static_assert(offsetof(C,M)==O, #C "." #M);', '']
-        for pn in ['Core', 'Engine', 'Fire', 'IpDrv', 'XGame', 'XInterface']:
-            p = w.pkgs.get(pn)
-            if not p:
-                continue
-            for r in p.class_exports():
-                o = p.obj(r)
-                if not (o.objflags & U.RF_Native):
-                    continue
-                size, offs = layout(w, o, cache)
-                cn = w.name_cpp(o)
-                out.append('CHECK_SIZE(%s, %d)' % (cn, size))
-                for n, off, k in offs:
-                    if k == 'BoolProperty':
-                        continue
-                    n = MIRROR_NAMES.get((cn, n), n)
-                    if n is not None:
-                        out.append('CHECK_OFFSET(%s, %s, %d)' % (cn, n, off))
+               '#define CHECK_OFFSET(C,M,O) static_assert(offsetof(C,M)==O, #C "." #M);', '',
+               '#if !PLATFORM_64BITS', '']
+        out += check_lines(w, ABI32, types, False)
+        out += ['', '// Script structs.']
+        out += check_lines(w, ABI32, types, True)
+        out += ['', '#else', '',
+                '// The C++ sizes the 64-bit layout and the widened stand-ins of GNativePlaceholders are computed with.']
+        for n in sorted(used, key=str.lower):
+            out.append('static_assert(sizeof(%s)==%d, "sizeof(%s)");' % (n, SIZES64[n], n))
+        out.append('')
+        out += check_lines(w, a64, types, False)
+        out += ['', '// Script structs.']
+        out += check_lines(w, a64, types, True)
         out.append('#endif')
         with open(a.checks, 'w', newline='') as f:
             f.write('\r\n'.join(out) + '\r\n')
