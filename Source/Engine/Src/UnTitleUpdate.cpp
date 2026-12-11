@@ -324,7 +324,7 @@ static void BalanceTeams( AGameInfo* Game )
 	if( Abs( Count[0] - Count[1] ) < 2 )
 		return;
 	INT Bigger = Count[0] < Count[1] ? 1 : 0;
-	static FName NAME_Died( TEXT("Died") );
+	static FName NAME_Died( TEXT("Died"), FNAME_Keep );
 	for( AController* C = Game->Level->ControllerList; C; C = C->nextController )
 	{
 		APlayerReplicationInfo* PRI = C->PlayerReplicationInfo;
@@ -354,9 +354,10 @@ void AGameInfo::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 	INT Hook = HOOK_None;
 	if( GTitleUpdate && !Function->iNative && !(Function->FunctionFlags & FUNC_Native) )
 	{
-		static FName NAME_xEndScene( TEXT("xEndScene") ), NAME_NextState( TEXT("NextState") ),
-			NAME_TooManyBots( TEXT("TooManyBots") ), NAME_NeedPlayers( TEXT("NeedPlayers") ), NAME_TeamGame( TEXT("TeamGame") ),
-			NAME_DeathMatch( TEXT("DeathMatch") ), NAME_xTutGame( TEXT("xTutGame") ), NAME_GetBeaconText( TEXT("GetBeaconText") );
+		static FName NAME_xEndScene( TEXT("xEndScene"), FNAME_Keep ), NAME_NextState( TEXT("NextState"), FNAME_Keep ),
+			NAME_TooManyBots( TEXT("TooManyBots"), FNAME_Keep ), NAME_NeedPlayers( TEXT("NeedPlayers"), FNAME_Keep ),
+			NAME_TeamGame( TEXT("TeamGame"), FNAME_Keep ), NAME_DeathMatch( TEXT("DeathMatch"), FNAME_Keep ),
+			NAME_xTutGame( TEXT("xTutGame"), FNAME_Keep ), NAME_GetBeaconText( TEXT("GetBeaconText"), FNAME_Keep );
 		FName ClassName = GetClass()->GetFName();
 		FName FunctionName = Function->GetFName();
 		if( Function->PropertiesSize == 0 )
@@ -550,7 +551,7 @@ void AProjectile::setPhysics( BYTE NewPhysics, AActor* NewFloor, FVector NewFloo
 {
 	guard(AProjectile::setPhysics);
 	AActor::setPhysics( NewPhysics, NewFloor, NewFloorV );
-	static FName NAME_TransBeacon( TEXT("TransBeacon") );
+	static FName NAME_TransBeacon( TEXT("TransBeacon"), FNAME_Keep );
 	if( GTitleUpdate && Role == ROLE_Authority && Physics == PHYS_None && GetClass()->GetFName() == NAME_TransBeacon
 	&&	Base && Base->IsA( APawn::StaticClass() ) )
 		LifeSpan = 0.01f;
@@ -563,7 +564,7 @@ void AProjectile::setPhysics( BYTE NewPhysics, AActor* NewFloor, FVector NewFloo
 EGotoState ADecoration::GotoState( FName NewState )
 {
 	guard(ADecoration::GotoState);
-	static FName NAME_Home( TEXT("Home") );
+	static FName NAME_Home( TEXT("Home"), FNAME_Keep );
 	EGotoState Result = Super::GotoState( NewState );
 	FStateFrame* Frame = GetStateFrame();
 	if( GTitleUpdate && Role == ROLE_Authority && (NewState == NAME_Auto || NewState == NAME_Home)

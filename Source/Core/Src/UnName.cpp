@@ -80,6 +80,8 @@ FName::FName( const TCHAR* Name, EFindName FindType )
 		{
 			// Found it in the hash.
 			Index = Hash->Index;
+			if( FindType==FNAME_Keep )
+				Hash->Flags |= RF_Native;
 			return;
 		}
 	}
@@ -105,7 +107,7 @@ FName::FName( const TCHAR* Name, EFindName FindType )
 
 	// Allocate and set the name.
 	Names(Index) = NameHash[iHash] = AllocateNameEntry( Name, Index, 0, NameHash[iHash] );
-	if( FindType==FNAME_Intrinsic )
+	if( FindType==FNAME_Intrinsic || FindType==FNAME_Keep )
 		Names(Index)->Flags |= RF_Native;
 
     // debugf(TEXT("Created name %s"), Names(Index)->Name ); sjs

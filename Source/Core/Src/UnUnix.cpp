@@ -2641,9 +2641,9 @@ typedef struct
 // no output.
 //
 // It does not symbolise: the exe carries DWARF, which dbghelp cannot read, and a DWARF reader is the least
-// safe code to run in a crash path. It prints the image base and raw addresses, which
-// `addr2line -e uc1.exe` turns into file:line on the machine that built it (the image is ASLR'd, so
-// the base is needed).
+// safe code to run in a crash path. It prints the image base and raw addresses, which `addr2line -e <exe>`
+// turns into file:line on the machine that built it (the image is ASLR'd, so the base is needed).
+// Addresses print at 64 bits: a Win64 pointer cut to 32 would read as another address.
 //
 static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
 {
@@ -2686,9 +2686,9 @@ static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
 		if( Code == EXCEPTION_ACCESS_VIOLATION && Info->ExceptionRecord->NumberParameters >= 2 )
 		{
 			const ULONG_PTR Op = Info->ExceptionRecord->ExceptionInformation[0];
-			debugf( NAME_Critical, TEXT("Tried to %s address 0x%08x"),
+			debugf( NAME_Critical, TEXT("Tried to %s address 0x%016llx"),
 				Op == 0 ? TEXT("READ") : Op == 1 ? TEXT("WRITE") : TEXT("EXECUTE"),
-				(DWORD)Info->ExceptionRecord->ExceptionInformation[1] );
+				(QWORD)Info->ExceptionRecord->ExceptionInformation[1] );
 		}
 	}
 
@@ -2732,7 +2732,7 @@ static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
 				const BYTE* V = Sp[i];
 				if( V > Base && (SIZE_T)(V - Base) < Span )
 				{
-					debugf( NAME_Critical, TEXT("  0x%08x  rva=0x%08x"), (DWORD)(size_t)V, (DWORD)(V - Base) );
+					debugf( NAME_Critical, TEXT("  0x%016llx  rva=0x%08x"), (QWORD)(size_t)V, (DWORD)(V - Base) );
 					Printed++;
 				}
 			}
@@ -2772,8 +2772,8 @@ static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
 		void* Frames[62];
 		USHORT Count = RtlCaptureStackBackTrace( 0, 62, Frames, NULL );
 		for( USHORT i = 0; i < Count; i++ )
-			debugf( NAME_Critical, TEXT("  frame[%02d] 0x%08x  rva=0x%08x"), (INT)i,
-				(DWORD)(size_t)Frames[i], (DWORD)((const BYTE*)Frames[i] - Base) );
+			debugf( NAME_Critical, TEXT("  frame[%02d] 0x%016llx  rva=0x%08x"), (INT)i,
+				(QWORD)(size_t)Frames[i], (DWORD)((const BYTE*)Frames[i] - Base) );
 	}
 
 	// appInit seeds GErrorHist with "General protection fault!" and the guard chain appends to it, so a
@@ -2782,9 +2782,14 @@ static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
 		debugf( NAME_Critical, TEXT("Guard history (may be stale, not necessarily this crash): %s"), GErrorHist );
 
 	// The image base, not a literal: 0x400000 is the 32-bit PE default and is wrong on x86-64.
-	debugf( NAME_Critical,
-	        TEXT("Symbolise with: addr2line -f -C -e uc1.exe <rva + 0x%016llx>"),
-	        (QWORD)(size_t)GetModuleHandleA( NULL ) );
+	{
+		ANSICHAR Exe[MAX_PATH] = "";
+		GetModuleFileNameA( NULL, Exe, ARRAY_COUNT(Exe) );
+		const ANSICHAR* ExeName = strrchr( Exe, '\\' ) ? strrchr( Exe, '\\' ) + 1 : Exe;
+		debugf( NAME_Critical,
+		        TEXT("Symbolise with: addr2line -f -C -e %s <rva + 0x%016llx>"),
+		        ANSI_TO_TCHAR( ExeName ), (QWORD)(size_t)GetModuleHandleA( NULL ) );
+	}
 	debugf( NAME_Critical, TEXT("=== END CRASH ===") );
 
 	if( GLog )
