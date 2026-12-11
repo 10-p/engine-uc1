@@ -292,6 +292,11 @@ the first two replacements off.
   native, web and Android inis ship 4800).
 - `[Engine.Engine] FrameRateCap=<fps>`: caps a game with no tick rate of its own.
 - `[Engine.GameEngine] FpsLogSeconds=<s>` / `FPSLOG <s>`: an `FPS:` log line per interval.
+- `FRAMETRACE <frames> [<tag>]` (`Source/Engine/Src/UnFrameTrace.cpp`; `0` stops it): a `FrameTrace:` line for each
+  of the next frames the first viewport draws with a pawn to view: the frame's time and length, the camera, the field
+  of view drawn with, the pawn's place, velocity and walk bob, the mesh root, both projected to the screen, the mouse
+  motion of play the frame's input update took and the right stick values the mouse gave (the line's format is in the
+  file's header).
 - `WHEREAMI` / `TELEPORT <x> <y> <z> [<yaw> [<pitch>]]`: allowed in a standalone game and for a listen server's
   host; `[Engine.GameEngine] AllowNetCheats=True` (test harnesses only) opens them elsewhere.
 - `FLUSHCONFIG`: write the config cache to disk now.

@@ -16,6 +16,10 @@
 #include "UC1Pad.h"
 #include "UnPaste.h"
 
+// The frame trace's mouse motion of play and the right stick values the mouse gave, per frame (UnFrameTrace.cpp).
+ENGINE_API void UfrontFrameTraceMouse( INT DX, INT DY );
+ENGINE_API void UfrontFrameTraceMouseStick( FLOAT U, FLOAT V );
+
 #ifdef __EMSCRIPTEN__
 #include <pthread.h>
 
@@ -1565,7 +1569,10 @@ void USDL2Viewport::HandleEvent( const SDL_Event& Ev )
             MouseCounts[0] += DX;
             MouseCounts[1] -= DY;
             if( DX || DY )
+            {
                 Client->LastKeyboardTime = appSeconds();
+                UfrontFrameTraceMouse( DX, DY );
+            }
         }
         WindowsMouseX = Clamp( WindowsMouseX, 0.f, (FLOAT)FitW );
         WindowsMouseY = Clamp( WindowsMouseY, 0.f, (FLOAT)FitH );
@@ -1739,6 +1746,7 @@ void USDL2Viewport::UpdateMouseStick( FLOAT DeltaSeconds )
         }
         MouseStick[a] = Value;
     }
+    UfrontFrameTraceMouseStick( MouseStick[0], MouseStick[1] );
     unguard;
 }
 
