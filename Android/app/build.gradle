@@ -29,18 +29,18 @@ abstract class UtSystemOverlay extends DefaultTask {
 }
 def utSystemOverlay = tasks.register('utSystemOverlay', UtSystemOverlay) {
     configDir.set(file("${rootDir}/../Engine/Config/android"))
-    outputDir.set(layout.buildDirectory.dir('generated/ut2003/assets'))
+    outputDir.set(layout.buildDirectory.dir('generated/uc1/assets'))
 }
 
 android {
-    namespace = 'com.ut2003.android'
+    namespace = 'com.uc1.android'
     // Android 16 (platform 36); the app keeps Android 14's behaviour (targetSdk).
     compileSdk = 36
     // Ubuntu's google-android-ndk-r28c-installer (BUILD.md, "Android").
     ndkVersion = '28.2.13676358'
 
     defaultConfig {
-        applicationId = 'com.ut2003.android'
+        applicationId = 'com.uc1.android'
         minSdk = 24
         targetSdk = 34
         versionCode = 10401
@@ -99,16 +99,16 @@ android {
                     logger.warn("sdl2Dir=${sdl2Dir} does not exist — letting FetchContent clone SDL2")
                 }
                 arguments.addAll(cmakeArgs)
-                // OpenAL (openal-soft) is built and packaged but not linked into libUT2003 (see
+                // OpenAL (openal-soft) is built and packaged but not linked into libUC1 (see
                 // SDLLaunch/CMakeLists.txt): ALAudio dlopens libopenal.so at audio init, after the
                 // engine allocator is up. Listed here so AGP builds and packages the standalone target.
-                targets.addAll(['SDLLaunch', 'ut2003_android_bridge', 'OpenAL'])
+                targets.addAll(['SDLLaunch', 'uc1_android_bridge', 'OpenAL'])
             }
         }
     }
 
     // The engine's own root CMakeLists: its if(ANDROID) branches build the SDLLaunch target as
-    // libUT2003.so (whole-archive) alongside libSDL2.so.
+    // libUC1.so (whole-archive) alongside libSDL2.so.
     externalNativeBuild {
         cmake {
             path = file('../../CMakeLists.txt')

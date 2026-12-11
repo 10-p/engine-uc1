@@ -7,7 +7,7 @@
 =============================================================================*/
 
 #if defined(__ANDROID__)
-// GLog goes straight to logcat (tag "UT2003"); see the echo block below.
+// GLog goes straight to logcat (tag "UC1"); see the echo block below.
 #include <android/log.h>
 #endif
 
@@ -180,7 +180,7 @@ public:
 				if( Event != NAME_Title )
 				{
 #if defined(__ANDROID__)
-					// Android: GLog goes straight to logcat (tag "UT2003") instead of the stdout pipe
+					// Android: GLog goes straight to logcat (tag "UC1") instead of the stdout pipe
 					// (SDLLaunch.cpp), which is subject to stdio buffering and logd throttling; the pipe
 					// stays for raw printf and stderr.
 					WriteLogcat( FName::SafeString(Event), Data );
@@ -274,14 +274,14 @@ private:
 				if( Len == ARRAY_COUNT(Entry)-1 )
 				{
 					Entry[Len] = 0;
-					__android_log_write( ANDROID_LOG_INFO, "UT2003", Entry );
+					__android_log_write( ANDROID_LOG_INFO, "UC1", Entry );
 					Len = 0;
 				}
 				Entry[Len++] = EchoChar( *C );
 			}
 		}
 		Entry[Len] = 0;
-		__android_log_write( ANDROID_LOG_INFO, "UT2003", Entry );
+		__android_log_write( ANDROID_LOG_INFO, "UC1", Entry );
 	}
 #endif
 };

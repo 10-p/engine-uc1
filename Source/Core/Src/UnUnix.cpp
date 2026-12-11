@@ -61,7 +61,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #if defined(__ANDROID__)
-#include <sys/system_properties.h>   // __system_property_get for debug.ut2003.nofault
+#include <sys/system_properties.h>   // __system_property_get for debug.uc1.nofault
 #endif
 #endif
 
@@ -2360,10 +2360,10 @@ CORE_API const TCHAR* appBaseDir()
 	if( !BaseDir[0] )
 	{
 #if defined(__ANDROID__)
-		// The app's JNI bridge sets UT2003_ANDROID_BASEDIR to the on-storage System dir (and chdir's
+		// The app's JNI bridge sets UC1_ANDROID_BASEDIR to the on-storage System dir (and chdir's
 		// there) so the engine reads the game tree in place through its POSIX file layer. Re-chdir in
 		// case the cwd moved during SDL/thread startup, then getcwd below seeds BaseDir. Unset: falls through.
-		const ANSICHAR* AndroidBaseDir = getenv("UT2003_ANDROID_BASEDIR");
+		const ANSICHAR* AndroidBaseDir = getenv("UC1_ANDROID_BASEDIR");
 		if( AndroidBaseDir && AndroidBaseDir[0] )
 			chdir( AndroidBaseDir );
 #endif
@@ -3236,11 +3236,11 @@ void appPlatformInit()
 	// reporter produces a real backtrace (`logcat -s DEBUG`, then llvm-addr2line against the unstripped
 	// .so). The job-control signals below are installed either way: they are how the engine shuts down
 	// cleanly. A diagnostic, off by default. An Android app cannot be given an environment variable, so
-	// there the system property does the same: `adb shell setprop debug.ut2003.nofault 1` (settable on a
+	// there the system property does the same: `adb shell setprop debug.uc1.nofault 1` (settable on a
 	// stock user build without root).
 #if defined(__ANDROID__)
 	char NoFaultProp[128] = { 0 };   /* bionic's PROP_VALUE_MAX is 92 */
-	__system_property_get( "debug.ut2003.nofault", NoFaultProp );
+	__system_property_get( "debug.uc1.nofault", NoFaultProp );
 	const UBOOL bNoFaultHandler = (NoFaultProp[0] != 0 && NoFaultProp[0] != '0');
 #else
 	const UBOOL bNoFaultHandler = (getenv("UT_NO_FAULT_HANDLER") != NULL);

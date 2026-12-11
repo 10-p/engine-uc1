@@ -1,5 +1,5 @@
 #=============================================================================
-# SDLLaunch - the game: the native Linux binary, the Windows exe, the Android libUT2003.so and the web
+# SDLLaunch - the game: the native Linux binary, the Windows exe, the Android libUC1.so and the web
 # loader (SDLLaunch.{js,wasm,data}). Links all engine modules with --whole-archive to preserve the
 # AUTO_INITIALIZE_REGISTRANTS_* global constructors.
 #=============================================================================
@@ -16,7 +16,7 @@ set(SRC_FILES
 )
 
 if(ANDROID)
-  # Android: SDLActivity loads the game as a shared library (libUT2003.so) and JNI-calls SDL_main.
+  # Android: SDLActivity loads the game as a shared library (libUC1.so) and JNI-calls SDL_main.
   add_library(${PROJECT_NAME} SHARED ${SRC_FILES})
 else()
   add_executable(${PROJECT_NAME} ${SRC_FILES})
@@ -437,9 +437,9 @@ endif()
 # on it.
 #-----------------------------------------------------------------------------
 if(ANDROID)
-  # libUT2003.so -- must equal GameActivity.getLibraries()'s last entry (SDLActivity loads it and
+  # libUC1.so -- must equal GameActivity.getLibraries()'s last entry (SDLActivity loads it and
   # dlsym's SDL_main). Force the "lib" prefix (the root leaves the default prefix on Android).
-  set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME UT2003 PREFIX "lib" SUFFIX ".so")
+  set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME UC1 PREFIX "lib" SUFFIX ".so")
 elseif(NOT EMSCRIPTEN)
   set(UE_BIN_NAME "uc1")
   # The name says which physics: the default (recovered Karma) is unsuffixed because it is what ships,

@@ -1,4 +1,4 @@
-package com.ut2003.android;
+package com.uc1.android;
 
 import android.Manifest;
 import android.app.Activity;
@@ -47,11 +47,11 @@ import java.util.Locale;
  * Launcher: which game folder the game runs from, and getting the game into it.
  *
  * The engine reads its game folder by path. Internal storage (app-private /data, {@code getFilesDir()},
- * fast, deleted with the app) needs no permission: "Choose the UT2003 folder" opens Android's folder
+ * fast, deleted with the app) needs no permission: "Choose the UC1 folder" opens Android's folder
  * picker, which gives the app that folder only, and "Copy to internal storage" copies it in (only what is
- * new or changed; with no folder chosen yet it opens the picker first). A UT2003 folder in the app's own
- * folder on a volume (Android/data/com.ut2003.android/files/UT2003) is read in place without permission
- * too; running in place from anywhere else on shared storage (/sdcard/UT2003, an SD card's UT2003) needs
+ * new or changed; with no folder chosen yet it opens the picker first). A UC1 folder in the app's own
+ * folder on a volume (Android/data/com.uc1.android/files/UC1) is read in place without permission
+ * too; running in place from anywhere else on shared storage (/sdcard/UC1, an SD card's UC1) needs
  * All files access (Android 11 and later; the storage permission before that): starting from there
  * without it asks to allow it or to copy the game to internal storage instead. "Clear internal storage"
  * deletes the internal copy; "Copy settings and saves" writes the internal copy's inis and saves back to
@@ -67,7 +67,7 @@ import java.util.Locale;
  * the same pattern as GameActivity's touch overlay.
  */
 public class MainActivity extends Activity {
-    private static final String TAG = "UT2003";
+    private static final String TAG = "UC1";
     private static final int COUNTDOWN_SECS = 10;
     private static final int REQ_STORAGE_PERMISSION = 1;
     private static final int REQ_PICK_FOLDER = 2;
@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
     private static final String PREF_GYRO_YAW = "gyroYawScale";
     private static final String PREF_GYRO_PITCH = "gyroPitchScale";
     // The game's own settings and saves, relative to the game folder.
-    private static final String[] SETTINGS_AND_SAVES = { "System/UT2003.ini", "System/User.ini", "Save" };
+    private static final String[] SETTINGS_AND_SAVES = { "System/UC.ini", "System/User.ini", "Save" };
 
     private boolean launcherShown = false;
     private boolean opRunning = false;
@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
         scroll.addView(col);
 
         TextView title = new TextView(this);
-        title.setText("UNREAL TOURNAMENT 2003");
+        title.setText("UNREAL CHAMPIONSHIP");
         title.setTextColor(0xFFE8B34A);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f);
         title.setGravity(Gravity.CENTER);
@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { launchGame(); }
         });
 
-        // Storage picker: unchecked (left) = internal storage, checked (right) = the UT2003 folder in place.
+        // Storage picker: unchecked (left) = internal storage, checked (right) = the UC1 folder in place.
         TextView pick = new TextView(this);
         pick.setText("Run the game from:");
         pick.setTextColor(0xFFB8BCC2);
@@ -214,7 +214,7 @@ public class MainActivity extends Activity {
         progressBar.setVisibility(View.GONE);
         col.addView(progressBar, wide(dp(12)));
 
-        pickButton = mkButton(col, "Choose the UT2003 folder…");
+        pickButton = mkButton(col, "Choose the UC1 folder…");
         pickButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { pickFolder(); }
         });
@@ -229,7 +229,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { doClearInternal(); }
         });
 
-        exportButton = mkButton(col, "Copy settings and saves to the UT2003 folder");
+        exportButton = mkButton(col, "Copy settings and saves to the UC1 folder");
         exportButton.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { doExportSettings(); }
         });
@@ -242,8 +242,8 @@ public class MainActivity extends Activity {
         hint.setTextColor(0xFF6E747C);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         hint.setPadding(0, dp(26), 0, 0);
-        hint.setText("Choose the UT2003 folder (on the device or an SD card) and copy it to internal storage for the "
-                + "fastest loading. Playing from the UT2003 folder directly needs access to all files.");
+        hint.setText("Choose the UC1 folder (on the device or an SD card) and copy it to internal storage for the "
+                + "fastest loading. Playing from the UC1 folder directly needs access to all files.");
         col.addView(hint);
 
         setContentView(scroll);
@@ -279,7 +279,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyStorageSwitchText() {
-        storageSwitch.setText(storageSwitch.isChecked() ? "UT2003 folder (slower)" : "Internal storage (fast)");
+        storageSwitch.setText(storageSwitch.isChecked() ? "UC1 folder (slower)" : "Internal storage (fast)");
     }
 
     // ---- the touch move stick -------------------------------------------------------------------
@@ -486,11 +486,11 @@ public class MainActivity extends Activity {
         if (opRunning || gameLaunched) return; // don't launch mid-copy, and never twice (countdown+tap race)
         String mode = storageSwitch.isChecked() ? GameActivity.MODE_EXTERNAL : GameActivity.MODE_INTERNAL;
         if (GameActivity.MODE_INTERNAL.equals(mode)) {
-            // Internal selected but no local copy: tell the user rather than silently booting the UT2003
+            // Internal selected but no local copy: tell the user rather than silently booting the UC1
             // folder (resolveDataRoot still has that fallback as a defensive net for a cold recents relaunch).
             if (!GameActivity.hasGameTree(GameActivity.internalRoot(this))) {
                 cancelCountdown(true);
-                showMessage("There's no game in internal storage yet. Copy it from the UT2003 folder first.");
+                showMessage("There's no game in internal storage yet. Copy it from the UC1 folder first.");
                 return;
             }
         } else {
@@ -528,7 +528,7 @@ public class MainActivity extends Activity {
         // Deliberately not finish() -- Back from the game returns to this launcher.
     }
 
-    // ---- access to the UT2003 folder in place ---------------------------------------------------
+    // ---- access to the UC1 folder in place ----------------------------------------------------------
 
     /** All files access (Android 11 and later); the storage permission before that. */
     private boolean hasAllFilesAccess() {
@@ -537,15 +537,15 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Playing in place from the UT2003 folder needs All files access; copying the game to internal storage
+     * Playing in place from the UC1 folder needs All files access; copying the game to internal storage
      * does not. Allow access opens the system's page for it (the permission dialog before Android 11), and
      * the game starts when the player comes back with it on.
      */
     private void askAllFilesAccess() {
         new AlertDialog.Builder(this)
                 .setTitle("Allow access to all files?")
-                .setMessage("To play from the UT2003 folder, UT2003 needs access to all files. Or copy the game to "
-                        + "internal storage — no access needed.")
+                .setMessage("To play from the UC1 folder, Unreal Championship needs access to all files. "
+                        + "Or copy the game to internal storage — no access needed.")
                 .setNeutralButton("Copy to internal storage", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) { doCopyToInternal(); }
                 })
@@ -596,10 +596,10 @@ public class MainActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        // Opens at /sdcard/UT2003 when it exists.
+        // Opens at /sdcard/UC1 when it exists.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:UT2003"));
+                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:UC1"));
         }
         try {
             startActivityForResult(i, REQ_PICK_FOLDER);
@@ -629,16 +629,16 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 final boolean ok = Storage.isGameTree(getContentResolver(), tree);
                 ui.post(new Runnable() { @Override public void run() {
-                    if (!ok) showMessage("That folder doesn't contain the game (no System/Core.u). Choose the UT2003 folder.");
+                    if (!ok) showMessage("That folder doesn't contain the game (no System/Core.u). Choose the UC1 folder.");
                     else if (copy) doCopyToInternal();
-                    else showMessage("UT2003 folder chosen: " + folderName(tree));
+                    else showMessage("UC1 folder chosen: " + folderName(tree));
                     refreshStatusAsync();
                 } });
             }
-        }, "ut2003-check").start();
+        }, "uc1-check").start();
     }
 
-    /** "UT2003 (shared storage)", "UT2003 (SD card 3434-D61F)": a tree's document id is volume:path. */
+    /** "UC1 (shared storage)", "UC1 (SD card 3434-D61F)": a tree's document id is volume:path. */
     private static String folderName(Uri tree) {
         String id = DocumentsContract.getTreeDocumentId(tree);
         int colon = id.indexOf(':');
@@ -669,7 +669,7 @@ public class MainActivity extends Activity {
                 if (tree != null) {
                     err = Storage.isGameTree(getContentResolver(), tree)
                             ? Storage.syncFromTree(getContentResolver(), tree, dst, throttledListener())
-                            : "UT2003 can't read the chosen folder anymore. Choose the UT2003 folder again.";
+                            : "Unreal Championship can't read the chosen folder anymore. Choose the UC1 folder again.";
                 } else {
                     err = Storage.syncTree(src, dst, throttledListener());
                 }
@@ -680,7 +680,7 @@ public class MainActivity extends Activity {
                     finishOp(error == null ? "Copy complete." : error);
                 } });
             }
-        }, "ut2003-copy").start();
+        }, "uc1-copy").start();
     }
 
     private void doClearInternal() {
@@ -701,7 +701,7 @@ public class MainActivity extends Activity {
                                 final String msg = ok ? "Internal storage cleared." : "Some files could not be deleted.";
                                 ui.post(new Runnable() { @Override public void run() { finishOp(msg); } });
                             }
-                        }, "ut2003-clear").start();
+                        }, "uc1-clear").start();
                     }
                 })
                 .setNegativeButton("Cancel", null)
@@ -719,7 +719,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (tree == null && !GameActivity.hasGameTree(external)) {
-            showMessage("Choose the UT2003 folder first.");
+            showMessage("Choose the UC1 folder first.");
             return;
         }
         startOp("Copying settings and saves…");
@@ -745,7 +745,7 @@ public class MainActivity extends Activity {
                             + (tree != null ? folderName(tree) : external.toString());
                 ui.post(new Runnable() { @Override public void run() { finishOp(msg); } });
             }
-        }, "ut2003-export").start();
+        }, "uc1-export").start();
     }
 
     private Storage.Listener throttledListener() {
@@ -816,11 +816,11 @@ public class MainActivity extends Activity {
                         : "needs access to all files";
                 final String s = "Internal storage free: " + Storage.human(free) + '\n'
                         + "Internal copy: " + (intReady ? Storage.human(Storage.dirSize(internal)) + "  " + internal : "none") + '\n'
-                        + "Chosen UT2003 folder: " + chosen + '\n'
-                        + "UT2003 folder, in place: " + inPlace;
+                        + "Chosen UC1 folder: " + chosen + '\n'
+                        + "UC1 folder, in place: " + inPlace;
                 ui.post(new Runnable() { @Override public void run() { statusText.setText(s); } });
             }
-        }, "ut2003-status").start();
+        }, "uc1-status").start();
     }
 
     /** Surface a message both persistently (in the progress area) and as a toast. */

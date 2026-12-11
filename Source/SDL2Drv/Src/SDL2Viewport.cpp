@@ -131,7 +131,7 @@ static UBOOL GToggleEnterHeld = 0;
     Android touch input glue.
 
     The on-screen touch overlay (a Java View above the SDL surface, see
-    Android/app/src/main/java/com/ut2003/android/GameActivity.java) drives gameplay input in landscape: a left-half
+    Android/app/src/main/java/com/uc1/android/GameActivity.java) drives gameplay input in landscape: a left-half
     virtual move stick, a right-half drag-look, and FIRE/ALTFIRE/JUMP/CROUCH/
     NEXTWEAPON/MENU buttons. The overlay disables itself while a menu is up (keyed
     on the engine's own bShowWindowsMouse, published below) so menu touches fall
@@ -154,7 +154,7 @@ static UBOOL GToggleEnterHeld = 0;
     smoothing and inversion, slowed by the zoom as the mouse is; while a menu is up, or over a load, it drops it.
 -----------------------------------------------------------------------------*/
 
-// Semantic button ids -- keep in sync with GameActivity.Ut2003TouchOverlayView.
+// Semantic button ids -- keep in sync with GameActivity.TouchOverlayView.
 enum EAndroidTouchButton
 {
     ATB_Fire       = 0,
@@ -268,13 +268,13 @@ static void AndroidGyroNote( FLOAT YawDegrees, FLOAT PitchDegrees, INT YawUnits,
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_ut2003_android_GameActivity_nativeIsMenuVisible( JNIEnv*, jclass )
+Java_com_uc1_android_GameActivity_nativeIsMenuVisible( JNIEnv*, jclass )
 {
     return GAndroidMenuVisible ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
-Java_com_ut2003_android_GameActivity_nativeTouchAxis( JNIEnv*, jclass, jint Axis, jfloat Value )
+Java_com_uc1_android_GameActivity_nativeTouchAxis( JNIEnv*, jclass, jint Axis, jfloat Value )
 {
     // Axis 0 = strafe (X), 1 = forward (Y); Value in [-1,1].
     if( Axis == 0 )
@@ -284,21 +284,21 @@ Java_com_ut2003_android_GameActivity_nativeTouchAxis( JNIEnv*, jclass, jint Axis
 }
 
 JNIEXPORT void JNICALL
-Java_com_ut2003_android_GameActivity_nativeTouchLook( JNIEnv*, jclass, jfloat DX, jfloat DY )
+Java_com_uc1_android_GameActivity_nativeTouchLook( JNIEnv*, jclass, jfloat DX, jfloat DY )
 {
     AndroidAtomicAddF( GAndroidLookX, DX );
     AndroidAtomicAddF( GAndroidLookY, DY );
 }
 
 JNIEXPORT void JNICALL
-Java_com_ut2003_android_GameActivity_nativeGyroLook( JNIEnv*, jclass, jfloat YawDegrees, jfloat PitchDegrees )
+Java_com_uc1_android_GameActivity_nativeGyroLook( JNIEnv*, jclass, jfloat YawDegrees, jfloat PitchDegrees )
 {
     AndroidAtomicAddF( GAndroidGyroYaw, YawDegrees );
     AndroidAtomicAddF( GAndroidGyroPitch, PitchDegrees );
 }
 
 JNIEXPORT void JNICALL
-Java_com_ut2003_android_GameActivity_nativeTouchButton( JNIEnv*, jclass, jint Button, jboolean Down )
+Java_com_uc1_android_GameActivity_nativeTouchButton( JNIEnv*, jclass, jint Button, jboolean Down )
 {
     INT Key = IK_None;
     switch( Button )
@@ -743,7 +743,7 @@ void USDL2Viewport::UpdateWindowFrame()
     if( !Window || (BlitFlags&BLIT_Fullscreen) || (BlitFlags&BLIT_Temporary) || !Actor)
         return;
 
-    SDL_SetWindowTitle( Window, "Unreal Tournament 2003" );
+    SDL_SetWindowTitle( Window, "Unreal Championship" );
 
     unguard;
 }
@@ -956,7 +956,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
         }
 #endif
         Window = SDL_CreateWindow(
-            "Unreal Tournament 2003",
+            "Unreal Championship",
             SDL_WINDOWPOS_CENTERED,
             SDL_WINDOWPOS_CENTERED,
             OpenX,
@@ -980,7 +980,7 @@ UBOOL USDL2Viewport::ResizeViewport( DWORD NewBlitFlags, INT InNewX, INT InNewY,
                 appFromAnsi(SDL_GetError()) );
             SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, 0 );
             SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, 0 );
-            Window = SDL_CreateWindow( "Unreal Tournament 2003", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            Window = SDL_CreateWindow( "Unreal Championship", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                 OpenX, OpenY, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE );
         }
 #endif
