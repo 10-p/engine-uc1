@@ -164,6 +164,11 @@ public:
     }
     void SetGamePadIndex( int Port )
     {
+        // PadsStartAtPlayerTwo: the keyboard and mouse alone are player one, so a pad that drives the merged menus
+        // does not take player one's port (the Xbox moves the player to the pad used, TU 0x0002e8d0); its Start in a
+        // game then joins a split-screen player.
+        if( Client->PadsStartAtPlayerTwo && Viewport->SplitIndex == 0 )
+            return;
         if( Viewport->Actor && Viewport->GamePadIndex != Port )
         {
             if( Client->LoggingInput() )

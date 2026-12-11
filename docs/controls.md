@@ -102,7 +102,8 @@ The game shows no mouse pointer.
   - The game decides how many players fit: four at most, fewer in some modes.
 - **Keyboard and mouse:** they stay with the first player. Each pad drives only its own player.
 - **Pads from player two:** with `[SDL2Drv.SDL2Client] PadsStartAtPlayerTwo=True` the pads take ports 2 to 4. The
-  keyboard and mouse are then player one, and the first pad's Start adds player two.
+  keyboard and mouse are then player one, and the first pad's Start adds player two. A pad used in the menus
+  drives them without taking player one over, so its Start in the game still adds player two.
 - **Detail:** split screen lowers the detail as the Xbox does. `SplitScreenFullDetail=True` keeps the single
   player's detail.
 
