@@ -4778,7 +4778,7 @@ void USkeletalMeshInstance::Render( FDynamicActor* Owner, FLevelSceneNode* Scene
 
 	// Determine desired VertexSubset for LOD
 	FSceneNode*	LodSceneNode = SceneNode->GetLodSceneNode();
-	FLOAT FovBias  = appTan( LodSceneNode->Viewport->Actor->FovAngle*(PI/360.f) );
+	FLOAT FovBias  = appTan( ufrontDistanceFov(LodSceneNode->Viewport)*(PI/360.f) );
 	// Complexity bias: effectively, stronger LOD for more complex meshes. Assume 0th lod is representative.
 	FLOAT CpxBias =  0.25f + 0.75f * SkelMesh->LODModels(0).SmoothStreamWedges / 250.f; // About even for 250-vertex meshes.
 	FLOAT ResolutionX = Max( 820, LodSceneNode->RenderTarget->GetWidth() ); // Prevent too strong LOD at lower/around 800x600 resolutons.

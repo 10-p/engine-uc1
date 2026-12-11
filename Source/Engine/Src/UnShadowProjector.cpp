@@ -361,7 +361,7 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
         {
             CameraLocation = CameraActor->Location;
             CameraRotation = CameraActor->Rotation;
-            FovBias = appTan( Viewport->Actor->FovAngle*(PI/360.f) );
+            FovBias = appTan( ufrontDistanceFov(Viewport)*(PI/360.f) );
             Viewport->Actor->eventPlayerCalcView(CameraActor,CameraLocation,CameraRotation);
         }
         // --- sjs

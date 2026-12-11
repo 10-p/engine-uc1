@@ -2262,11 +2262,10 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 // Draw a global view.
 //
 //
-// Scoped AutoFOV override. Everything that consumes the FOV during a frame ultimately reads
-// Viewport->Actor->FovAngle: the scene node built at the three FPlayerSceneNode sites below, the
-// distance-cull bias (UnRenderVisibility.cpp) and the shadow projector bias. Overriding it for the
-// duration of the draw keeps all of them in agreement with one value and needs no render-device change
-// at all (UE2 devices consume the resulting matrix, never the FOV). It is restored on every exit path,
+// Scoped AutoFOV override. The scene node built at the three FPlayerSceneNode sites below reads
+// Viewport->Actor->FovAngle; overriding it for the duration of the draw needs no render-device change at all
+// (UE2 devices consume the resulting matrix, never the FOV). The distance biases (cull distances, mesh LOD,
+// the shadow fade) read the uncorrected FOV through ufrontDistanceFov. It is restored on every exit path,
 // so the value script sees is untouched — which matters: PlayerInput.uc computes
 // FOVScale = DesiredFOV * 0.01111 and scales aTurn/aLookUp by it, so writing the actor's FOV
 // permanently would silently rescale the player's aim.
@@ -2283,10 +2282,14 @@ struct FScopedAutoFov
 		INT SizeX, SizeY;
 		ufrontAutoFovSize( Viewport, SizeX, SizeY );
 		Actor->FovAngle = ufrontEffectiveFov( Saved, SizeX, SizeY, 1 );
+		GAutoFovFrameActor = Actor;
+		GAutoFovFrameEffective = Actor->FovAngle;
 	}
 	~FScopedAutoFov()
 	{
 		Actor->FovAngle = Saved;
+		GAutoFovFrameActor = NULL;
+		GAutoFovFrameEffective = 0.0f;
 	}
 };
 
