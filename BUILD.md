@@ -208,6 +208,8 @@ clock (real time without one).
   `BootMoviesPlayed=True`; `Always`), copyright.tga for 2 s (4 s once a start has played them), Atari (skippable only once a start
   has played them), UC Intro (skippable), then splash.tga until the menu's first frame. The screens give the input
   back once the keys and buttons pressed during them are up.
+- UC Intro's pictures carry two short grey bars in rows 1 and 2 (the disc's `ucintro.wmv`), not picture, which a
+  TV's overscan hid: its top three rows draw black.
 - `PLAYENDVIDEO` (the single-player ladder's end, from `xEndScene`): every sound stops, UCEnd plays (skippable), the
   splash shows and the game travels to the default map (`[URL] LocalMap`) with `?quiet`, keeping the splash up while
   it loads.
