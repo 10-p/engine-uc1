@@ -611,8 +611,9 @@ static INT ByteArrayLength( const TArray<BYTE>& Data, INT At )
 
 // The unloaded lazy array the recording reads next, loaded; 0 when none matches. Every lazy array of UC1's
 // packages that the recordings hold is a byte array (texture mips), so a candidate matches when its whole count and
-// data are the recording's next bytes; between equal candidates (empty mips) the one in the member and nearest after
-// the last lazy array loaded wins, as a texture's mips are loaded together.
+// data are the recording's next bytes. The longest match wins; at one length, a shipped member's array whose bytes
+// are the recording's wins over one whose count only ends at its SeekPos (mips of one size look alike that way), then
+// the one in the member and nearest after the last lazy array loaded, as a texture's mips are loaded together.
 UBOOL FFileManagerLinearReplay::LoadLazyFromStream()
 {
 	guard(FFileManagerLinearReplay::LoadLazyFromStream);
@@ -621,6 +622,7 @@ UBOOL FFileManagerLinearReplay::LoadLazyFromStream()
 	{
 	FLazyLoader* Best = NULL;
 	INT BestLength = 0, BestItem = INDEX_NONE, BestAt = 0, BestDistance = MAXINT;
+	UBOOL BestByContent = 0;
 	TArray<UObject*> Loaders = UObject::GetLoaderList();
 	for( INT i=0; i<Loaders.Num(); i++ )
 	{
@@ -644,7 +646,8 @@ UBOOL FFileManagerLinearReplay::LoadLazyFromStream()
 			LoadShipped( Item );
 			const TArray<BYTE>& Shipped = Images(Item).Shipped;
 			INT Length = 0;
-			if( Shipped.Num() && !ByStructure )
+			UBOOL ByContent = Shipped.Num() && !ByStructure;
+			if( ByContent )
 			{
 				Length = ByteArrayLength( Shipped, At );
 				if( !Length || StreamPos + Length > StreamEnd || appMemcmp( &Shipped(At), &Stream(StreamPos), Length ) )
@@ -663,13 +666,15 @@ UBOOL FFileManagerLinearReplay::LoadLazyFromStream()
 					continue;
 			}
 			INT Distance = (Item == LastLazyItem && At >= LastLazyAt) ? At - LastLazyAt : MAXINT - 1;
-			if( Length > BestLength || (Length == BestLength && Distance < BestDistance) )
+			if( Length > BestLength || (Length == BestLength && (ByContent > BestByContent
+				|| (ByContent == BestByContent && Distance < BestDistance))) )
 			{
 				Best = Lazy;
 				BestLength = Length;
 				BestItem = Item;
 				BestAt = At;
 				BestDistance = Distance;
+				BestByContent = ByContent;
 			}
 		}
 	}

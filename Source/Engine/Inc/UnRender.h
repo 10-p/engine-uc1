@@ -639,10 +639,10 @@ extern ENGINE_API DWORD CalcBlendFlags( BYTE Style, AActor* pActor ); // In AxEm
 //                  than doing nothing.
 //
 // Applied as a scoped override around the frame draw (UGameEngine::Draw), never written back, so the
-// scene node, the culling bias and every render device agree on one value while script keeps seeing the
-// player's real FOV: PlayerInput.uc computes FOVScale = DesiredFOV * 0.01111 and scales aTurn/aLookUp by
-// it, so writing the actor's FOV would rescale the player's aim. Config: [ufront.AutoFOV] only (per
-// launch through the generic -ini: override).
+// scene node and every render device agree on one value while script keeps seeing the player's real FOV
+// and the distance biases (ufrontDistanceFov) keep the distances of the reference aspect: PlayerInput.uc
+// computes FOVScale = DesiredFOV * 0.01111 and scales aTurn/aLookUp by it, so writing the actor's FOV would
+// rescale the player's aim. Config: [ufront.AutoFOV] only (per launch through the generic -ini: override).
 //
 enum EAutoFovMode
 {
@@ -670,6 +670,16 @@ ENGINE_API FLOAT ufrontWeaponFov( FLOAT BaseFov, FLOAT EffectiveFov );
 // The uncorrected FovAngle for the frame being drawn, published by the scoped override in
 // UGameEngine::Draw. Not DesiredFOV: during a zoom transition FovAngle is still interpolating toward it.
 ENGINE_API extern FLOAT GAutoFovFrameBase;
+
+// The player controller whose FovAngle the scoped override holds corrected, and the corrected value (NULL and 0
+// outside UGameEngine::Draw's override).
+ENGINE_API extern APlayerController* GAutoFovFrameActor;
+ENGINE_API extern FLOAT GAutoFovFrameEffective;
+
+// The field of view the distance biases read (actor cull distances, projector culls, mesh LOD, shadow fade): the
+// uncorrected FOV while the override holds the viewport's corrected one, else the viewport's own. UC1 measured
+// these distances at its 4:3 FOV, so a wider window keeps the same distances.
+ENGINE_API FLOAT ufrontDistanceFov( UViewport* Viewport );
 
 // AutoFOVUI: HUD auto-scale.
 //

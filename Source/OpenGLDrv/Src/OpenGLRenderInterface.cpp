@@ -758,9 +758,16 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 			break;
 		case TCN_4DCoords:
 			TexCoordCount = 4;
+			break;
 		default:
 			TexCoordCount = 0;
 		}
+
+		// World and camera coordinates are D3D's camera-space position: the texture transform takes the whole
+		// position (x,y,z,1), whatever number of coordinates it hands on.
+		UBOOL PositionSource = Stage.TexGenMode == TCS_WorldCoords || Stage.TexGenMode == TCS_CameraCoords;
+		if( PositionSource && TexCoordCount < 3 )
+			TexCoordCount = 3;
 
 		// Handle texgen.
 		FLOAT		TexFPlaneFloat[4];
@@ -773,12 +780,11 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 		case TCS_WorldCoords:
 			{
 				TexGenGLMode = GL_OBJECT_LINEAR;
+				// Coordinate i is the vertex's world position along axis i: column i of LocalToWorld.
 				for( INT i=0; i<TexCoordCount; i++ )
 				{
-					appMemzero( TexFPlaneFloat, sizeof(TexFPlaneFloat) );
-					TexFPlaneFloat[i] = 1.0f;
-					
-					CurrentState->LocalToWorld.TransformFPlane( TexFPlane );
+					for( INT j=0; j<4; j++ )
+						TexFPlaneFloat[j] = CurrentState->LocalToWorld.M[j][i];
 
 					RenDev->glTexGeni( GL_S + i, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR );
 					RenDev->glTexGenfv( GL_S + i, GL_OBJECT_PLANE, (GLfloat*) &TexFPlane );
@@ -815,11 +821,9 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 		
 				for( INT i=0; i<TexCoordCount; i++ )
 				{
-					appMemzero( TexFPlaneFloat, sizeof(TexFPlaneFloat) );
-					TexFPlaneFloat[i] = 1.0f;
+					for( INT j=0; j<4; j++ )
+						TexFPlaneFloat[j] = LocalToCamera.M[j][i];
 
-					LocalToCamera.TransformFPlane( TexFPlane );
-			
 					RenDev->glTexGeni( GL_S + i, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR );
 					RenDev->glTexGenfv( GL_S + i, GL_OBJECT_PLANE, (GLfloat*) &TexFPlane );	
 					RenDev->glEnable( GL_TEXTURE_GEN_S + i);
@@ -884,8 +888,9 @@ void FOpenGLRenderInterface::SetMaterialBlending( FOpenGLMaterialState* NewMater
 				Stage.TextureTransformMatrix.M[3][3] = Stage.TextureTransformMatrix.M[3][2];
 			}	
 			else
-			if( Stage.TexCoordCount == TCN_2DCoords )
+			if( Stage.TexCoordCount == TCN_2DCoords && !PositionSource )
 			{
+				// Not for a position source, whose row 2 multiplies z.
 				// The lift is valid only for 2D texcoords: for COUNT3/COUNT4 texgen (the projector
 				// gradient stage) the translation is already in row 3 and the lift would overwrite it.
 				Stage.TextureTransformMatrix.M[3][0] = Stage.TextureTransformMatrix.M[2][0];

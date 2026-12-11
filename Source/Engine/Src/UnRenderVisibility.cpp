@@ -47,7 +47,8 @@ static UBOOL CheckCullDistance( FVector& ViewOrigin, FDynamicActor* DynamicActor
     if( DynamicActor->Actor->CullDistance == 0.0f || pVP->Precaching == 1)
         return 1;
 
-    float FOVBias = appTan(pVP->Actor->FovAngle*(PI/360.f));
+    // TU 0x00166f70
+    float FOVBias = appTan(ufrontDistanceFov(pVP)*(PI/360.f));
     float effectiveDistSqr = BoxDistanceSqr(DynamicActor, ViewOrigin) * Square(FOVBias);
     if( DynamicActor->Actor->CullDistance > 0.0f ) // distance cull
     {

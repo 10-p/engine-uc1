@@ -991,7 +991,10 @@ void FPixoRenderInterface::SetMaterialBlending( FPixoMaterialState* NewMaterialS
 				PixoSetWStateTextureProjected(s, PIXO_TEX_PROJECTED_ON);
 			}
 			else
+			if( Stage.TexGenMode != TCS_WorldCoords )
 			{
+				// D3D's 2D texture transform keeps its translation in row 2; world coordinates are the whole
+				// position (x,y,z,1), whose row 2 multiplies z.
 				Stage.TextureTransformMatrix.M[3][0] = Stage.TextureTransformMatrix.M[2][0];
 				Stage.TextureTransformMatrix.M[3][1] = Stage.TextureTransformMatrix.M[2][1];
 

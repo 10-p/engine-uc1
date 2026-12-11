@@ -1152,7 +1152,7 @@ UBOOL FLevelSceneNode::FilterProjector(AProjector* Actor)
 		return 0;
 
     // sjs - distance cull projectors
-    float FOVBias = appTan(Viewport->Actor->FovAngle*(PI/360.f));
+    float FOVBias = appTan(ufrontDistanceFov(Viewport)*(PI/360.f));
     float effectiveDistSqr = (Actor->Location-ViewOrigin).SizeSquared() * Square(FOVBias);
     if( Actor->CullDistance > 0.0f && effectiveDistSqr > Square(Actor->CullDistance) )
     {
@@ -1358,6 +1358,16 @@ void FLevelSceneNode::Render(FRenderInterface* RI)
 -----------------------------------------------------------------------------*/
 
 ENGINE_API FLOAT GAutoFovFrameBase = 90.0f;
+ENGINE_API APlayerController* GAutoFovFrameActor = NULL;
+ENGINE_API FLOAT GAutoFovFrameEffective = 0.0f;
+
+ENGINE_API FLOAT ufrontDistanceFov( UViewport* Viewport )
+{
+	APlayerController* Actor = Viewport->Actor;
+	if( Actor && Actor == GAutoFovFrameActor && Abs( Actor->FovAngle - GAutoFovFrameEffective ) < 0.01f )
+		return GAutoFovFrameBase;
+	return Actor ? Actor->FovAngle : 90.0f;
+}
 
 // Parsed once on first use: the values only change across a launch.
 static UBOOL  GAutoFovParsed  = 0;

@@ -310,7 +310,8 @@ the first two replacements off.
   at exit). Status lines, warnings, errors and command answers are logged either way.
 - `[ufront.AutoFOV]` (`AutoFOV`, `ReferenceAspect`, `WeaponScale`, `AutoFOVUI`, `UIScale`, `UIFit`): aspect-correct
   field of view, HUD scale, and menus and HUD in a centred 4:3 rectangle of the window (the `Default.ini` sets
-  document the keys).
+  document the keys). The actors' cull distances, mesh LOD and the shadow fade keep the distances of the
+  uncorrected field of view: a wider window culls at the distances a 4:3 one does.
 - `[ufront.Shadows]` `CullDistance` / `FadeExponent`: the pawn-shadow range and fall-off (retail 1200 / 2.0; the
   native, web and Android inis ship 4800).
 - `[Engine.Engine] FrameRateCap=<fps>`: caps a game with no tick rate of its own.

@@ -1186,7 +1186,7 @@ void UVertMeshInstance::Render(FDynamicActor* Owner,FLevelSceneNode* SceneNode,T
 	// Determine desired VertexSubset for LOD
 	INT VertexSubset = VertMesh->ModelVerts;
 
-	FLOAT FovBias  = appTan( SceneNode->Viewport->Actor->FovAngle*(PI/360.f) );
+	FLOAT FovBias  = appTan( ufrontDistanceFov(SceneNode->Viewport)*(PI/360.f) );
 
 	// Complexity bias: effectively, stronger LOD for more complex meshes.
 	FLOAT CpxBias =  0.25f + 0.75f*VertMesh->ModelVerts/250.f; // about even for 250-vertex meshes.
