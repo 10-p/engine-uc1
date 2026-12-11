@@ -467,7 +467,7 @@ The engine reads its game folder by path (the JNI bridge sets `UC1_ANDROID_BASED
   "Choose the UC1 folder" opens Android's folder picker, which gives the app that folder only, and "Copy to
   internal storage" copies it in (only what is new or changed: a stopped copy resumes); with no folder chosen yet it
   opens the picker first. "Copy settings and saves" writes the internal copy's `System/UC.ini`,
-  `System/User.ini` and `Save/` back to the chosen folder.
+  `System/User.ini`, `Profiles/`, `Saves/` (the single-player games) and `Save/` back to the chosen folder.
 - A UC1 folder in place: `Android/data/com.uc1.android/files/UC1` on shared storage or an SD card needs no
   permission; `/sdcard/UC1` or `UC1` at the top of an SD card needs All files access (the storage permission
   on Android 10 and earlier), which the launcher asks for, with the copy as the alternative, only when the game is

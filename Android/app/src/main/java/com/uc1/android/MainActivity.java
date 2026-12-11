@@ -79,8 +79,10 @@ public class MainActivity extends Activity {
     private static final String PREF_GYRO_AIM = "gyroAim";
     private static final String PREF_GYRO_YAW = "gyroYawScale";
     private static final String PREF_GYRO_PITCH = "gyroPitchScale";
-    // The game's own settings and saves, relative to the game folder.
-    private static final String[] SETTINGS_AND_SAVES = { "System/UC.ini", "System/User.ini", "Save" };
+    // The game's own settings and saves, relative to the game folder: the inis, the profiles, the single-player
+    // games and the console's SAVEGAME saves.
+    private static final String[] SETTINGS_AND_SAVES =
+            { "System/UC.ini", "System/User.ini", "Profiles", "Saves", "Save" };
 
     private boolean launcherShown = false;
     private boolean opRunning = false;
