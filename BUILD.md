@@ -87,7 +87,11 @@ Every Linux and Windows preset also builds the command-line tool, headless (no r
 (`./ucc-bin server "DM-Antalus?game=XGame.xDeathMatch" -port=7777`) and the commandlets but `make` and the editor
 ones (no Editor target is built); it reads `UC.ini` and writes `ucc.log`. `ucc-bin verifyclasses` loads the
 packages with native classes and lists every class whose script size is not its C++ size (`Native class layout:`
-warnings; exit code 1 when there is one), which a 64-bit game would stop on at load. `ucc-bin loadpackages <package>...`
+warnings; exit code 1 when there is one), which a 64-bit game would stop on at load. The UCC build compiles the same
+comparison in, member by member: `Source/UCC/Src/UC1LayoutChecks.cpp` (`tools/uc1-headers.py --sys <UC1 System>
+--checks <file>` writes it from the retail packages) asserts the size and member offsets of every native class and of
+every script struct C++ declares, as `UStruct::Link` lays them out at the build's pointer width (at 64 bits with the
+widened stand-ins of `GNativePlaceholders` in `Source/Core/Src/UnClass.cpp`), so a layout mismatch fails the build. `ucc-bin loadpackages <package>...`
 loads every object of each package, bulk data included, and logs how many it loaded (a load error stops it).
 `uc1-bin -linearreplay=<Map> -linearsrc=<dir> -linearumd=<dir> -linearout=<dir>` replays UC1's linear-load recordings
 (`common.lin`, then `<Map>.lin` from `-linearsrc`, which ends when `UGameEngine::Init` returns) through the engine as the
