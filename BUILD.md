@@ -373,6 +373,8 @@ cd Android
 #   -Psdl2Dir=<path>     a local SDL2 checkout (or SDL2_SOURCE_DIR)
 #   -Pgl4esDir=<path>    a local gl4es checkout (or GL4ES_SOURCE_DIR)
 #   -Px86abi             also 32-bit x86 (an emulator control, not for shipping)
+#   -Pandroid.injected.build.abi=x86_64   only that ABI (the Android Gradle plugin's own switch): a quicker
+#                        emulator build; the APK is marked test-only (adb install -t)
 ```
 
 - Signing: every variant is signed with the key the Gradle property `ueAndroidSigning` names, a properties file kept
