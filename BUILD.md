@@ -189,9 +189,14 @@ UC1's audio device is `UC1ALAudio.UC1ALAudioSubsystem` (`Source/UC1ALAudio`, the
 XACT subsystem on the same openal-soft (dlopen'd natively, linked on the web). It plays the shared cooker's output
 (`tools/cook-audio.py` of engine-uc2) beside `System/`: `Sounds/Everything.uc2cues` (the disc's `Everything.xsb`),
 `Sounds/<Bank>.uc2wb` + `.ogp` (its wave banks as Ogg Vorbis) and `Music/<Cue>.ogg` (the streamed music cues). Without
-`Everything.uc2cues` the game runs silent. `[UC1ALAudio.UC1ALAudioSubsystem] WaveFile=<file>` renders to a wave file
-through openal-soft's wave writer instead of a device (tests); `ucc-bin UC1ALAudio.UC1AudioCheck [PACKAGES=1]` decodes
-every cooked wave and resolves every cue (and every Sound object of `Sounds/*.uax`) without a device.
+`Everything.uc2cues` the game runs silent. The device opens with the ini's `UseHRTF` asked of OpenAL Soft
+(`ALC_SOFT_HRTF`, on or off, and the stereo-HRTF output mode when on), its limiter on and one auxiliary send for the
+zones' reverb (EFX, `UseEFX`); the log names the device, the backend, the reverb, the volumes, and the HRTF setting it
+read and what OpenAL Soft made of it (`UC1ALAudio: HRTF requested (UseHRTF=True); HRTF is ACTIVE, data set "Default
+HRTF" (status 0x1)`, `UC1ALAudio: HRTF off (UseHRTF=False); HRTF is inactive (status 0x0)`).
+`[UC1ALAudio.UC1ALAudioSubsystem] WaveFile=<file>` renders to a wave file through openal-soft's wave writer instead
+of a device (tests); `ucc-bin UC1ALAudio.UC1AudioCheck [PACKAGES=1]` decodes every cooked wave and resolves every cue
+(and every Sound object of `Sounds/*.uax`) without a device.
 
 ## Movies and boot screens
 
@@ -284,7 +289,9 @@ the first two replacements off.
   GL4ESDrv) and `Vertex buffers:` (GL4ESDrv) lines of every mode set, OpenGLDrv's and GL4ESDrv's device information
   of every mode set after the process's first (the `GL_VENDOR`/`GL_RENDERER`/`GL_VERSION` lines, the `Device
   supports:` list, the buffer formats, anisotropy, multisampling, pixel shaders, render targets and the lightmap
-  filter), and the EAX room-effect line. Status lines, warnings, errors and command answers are logged either way.
+  filter), the EAX room-effect line, and UC1ALAudio's `DevSound: UC1Audio:` lines (each cue request with
+  `CueLog=True`, each wave bank registered, each zone reverb, the decoded-wave cache's evictions and the sound summary
+  at exit). Status lines, warnings, errors and command answers are logged either way.
 - `[ufront.AutoFOV]` (`AutoFOV`, `ReferenceAspect`, `WeaponScale`, `AutoFOVUI`, `UIScale`, `UIFit`): aspect-correct
   field of view, HUD scale, and menus and HUD in a centred 4:3 rectangle of the window (the `Default.ini` sets
   document the keys).
@@ -292,6 +299,11 @@ the first two replacements off.
   native, web and Android inis ship 4800).
 - `[Engine.Engine] FrameRateCap=<fps>`: caps a game with no tick rate of its own.
 - `[Engine.GameEngine] FpsLogSeconds=<s>` / `FPSLOG <s>`: an `FPS:` log line per interval.
+- `FRAMETRACE <frames> [<tag>]` (`Source/Engine/Src/UnFrameTrace.cpp`; `0` stops it): a `FrameTrace:` line for each
+  of the next frames the first viewport draws with a pawn to view: the frame's time and length, the camera, the field
+  of view drawn with, the pawn's place, velocity and walk bob, the mesh root, both projected to the screen, the mouse
+  motion of play the frame's input update took and the right stick values the mouse gave (the line's format is in the
+  file's header).
 - `WHEREAMI` / `TELEPORT <x> <y> <z> [<yaw> [<pitch>]]`: allowed in a standalone game and for a listen server's
   host; `[Engine.GameEngine] AllowNetCheats=True` (test harnesses only) opens them elsewhere.
 - `FLUSHCONFIG`: write the config cache to disk now.

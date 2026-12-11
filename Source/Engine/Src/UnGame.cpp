@@ -641,6 +641,10 @@ void UGameEngine::SetProgress( const TCHAR* CmdStr,  const TCHAR* Str1, const TC
 ENGINE_API UBOOL UfrontCheatExec( UEngine* Engine, APlayerController* PC, const TCHAR* Cmd, FOutputDevice& Ar );
 ENGINE_API void UfrontFpsLogTick( UEngine* Engine );
 ENGINE_API UBOOL UfrontFpsLogExec( const TCHAR* Cmd, FOutputDevice& Ar );
+// FRAMETRACE <frames> [tag]: one line per drawn frame of the first viewport (UnFrameTrace.cpp); quiet unless asked for.
+ENGINE_API void UfrontFrameTraceTick( FLOAT DeltaSeconds );
+ENGINE_API UBOOL UfrontFrameTraceExec( const TCHAR* Cmd, FOutputDevice& Ar );
+ENGINE_API void UfrontFrameTraceDraw( UViewport* Viewport, const FVector& CamLoc, const FRotator& CamRot );
 
 // UC1's Xbox Live queries (XLIVE ..., handled by the Xbox client, TU 0x00018f90 and the handlers it dispatches to).
 // Live is unavailable here: each query gets what UC1 answers on a networked Xbox with no Live sign-in, no Live
@@ -803,6 +807,8 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	if( UfrontCheatExec( this, NULL, Cmd, Ar ) )
 		return 1;
 	if( UfrontFpsLogExec( Cmd, Ar ) )
+		return 1;
+	if( UfrontFrameTraceExec( Cmd, Ar ) )
 		return 1;
 	if( ParseCommand( &Str, TEXT("OPEN") ) )
 	{
@@ -2568,6 +2574,10 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 		Viewport->PendingFrame = Blit ? 1 : 0;
 	}
 
+	// The camera this frame was drawn with and where the pawn is on the screen (FRAMETRACE).
+	if( Client && Client->Viewports.Num() && Viewport == Client->Viewports(0) )
+		UfrontFrameTraceDraw( Viewport, CameraLocation, CameraRotation );
+
 	Viewport->Actor->Level->LevelAction = SavedAction;
 
 	unclock(GStats.DWORDStats( GEngineStats.STATS_Frame_RenderCycles ));
@@ -2807,6 +2817,7 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	INT LocalTickCycles=0;
 	clock(LocalTickCycles);
 	UfrontFpsLogTick( this );	// FpsLogSeconds / FPSLOG; nothing unless asked for
+	UfrontFrameTraceTick( DeltaSeconds );
 
     if( DeltaSeconds < 0.0f ) // sjs temp
         appErrorf(TEXT("Negative delta time!"));

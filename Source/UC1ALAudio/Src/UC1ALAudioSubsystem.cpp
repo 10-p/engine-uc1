@@ -219,9 +219,16 @@ static FLOAT RandRange( INT Low, INT High )
 	return Low==High ? (FLOAT)Low : Low + appFrand() * (High - Low);
 }
 
+// The repeated DevSound lines (each cue, each wave bank registered, each reverb change): only with -UFRONTLOG, and not
+// when the ini suppresses DevSound.
+static UBOOL DevSoundLog()
+{
+	return GUfrontLog && !FName::SafeSuppressed(NAME_DevSound);
+}
+
 static void CueLogf( UBOOL bOn, FUC1AudioState* S, const TCHAR* Fmt, ... )
 {
-	if( !bOn || FName::SafeSuppressed(NAME_DevSound) )
+	if( !bOn || !DevSoundLog() )
 		return;
 	TCHAR Buf[1024];
 	GET_VARARGS( Buf, ARRAY_COUNT(Buf), Fmt, Fmt );
@@ -289,9 +296,10 @@ static void RegisterPackageBank( FUC1AudioState* S, const FString& Package )
 	INT Missing = 0;
 	for( INT i=0; i<Bank->Waves.Num(); i++ )
 		Missing += Bank->Waves(i).bMissing ? 1 : 0;
-	debugf( NAME_DevSound, TEXT("UC1Audio: registered wave bank %s (%s, %d waves%s%s) for package %s"), *Bank->Name, *File,
-		Bank->Waves.Num(), Missing ? *FString::Printf( TEXT(", %d missing"), Missing ) : TEXT(""),
-		Bank->bStream ? TEXT(", streamed music") : TEXT(""), *Pkg );
+	if( DevSoundLog() )
+		debugf( NAME_DevSound, TEXT("UC1Audio: registered wave bank %s (%s, %d waves%s%s) for package %s"), *Bank->Name, *File,
+			Bank->Waves.Num(), Missing ? *FString::Printf( TEXT(", %d missing"), Missing ) : TEXT(""),
+			Bank->bStream ? TEXT(", streamed music") : TEXT(""), *Pkg );
 	S->WaveBanks.AddItem( Bank );
 	unguard;
 }
@@ -377,8 +385,9 @@ static void TrimDecodedCache( FUC1AudioState* S )
 			if( S->WaveBanks(b)->Waves(i).LastUsed<0.0 )
 				S->WaveBanks(b)->Waves(i).LastUsed = appSeconds();
 	S->Evicted += Count;
-	debugf( NAME_DevSound, TEXT("UC1Audio: decoded-wave cache over %d MB: %d buffers (%d KB) freed, %d KB left"),
-		UC1_DECODED_BUDGET>>20, Count, Freed>>10, S->DecodedBytes>>10 );
+	if( DevSoundLog() )
+		debugf( NAME_DevSound, TEXT("UC1Audio: decoded-wave cache over %d MB: %d buffers (%d KB) freed, %d KB left"),
+			UC1_DECODED_BUDGET>>20, Count, Freed>>10, S->DecodedBytes>>10 );
 	unguard;
 }
 
@@ -1119,6 +1128,18 @@ UBOOL UUC1ALAudioSubsystem::Init()
 		S->Backend.Len() ? *S->Backend : TEXT("unknown"), OutRate, S->Sources.Num(), S->Voices.Num(),
 		!S->bEFX ? TEXT("off (no EFX: dry sound)") : S->bEAXReverb ? TEXT("EFX (EAX reverb)") : TEXT("EFX (standard reverb)"),
 		HRTFActive ? TEXT("on") : TEXT("off"), LimiterOn ? TEXT("on") : TEXT("off"), Wave.Len() ? *FString::Printf( TEXT(", writing %s"), *Wave ) : TEXT("") );
+	// The UseHRTF read and what OpenAL Soft made of it (no data set, or a device without the stereo-HRTF mode, says no).
+	if( !bHasHRTF )
+		debugf( NAME_Init, TEXT("UC1ALAudio: HRTF not supported by this OpenAL (UseHRTF=%s)"), UseHRTF ? TEXT("True") : TEXT("False") );
+	else
+	{
+		ALCint Status = 0;
+		GAL.alcGetIntegerv( S->Device, ALC_HRTF_STATUS_SOFT, 1, &Status );
+		const ALCchar* HRTFName = HRTFActive ? GAL.alcGetString( S->Device, ALC_HRTF_SPECIFIER_SOFT ) : NULL;
+		debugf( NAME_Init, TEXT("UC1ALAudio: HRTF %s; HRTF is %s%s (status 0x%x)"),
+			UseHRTF ? TEXT("requested (UseHRTF=True)") : TEXT("off (UseHRTF=False)"), HRTFActive ? TEXT("ACTIVE") : TEXT("inactive"),
+			HRTFName ? *FString::Printf( TEXT(", data set \"%s\""), appFromAnsi(HRTFName) ) : TEXT(""), Status );
+	}
 	debugf( NAME_Init, TEXT("UC1ALAudio: volumes: music %.2f, sound %.2f, voice %.2f"), MusicVolume, SoundVolume, VoiceVolume );
 	USound::Audio = this;
 	return 1;
@@ -1166,7 +1187,7 @@ void UUC1ALAudioSubsystem::Destroy()
 			GAL.alcCloseDevice( S->Device );
 			UC2ALUnbind();
 		}
-		if( CueLog && !FName::SafeSuppressed(NAME_DevSound) )
+		if( CueLog && DevSoundLog() )
 			Exec( TEXT("UC1AUDIO STATS") );
 		// The cue handles go with the cue table (a group's or procedural sound's handle is its member's).
 		for( TObjectIterator<USound> It; It; ++It )
@@ -1883,7 +1904,8 @@ static void SetListenerReverb( FUC1AudioState* S, UI3DL2Listener* L )
 	}
 	UC2ALLoadReverb( S->Effect, S->bEAXReverb, P );
 	GAL.alAuxiliaryEffectSloti( S->Slot, AL_EFFECTSLOT_EFFECT, S->Effect );
-	debugf( NAME_DevSound, TEXT("UC1Audio: reverb %s"), P.Name );
+	if( DevSoundLog() )
+		debugf( NAME_DevSound, TEXT("UC1Audio: reverb %s"), P.Name );
 }
 
 void UUC1ALAudioSubsystem::Update( FSceneNode* SceneNode )
