@@ -2642,7 +2642,7 @@ typedef struct
 //
 // It does not symbolise: the exe carries DWARF, which dbghelp cannot read, and a DWARF reader is the least
 // safe code to run in a crash path. It prints the image base and raw addresses, which
-// `addr2line -e ut2003.exe` turns into file:line on the machine that built it (the image is ASLR'd, so
+// `addr2line -e uc1.exe` turns into file:line on the machine that built it (the image is ASLR'd, so
 // the base is needed).
 //
 static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
@@ -2783,7 +2783,7 @@ static LONG WINAPI appWinUnhandledException( EXCEPTION_POINTERS* Info )
 
 	// The image base, not a literal: 0x400000 is the 32-bit PE default and is wrong on x86-64.
 	debugf( NAME_Critical,
-	        TEXT("Symbolise with: addr2line -f -C -e ut2003.exe <rva + 0x%016llx>"),
+	        TEXT("Symbolise with: addr2line -f -C -e uc1.exe <rva + 0x%016llx>"),
 	        (QWORD)(size_t)GetModuleHandleA( NULL ) );
 	debugf( NAME_Critical, TEXT("=== END CRASH ===") );
 

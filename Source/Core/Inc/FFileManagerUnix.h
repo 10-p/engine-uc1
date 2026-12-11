@@ -692,7 +692,7 @@ public:
 	}
 	// --- gam
 	// The home-dir redirect is opt-in: user files (log, User.ini, saves, the download cache) stay
-	// beside the game unless -usehomedir asks for ~/.ut2003/System/. -nohomedir is accepted and is
+	// beside the game unless -usehomedir asks for ~/.uc1/System/. -nohomedir is accepted and is
 	// the default.
 	void Init(UBOOL Startup)
 	{

@@ -53,7 +53,7 @@ public:
 					{
                         // The base-dir prefix belongs to the Windows file manager, not to the
                         // platform: this build is a Windows binary using FFileManagerUnix, which
-                        // resolves relative paths itself (including the ~/.ut2003 redirect under
+                        // resolves relative paths itself (including the ~/.uc1 redirect under
                         // -usehomedir), so prefixing an absolute "Z:\path\System/" would nest it.
                         // Leave it empty, as on Linux.
                         #if WIN32 && defined(_MSC_VER)

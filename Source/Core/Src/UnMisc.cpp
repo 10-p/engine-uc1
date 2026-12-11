@@ -2178,7 +2178,7 @@ CORE_API void appInit( const TCHAR* InPackage, const TCHAR* InCmdLine, FMalloc* 
 		appSaveStringToFile( S, GUserIni );
 	}
 
-	// User files default to the base dir; -usehomedir opts into the ~/.ut2003 redirect, and this line says
+	// User files default to the base dir; -usehomedir opts into the ~/.uc1 redirect, and this line says
 	// which one won.
 	debugf( NAME_Init, TEXT("User directory: %s"), GFileManager->GetUserDir() );
 	debugf( NAME_Init, TEXT("Ini:%s   UserIni:%s"), GIni, GUserIni );
