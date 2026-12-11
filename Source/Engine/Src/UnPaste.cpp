@@ -17,7 +17,7 @@ ENGINE_API UBOOL ConsoleTyping( UConsole* Console )
 		return 0;
 	if( Console->bTyping )
 		return 1;
-	static FName NAME_ConsoleVisible( TEXT("ConsoleVisible") );
+	static FName NAME_ConsoleVisible( TEXT("ConsoleVisible"), FNAME_Keep );
 	FStateFrame* State = Console->GetStateFrame();
 	return State && State->StateNode && State->StateNode->GetFName() == NAME_ConsoleVisible;
 }

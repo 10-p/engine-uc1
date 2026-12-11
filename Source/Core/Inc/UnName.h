@@ -22,6 +22,7 @@ enum EFindName
 	FNAME_Find,			// Find a name; return 0 if it doesn't exist.
 	FNAME_Add,			// Find a name or add it if it doesn't exist.
 	FNAME_Intrinsic,	// Find a name or add it intrinsically if it doesn't exist.
+	FNAME_Keep,			// Find a name or add it, and keep it out of the purge of unreferenced names (a cached FName).
 };
 
 /*----------------------------------------------------------------------------

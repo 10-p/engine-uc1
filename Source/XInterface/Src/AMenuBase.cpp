@@ -19,7 +19,8 @@ IMPLEMENT_CLASS(AMenuVirtualKeyboard);
 	Names.
 -----------------------------------------------------------------------------*/
 
-#define MENU_NAME(n) n = FName(TEXT(#n));
+// FNAME_Keep: the cached names survive the purge of names that no loaded object refers to.
+#define MENU_NAME(n) n = FName(TEXT(#n), FNAME_Keep);
 
 FMenuNames::FMenuNames()
 {

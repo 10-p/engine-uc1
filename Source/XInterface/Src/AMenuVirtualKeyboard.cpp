@@ -30,8 +30,8 @@ void AMenuVirtualKeyboard::execUpdateEditBox( FFrame& Stack, RESULT_DECL )
 //
 static INT VirtualKeyFor( AMenuVirtualKeyboard* K, TCHAR C )
 {
-	static FName NAME_OnSpace( TEXT("OnSpace") );
-	static FName NAME_Buttons( TEXT("Buttons") );
+	static FName NAME_OnSpace( TEXT("OnSpace"), FNAME_Keep );
+	static FName NAME_Buttons( TEXT("Buttons"), FNAME_Keep );
 	TCHAR Upper = (C >= 'a' && C <= 'z') ? C - ('a' - 'A') : C;
 	for( INT i=0; i<ARRAY_COUNT(K->Buttons); i++ )
 	{
