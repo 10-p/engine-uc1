@@ -21,6 +21,8 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 
@@ -85,12 +87,17 @@ public class GameActivity extends SDLActivity {
     static File internalRoot(Context ctx) { return new File(ctx.getFilesDir(), "UC1"); }
 
     /**
-     * A dir is a usable game root iff its {@code System/} holds the engine's first package. A file, not
-     * the directory: without All files access a folder elsewhere on shared storage can be listed while
-     * its files cannot be read.
+     * A dir is a usable game root iff the engine's first package in its {@code System/} can be opened. Opened, not
+     * looked up: without All files access a file elsewhere on shared storage is found but cannot be read.
      */
     static boolean hasGameTree(File root) {
-        return root != null && new File(new File(root, "System"), "Core.u").isFile();
+        if (root == null) return false;
+        try {
+            new FileInputStream(new File(new File(root, "System"), "Core.u")).close();
+            return true;
+        } catch (IOException | SecurityException e) {
+            return false;
+        }
     }
 
     static {
