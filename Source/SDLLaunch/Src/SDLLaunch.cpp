@@ -62,7 +62,7 @@ EM_ASYNC_JS(void, ufront_wait_frame, (int onDisplayFrame, double waitMs), {
 
 #if defined(__ANDROID__)
 // Route the engine's stdout/stderr (printf + FOutputDeviceAnsiError) to logcat. Android blocks
-// `setprop log.redirect-stdio` under SELinux, so a pipe + reader thread tags each line "UT2003".
+// `setprop log.redirect-stdio` under SELinux, so a pipe + reader thread tags each line "UC1".
 #include <android/log.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -77,7 +77,7 @@ static void* AndroidStdioLogThread(void*)
         while (n > 0 && (buf[n-1] == '\n' || buf[n-1] == '\r')) n--;
         buf[n] = '\0';
         if (n > 0)
-            __android_log_write(ANDROID_LOG_INFO, "UT2003", buf);
+            __android_log_write(ANDROID_LOG_INFO, "UC1", buf);
     }
     return NULL;
 }
@@ -1091,7 +1091,7 @@ static void ReexecIfPixomaticNeedsAnExecutableHeap( char** argv )
 }
 #endif
 #if defined(__ANDROID__)
-// Android: SDLActivity dlsym's "SDL_main" from libUT2003.so and JNI-calls it. extern "C" +
+// Android: SDLActivity dlsym's "SDL_main" from libUC1.so and JNI-calls it. extern "C" +
 // explicit default visibility guarantees the symbol resolves for dlsym.
 extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
 #else

@@ -1,11 +1,10 @@
-// UT2003 Android process-prep JNI bridge — adapted from UTA (Andiweli/UT99-Android)
+// UC1 Android process-prep JNI bridge — adapted from UTA (Andiweli/UT99-Android)
 // android_bridge.cpp. Tiny, self-contained (JNI + POSIX only; no engine/SDL headers).
 //
 // GameActivity loads this in a static block and calls nativePrepareProcess() BEFORE
 // super.onCreate() (which starts SDL_main), so the basedir env + cwd are in place before
-// the engine's appBaseDir()/appInit() read them. UT2003 reads its ~2.4 GB game tree in
-// place from external storage (no copy), so this only sets env + chdir + ensures the
-// writable subdirs exist.
+// the engine's appBaseDir()/appInit() read them. The engine reads the game folder the launcher
+// chose in place, so this only sets env + chdir + ensures the writable subdirs exist.
 #include <jni.h>
 #include <android/log.h>
 #include <unistd.h>
@@ -15,7 +14,7 @@
 #include <cstdio>
 #include <cstring>
 
-#define LOG_TAG "UT2003Bridge"
+#define LOG_TAG "UC1Bridge"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
@@ -82,8 +81,8 @@ static jboolean prepare_process_common(
 
     bool ok = true;
 
-    // UT2003 runs from <dataRoot>/System; Cache/Save/Logs are writable siblings. The read-only
-    // game tree (Maps/Textures/... ~2.4 GB) already lives under dataRoot and is not touched here.
+    // The game runs from <dataRoot>/System; Cache/Save/Logs are writable siblings. The read-only
+    // game tree (Maps/Textures/...) already lives under dataRoot and is not touched here.
     char systemDir[1024];
     char cacheDir[1024];
     char saveDir[1024];
@@ -120,15 +119,15 @@ static jboolean prepare_process_common(
         ok = false;
     }
 
-    if (::setenv("UT2003_ANDROID_DATA", dataRoot, 1) != 0) {
-        LOGE("setenv(UT2003_ANDROID_DATA) failed: %s", ::strerror(errno));
+    if (::setenv("UC1_ANDROID_DATA", dataRoot, 1) != 0) {
+        LOGE("setenv(UC1_ANDROID_DATA) failed: %s", ::strerror(errno));
         ok = false;
     }
 
     // appBaseDir() (Core/Src/UnUnix.cpp, __ANDROID__ branch) reads this and chdir's to it, so the
     // engine's POSIX fopen layer resolves System/*.ini + ../Maps, ../Textures in place.
-    if (::setenv("UT2003_ANDROID_BASEDIR", systemDir, 1) != 0) {
-        LOGE("setenv(UT2003_ANDROID_BASEDIR) failed: %s", ::strerror(errno));
+    if (::setenv("UC1_ANDROID_BASEDIR", systemDir, 1) != 0) {
+        LOGE("setenv(UC1_ANDROID_BASEDIR) failed: %s", ::strerror(errno));
         ok = false;
     }
 
@@ -147,7 +146,7 @@ static jboolean prepare_process_common(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_ut2003_android_GameActivity_nativePrepareProcess(
+Java_com_uc1_android_GameActivity_nativePrepareProcess(
         JNIEnv* env,
         jclass,
         jstring dataRootString,

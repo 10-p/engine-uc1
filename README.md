@@ -1,7 +1,7 @@
 ## What?
 
 Unreal Tournament 2003 (Unreal Engine 2.5) source with modifications to make it run on modern systems and in the browser.
-Requires assets from a retail UT2003 install (the unpatched 2107 release, the version of this source). Every preset, option and driver: [BUILD.md](BUILD.md).
+Runs Unreal Championship's game files (the Xbox release, cooked to the PC format). Every preset, option and driver: [BUILD.md](BUILD.md).
 
 ## Changes from the original source
 
@@ -68,18 +68,18 @@ needs network access: SDL2, OpenAL Soft, GL4ES and Karma are fetched.
 1. Install [emsdk](https://github.com/emscripten-core/emsdk) 5.0.7 and load it: `./emsdk install 5.0.7 && ./emsdk activate 5.0.7 && source ./emsdk_env.sh`
 2. Build (the link embeds two files from the game's `System/` folder):
    ```
-   cmake --preset wasm-perf -DUE_ASSETS_DIR=<UT2003 folder> && cmake --build --preset wasm-perf -j$(nproc)
+   cmake --preset wasm-perf -DUE_ASSETS_DIR=<UC1 folder> && cmake --build --preset wasm-perf -j$(nproc)
    ```
 3. The result is `build-wasm-perf/Source/SDLLaunch/` (`SDLLaunch.{js,wasm,data}` + `meta.json`). It is not playable on its own: the frontend repository serves it.
 
 ## Running
 
-1. Install the retail UT2003 game files.
-2. Copy the files you built (see each platform above) to `UT2003/System`.
+1. Get the UC1 game folder (Unreal Championship's Xbox files cooked to the PC format).
+2. Copy the files you built (see each platform above) to its `System` folder.
 3. Run `System/uc1-pixo.bin` (Linux) or `System/uc1-pixo.exe` (Windows). Pick a renderer with `-OPENGLRENDERER`, `-GL4ESRENDERER` or `-SOFTWARERENDERER`.
 
 The engine reads the game's folders through the paths in the ini of the `System` folder it runs from; the web link reads two files through `UE_ASSETS_DIR`.
-Headless check: `-SOFTWARERENDERER` under `Xvfb` (also under wine); `System/UT2003.log` should reach `XInterface.UT2MainMenu`.
+Headless check: `-SOFTWARERENDERER` under `Xvfb` (also under wine); `System/UC.log` should reach `MenuOpen: XInterfaceCommon.MenuPreBeginMain`.
 
 ## Credits
 

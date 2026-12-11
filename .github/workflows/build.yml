@@ -472,7 +472,7 @@ jobs:
           set -euo pipefail
           apk=$(ls Android/app/build/outputs/apk/release/*.apk)
           for abi in armeabi-v7a arm64-v8a x86_64; do
-            unzip -l "$apk" | grep -q "lib/$abi/libUT2003.so" || { echo "::error::missing $abi"; exit 1; }
+            unzip -l "$apk" | grep -q "lib/$abi/libUC1.so" || { echo "::error::missing $abi"; exit 1; }
           done
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"

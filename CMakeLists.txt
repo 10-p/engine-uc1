@@ -720,7 +720,7 @@ endif()
 # Output Settings
 #-----------------------------------------------------------------------------
 
-# Android keeps the default "lib" prefix so libSDL2.so / libUT2003.so are named as SDLActivity
+# Android keeps the default "lib" prefix so libSDL2.so / libUC1.so are named as SDLActivity
 # expects ("lib<name>.so"). Everywhere else the prefix is cleared.
 if(NOT ANDROID)
   set(CMAKE_SHARED_LIBRARY_PREFIX "")
@@ -970,9 +970,9 @@ endif()
 
 
 # Android JNI process-prep bridge: a small standalone .so, loaded by GameActivity's static block and
-# called before super.onCreate()/SDL_main, that sets UT2003_ANDROID_BASEDIR and chdir's to the on-storage
+# called before super.onCreate()/SDL_main, that sets UC1_ANDROID_BASEDIR and chdir's to the on-storage
 # System dir so the engine reads the game tree in place.
 if(ANDROID)
-  add_library(ut2003_android_bridge SHARED ${CMAKE_SOURCE_DIR}/Android/app/src/main/cpp/android_bridge.cpp)
-  target_link_libraries(ut2003_android_bridge android log)
+  add_library(uc1_android_bridge SHARED ${CMAKE_SOURCE_DIR}/Android/app/src/main/cpp/android_bridge.cpp)
+  target_link_libraries(uc1_android_bridge android log)
 endif()
