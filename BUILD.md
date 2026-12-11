@@ -175,6 +175,16 @@ the CMake that links it. Three arms:
   offline. It names every private engine symbol: never publish it.
 - Not used: Closure (would mangle the baked JS) and LTO (could drop the `AUTO_INITIALIZE_REGISTRANTS_*`
   constructors that `--whole-archive` keeps).
+- The frontend's debug sibling (its launcher's "Launch debug binary" link and `?debug=1`, served as
+  `SDLLaunch-debug.*`) is another preset's artifact beside the shipping one: `yarn publish-all` builds `wasm`; a local
+  `-O0` one is `wasm-debug`, whose GL4ES stays at `-O2` so that no function goes over V8's 50000 locals:
+
+  ```bash
+  cmake --preset wasm-debug -DUE_ASSETS_DIR=<uc1-assets> && cmake --build --preset wasm-debug -j20
+  # in the frontend: the shipping artifact and the debug one, copied into the serve root
+  yarn build --target uc1 --assets <uc1-assets> --engine-artifact <engine-uc1>/build-wasm-perf/Source/SDLLaunch \
+      --debug-engine-artifact <engine-uc1>/build-wasm-debug/Source/SDLLaunch --out <root>
+  ```
 
 ## Audio
 
