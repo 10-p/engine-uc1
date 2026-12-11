@@ -6,10 +6,12 @@
 	    cache already had the Atari movie), then Atari, skippable only when the cache existed before, chained to
 	    UC Intro, always skippable (StartMovie TU 0x0002fe80 with bChainIntro), then the splash screen
 	    (TU 0x00032b80) while the engine loads; with a valid cache there is no movie and no splash. A PC has no
-	    cache to build: [UC1Movie] BootMovies says which starts play them (Never, the default; FirstRun: until one
-	    boot has played them, the cache's first build; Always: every start), [UC1Movie] BootMoviesPlayed is what the
+	    cache to build: [UC1Movie] BootMovies says which starts play them (FirstRun, the default: until one boot has
+	    played them, the cache's first build; Always: every start; Never), [UC1Movie] BootMoviesPlayed is what the
 	    cache's existence was;
 	  - the end video (PLAYENDVIDEO): UCEnd, skippable, then the splash screen;
+	  - UC Intro's pictures carry two short grey bars in rows 1 and 2 (the disc's ucintro.wmv), not picture, which a
+	    TV's overscan hid: its top rows draw black;
 	  - the pads during a movie (TU 0x0002fa20): a skippable movie ends on a new press of Start or Back, of an
 	    analog button (A, B, X, Y, Black, White, the triggers) or of both thumbsticks at once on any pad (the disc,
 	    TitleUpdate=False: Start, Back or either thumbstick); both thumbsticks at once, skippable or not, turn on
@@ -54,7 +56,8 @@ public:
 
 	FUC1Screen() : Texture(NULL), Width(0), Height(0) {}
 
-	void Set( const BYTE* BGRA, INT W, INT H )
+	// BlankRows: the picture's top rows that draw black.
+	void Set( const BYTE* BGRA, INT W, INT H, INT BlankRows=0 )
 	{
 		guard(FUC1Screen::Set);
 		INT USize = 1 << appCeilLogTwo( W + 1 ), VSize = 1 << appCeilLogTwo( H + 1 );
@@ -82,6 +85,13 @@ public:
 			appMemcpy( Dest + y * Pitch + W * 4, BGRA + y * W * 4 + (W - 1) * 4, 4 );
 		}
 		appMemcpy( Dest + H * Pitch, Dest + (H - 1) * Pitch, (W + 1) * 4 );
+		for( INT y=0; y<Min( BlankRows, H ); y++ )
+			for( INT x=0; x<=W; x++ )
+			{
+				BYTE* P = Dest + y * Pitch + x * 4;
+				P[0] = P[1] = P[2] = 0;
+				P[3] = 255;
+			}
 		Texture->bRealtimeChanged = 1;
 		unguard;
 	}
@@ -236,6 +246,13 @@ static UBOOL FindMovie( const TCHAR* Name, FString& Out )
 	return 0;
 }
 
+// The top rows of a movie's pictures that are not picture and that a TV's overscan hid: UC Intro's carry two short
+// grey bars in rows 1 and 2 (row 0 is black).
+static INT HiddenTopRows( const TCHAR* Name )
+{
+	return appStricmp( Name, TEXT("UCIntro") ) == 0 ? 3 : 0;
+}
+
 // Whether this run shows boot screens and movies at all: a client drawing on a real render device, not a replay.
 UBOOL FUC1MoviePlayback::CanShow( UViewport* Viewport )
 {
@@ -341,8 +358,11 @@ EMovieEnd FUC1MoviePlayback::PlayMovie( UViewport* Viewport, const TCHAR* Name, 
 		debugf( NAME_Log, TEXT("UC1Movie: cannot play %s"), *File );
 		return MOVIE_Missing;
 	}
+	INT BlankRows = HiddenTopRows( Name );
 	debugf( NAME_Log, TEXT("UC1Movie: playing %s (%s), viewport %ix%i, %s"), *File, Player.GetDescription(),
 		Viewport->SizeX, Viewport->SizeY, bSkippable ? TEXT("skippable") : TEXT("not skippable") );
+	if( BlankRows )
+		debugf( NAME_Log, TEXT("UC1Movie: %s: its top %i rows, not picture, draw black"), Name, BlankRows );
 
 	// The Xbox cleared the screen before the first picture (TU 0x0002fe9e).
 	Screen.Width = Screen.Height = 0;
@@ -388,7 +408,7 @@ EMovieEnd FUC1MoviePlayback::PlayMovie( UViewport* Viewport, const TCHAR* Name, 
 			break;
 		if( Player.GetFrame() >= 0 && (bNew || Last - LastDraw >= 0.25) )
 		{
-			Screen.Set( Player.GetBGRA(), Player.GetWidth(), Player.GetHeight() );
+			Screen.Set( Player.GetBGRA(), Player.GetWidth(), Player.GetHeight(), BlankRows );
 			Screen.Draw( Viewport );
 			LastDraw = Last;
 			Pictures++;
@@ -493,7 +513,7 @@ void FUC1MoviePlayback::Boot( UViewport* Viewport )
 		return;
 	FString Mode;
 	if( !GConfig->GetString( TEXT("UC1Movie"), TEXT("BootMovies"), Mode ) || !Mode.Len() )
-		Mode = TEXT("Never");
+		Mode = TEXT("FirstRun");
 	UBOOL bPlayed = 0;
 	GConfig->GetBool( TEXT("UC1Movie"), TEXT("BootMoviesPlayed"), bPlayed );
 	UBOOL bBoot = appStricmp( *Mode, TEXT("Always") ) == 0 || (appStricmp( *Mode, TEXT("FirstRun") ) == 0 && !bPlayed);
