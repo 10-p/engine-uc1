@@ -490,12 +490,15 @@ void USDL2Client::UpdateViewportPads( USDL2Viewport* Viewport, FLOAT DeltaSecond
 
 //
 // Whether the lost-controller menu is for this viewport now: always for a pad-only player; for the first viewport's
-// player, who also has the keyboard and the mouse, while the pad was the device last used.
+// player, who also has the keyboard and the mouse, while the pad was the device last used (never with
+// PadsStartAtPlayerTwo, where that player is the keyboard's alone).
 //
 static UBOOL LostControllerApplies( USDL2Client* Client, UViewport* Viewport )
 {
     if( Client->Viewports.Num() && Viewport != Client->Viewports(0) )
         return 1;
+    if( Client->PadsStartAtPlayerTwo )
+        return 0;
     return Client->LastPadTime > 0.0 && Client->LastPadTime >= Client->LastKeyboardTime;
 }
 
