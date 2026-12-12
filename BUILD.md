@@ -366,7 +366,8 @@ the first two replacements off.
   (`DefUser.ini` binds them to the pad's commands) and the menus through UC1's console; in a menu the keys of
   `[SDL2Drv.MenuPadKeys]` are pad buttons, and Enter and Space are A (`MenuPadKeys`). In play the mouse is the right stick (`MouseLook`): with
   `MouseLinear` (on by default) each count turns the view `MouseDegreesPerCount` degrees at the default field of
-  view, up to the pad's fastest turn, through the player's own look curve and the stick's binding; without it the
+  view at any speed, past the pad's fastest turn too, through the player's own look curve and the stick's binding
+  (the value goes past the stick's full tilt); without it the
   mouse's speed tilts the stick, fully at `MouseStickCounts` counts a second. `MouseSmoothing` averages the mouse's
   rate over that many seconds.
 - Split screen: a split-screen player's viewport is a rectangle of the window (`Source/SDL2Drv/Src/SDL2Split.cpp`),

@@ -66,7 +66,7 @@ class USDL2Client : public UClient, public FNotifyHook
     BITFIELD            PadsStartAtPlayerTwo; // pads take ports 1-3: port 0 is the keyboard's player, a pad's Start joins
     BITFIELD            LogInput;           // an SDL2Input log line for every pad event
     BITFIELD            MouseLook;          // in play the mouse is the first player's right stick (IK_JoyU/IK_JoyV)
-    BITFIELD            MouseLinear;        // the mouse's speed is the view's turn rate, up to the pad's fastest
+    BITFIELD            MouseLinear;        // the mouse's speed is the view's turn rate, at any speed
     FLOAT               MouseDegreesPerCount; // MouseLinear: degrees of turn per mouse count at the default view
     FLOAT               MouseStickCounts;   // without MouseLinear: mouse counts a second that tilt the stick fully
     FLOAT               MouseSmoothing;     // seconds the mouse's rate is averaged over (0: none)

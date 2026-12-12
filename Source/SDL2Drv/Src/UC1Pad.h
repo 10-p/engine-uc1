@@ -137,7 +137,7 @@ bool UC1RumbleUpdate( FUC1Pad& Pad, float DeltaSeconds, bool Off );
 //
 // The mouse as the right stick (a PC addition): the stick value that, through a binding "Axis <a> SpeedBase=SpeedBase
 // DeadZone=DeadZone" and XBoxPlayerInput.Remap(a, Scale, Exponent, RateMax), turns the view at Rate (in Remap's
-// output units), capped at RateMax. Its sign is Rate's.
+// output units). Past RateMax it goes beyond the stick's full tilt, along the same curve. Its sign is Rate's.
 //
 float UC1MouseStickValue( float Rate, float Scale, float Exponent, float RateMax, float SpeedBase, float DeadZone );
 // XBoxPlayerInput.Remap: the turn rate a binding's axis value gives (Engine/XBoxPlayerInput.uc).
