@@ -1381,6 +1381,7 @@ static INT    GAutoFovUi       = 1;
 static FLOAT  GAutoFovUiScale  = 1.0f;
 static FLOAT  GAutoFovUiLastLog = -1.0f;
 static INT    GAutoFovUiFit    = 1;
+static UBOOL  GAutoFovSplitClamp = 1;
 
 static void ufrontParseAutoFov()
 {
@@ -1403,6 +1404,7 @@ static void ufrontParseAutoFov()
 	INT   Fit  = GAutoFovUiFit;
 	GConfig->GetInt  ( TEXT("ufront.AutoFOV"), TEXT("UIFit"),           Fit  );
 	GAutoFovUiFit   = Clamp( Fit, 0, 1 );
+	GConfig->GetBool ( TEXT("ufront.AutoFOV"), TEXT("SplitClampToFullScreen"), GAutoFovSplitClamp );
 
 	// No command-line switches: per launch (the E2E drives AutoFOV both ways off one build), use the
 	// generic config switch
@@ -1415,8 +1417,8 @@ static void ufrontParseAutoFov()
 	GAutoFovUiScale = Clamp( UiSc, 0.1f, 4.0f );
 
 	if( GUfrontLog )
-		debugf( NAME_Log, TEXT("[AutoFOV] mode=%i referenceAspect=%f weaponScale=%f ui=%i uiScale=%f uiFit=%i"),
-			GAutoFovMode, GAutoFovRef, GAutoFovWeapon, GAutoFovUi, GAutoFovUiScale, GAutoFovUiFit );
+		debugf( NAME_Log, TEXT("[AutoFOV] mode=%i referenceAspect=%f weaponScale=%f ui=%i uiScale=%f uiFit=%i splitClampToFullScreen=%i"),
+			GAutoFovMode, GAutoFovRef, GAutoFovWeapon, GAutoFovUi, GAutoFovUiScale, GAutoFovUiFit, GAutoFovSplitClamp );
 	unguard;
 }
 
@@ -1452,19 +1454,71 @@ ENGINE_API FLOAT ufrontEffectiveFov( FLOAT BaseFov, INT SizeX, INT SizeY, UBOOL 
 	unguard;
 }
 
-// A split-screen player's rectangle is corrected for the window's size: every player sees the field of view the whole
-// screen would, as UC1 keeps the FOV in split screen.
 ENGINE_API void ufrontAutoFovSize( UViewport* Viewport, INT& SizeX, INT& SizeY )
 {
-	SizeX = Viewport->SizeX;
-	SizeY = Viewport->SizeY;
+	guard(ufrontAutoFovSize);
+	if( !GAutoFovParsed )
+		ufrontParseAutoFov();
+	SizeX = Viewport->bUiFit ? Viewport->UiFullSizeX : Viewport->SizeX;
+	SizeY = Viewport->bUiFit ? Viewport->UiFullSizeY : Viewport->SizeY;
 	INT FrameX = 0, FrameY = 0;
 	Viewport->GetFrameSize( FrameX, FrameY );
-	if( FrameX > 0 && FrameY > 0 && (FrameX != SizeX || FrameY != SizeY) )
-	{
-		SizeX = FrameX;
-		SizeY = FrameY;
-	}
+	// A rectangle wider than the window takes the window's aspect at its own height.
+	if( GAutoFovSplitClamp && SizeX > 0 && SizeY > 0 && FrameX > 0 && FrameY > 0
+	&&	(DOUBLE)SizeX * FrameY > (DOUBLE)FrameX * SizeY )
+		SizeX = Max( 1, appRound( (FLOAT)( (DOUBLE)SizeY * FrameX / FrameY ) ) );
+	unguard;
+}
+
+ENGINE_API FLOAT ufrontProjectionAspect( UViewport* Viewport, INT Width, INT Height )
+{
+	guard(ufrontProjectionAspect);
+	if( !GAutoFovParsed )
+		ufrontParseAutoFov();
+	FLOAT Aspect = Height > 0 ? (FLOAT)Width / (FLOAT)Height : 1.f;
+	if( GAutoFovMode != AUTOFOV_Off )
+		return Aspect;
+	INT FrameX = 0, FrameY = 0;
+	Viewport->GetFrameSize( FrameX, FrameY );
+	if( FrameX != Viewport->SizeX || FrameY != Viewport->SizeY )
+		Aspect = Clamp( Aspect, 1.f, 2.f );
+	return Aspect;
+	unguard;
+}
+
+ENGINE_API void ufrontLogShownFov( UViewport* Viewport, FLOAT Fov, FLOAT BaseFov )
+{
+	guard(ufrontLogShownFov);
+	if( !GUfrontLog || !Viewport || Viewport->bUiFit || Viewport->SizeX <= 0 || Viewport->SizeY <= 0 )
+		return;
+	struct FShownEntry { UViewport* V; INT X, Y, W, H, UX, UY, UW, UH; FLOAT Fov; };
+	static FShownEntry Last[8];
+	INT UX, UY, UW, UH;
+	ufrontUiFitRect( Viewport, UX, UY, UW, UH );
+	UX += Viewport->OriginX;
+	UY += Viewport->OriginY;
+	FShownEntry* E = NULL;
+	for( INT i=0; i<ARRAY_COUNT(Last) && !E; i++ )
+		if( Last[i].V == Viewport )
+			E = &Last[i];
+	for( INT i=0; i<ARRAY_COUNT(Last) && !E; i++ )
+		if( !Last[i].V )
+			E = &Last[i];
+	if( !E )
+		E = &Last[0];
+	if( E->V == Viewport && E->X == Viewport->OriginX && E->Y == Viewport->OriginY && E->W == Viewport->SizeX && E->H == Viewport->SizeY
+	&&	E->UX == UX && E->UY == UY && E->UW == UW && E->UH == UH && Abs( E->Fov - Fov ) <= 0.5f )
+		return;
+	E->V = Viewport; E->X = Viewport->OriginX; E->Y = Viewport->OriginY; E->W = Viewport->SizeX; E->H = Viewport->SizeY;
+	E->UX = UX; E->UY = UY; E->UW = UW; E->UH = UH; E->Fov = Fov;
+	// FCameraSceneNode::UpdateMatrices: the edge of the view is tan(Fov/2) across and tan(Fov/2)/Aspect up.
+	DOUBLE T = appTan( Clamp( Fov, 1.0f, 170.0f ) * PI / 360.0 );
+	FLOAT Aspect = ufrontProjectionAspect( Viewport, Viewport->SizeX, Viewport->SizeY );
+	UClient* Client = Viewport->GetOuterUClient();
+	debugf( NAME_Log, TEXT("[AutoFOV] shown viewport=%i rect=%i,%i %ix%i base=%f effective=%f horizontal=%f vertical=%f ui=%i,%i %ix%i"),
+		Client ? Client->Viewports.FindItemIndex( Viewport ) : -1, Viewport->OriginX, Viewport->OriginY, Viewport->SizeX, Viewport->SizeY,
+		BaseFov, Fov, (FLOAT)( 2.0 * appAtan( T ) * 180.0 / PI ), (FLOAT)( 2.0 * appAtan( T / Aspect ) * 180.0 / PI ), UX, UY, UW, UH );
+	unguard;
 }
 
 ENGINE_API FLOAT ufrontWeaponFov( FLOAT BaseFov, FLOAT EffectiveFov )
@@ -1532,18 +1586,17 @@ ENGINE_API UBOOL ufrontUiFitRect( UViewport* Viewport, INT& X, INT& Y, INT& W, I
 	if( !GAutoFovUiFit || !GIsOpenGL || FX <= 0 || FY <= 0 || W <= 0 || H <= 0 )
 		return 0;
 
-	// The largest centred 4:3 rectangle of the frame, and this viewport's rectangle scaled into it.
+	// The largest centred 4:3 rectangle of the frame; the viewport's share of its size, centred in the viewport.
 	FLOAT FW = Min( (FLOAT)FX, FY * 4.f / 3.f ), FH = Min( (FLOAT)FY, FX * 3.f / 4.f );
-	FLOAT SX = FW / FX, SY = FH / FY;
-	FLOAT OX = ( FX - FW ) * 0.5f, OY = ( FY - FH ) * 0.5f;
-	INT X1 = appRound( OX + Viewport->OriginX * SX ), X2 = appRound( OX + ( Viewport->OriginX + Viewport->SizeX ) * SX );
-	INT Y1 = appRound( OY + Viewport->OriginY * SY ), Y2 = appRound( OY + ( Viewport->OriginY + Viewport->SizeY ) * SY );
+	FLOAT UW = Viewport->SizeX * FW / FX, UH = Viewport->SizeY * FH / FY;
+	INT X1 = appRound( ( Viewport->SizeX - UW ) * 0.5f ), X2 = appRound( ( Viewport->SizeX + UW ) * 0.5f );
+	INT Y1 = appRound( ( Viewport->SizeY - UH ) * 0.5f ), Y2 = appRound( ( Viewport->SizeY + UH ) * 0.5f );
 	if( FrameW ) *FrameW = appRound( FW );
 	if( FrameH ) *FrameH = appRound( FH );
 	if( X2 - X1 <= 0 || Y2 - Y1 <= 0 )
 		return 0;
-	X = X1 - Viewport->OriginX;
-	Y = Y1 - Viewport->OriginY;
+	X = X1;
+	Y = Y1;
 	W = X2 - X1;
 	H = Y2 - Y1;
 	return X != 0 || Y != 0 || W != Viewport->SizeX || H != Viewport->SizeY;
@@ -1696,12 +1749,8 @@ void FCameraSceneNode::UpdateMatrices()
 	{
 		FLOAT FOV = ViewFOV * PI / 360.0f;
 		FLOAT Aspect = (FLOAT) RenderTarget->GetWidth() / RenderTarget->GetHeight();
-		// A split-screen player's rectangle keeps UC1's projection, whose aspect counts between 1 and 2: the strips
-		// of two players show more of the view's height than square pixels would (TU 0x0014e5a0).
-		INT FrameX = 0, FrameY = 0;
-		Viewport->GetFrameSize( FrameX, FrameY );
-		if( RenderTarget == &Viewport->RenderTarget && (FrameX != Viewport->SizeX || FrameY != Viewport->SizeY) )
-			Aspect = Clamp( Aspect, 1.f, 2.f );
+		if( RenderTarget == &Viewport->RenderTarget )
+			Aspect = ufrontProjectionAspect( Viewport, RenderTarget->GetWidth(), RenderTarget->GetHeight() );
 		CameraToScreen = FPerspectiveMatrix(
 								FOV,
 								FOV,

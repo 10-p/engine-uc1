@@ -93,8 +93,8 @@ ENGINE_API UBOOL UfrontFrameTraceExec( const TCHAR* Cmd, FOutputDevice& Ar )
 }
 
 //
-// A world point in the viewport's pixels, as FCameraSceneNode::UpdateMatrices projects it for a player viewport (a
-// split-screen player's rectangle, smaller than its frame, keeps an aspect between 1 and 2).
+// A world point in the viewport's pixels, as FCameraSceneNode::UpdateMatrices projects it for a player viewport (with
+// the projection's aspect, ufrontProjectionAspect).
 //
 static UBOOL ProjectToViewport( UViewport* Viewport, const FVector& CamLoc, const FRotator& CamRot, FLOAT Fov, const FVector& P, FLOAT& OutX, FLOAT& OutY )
 {
@@ -107,11 +107,7 @@ static UBOOL ProjectToViewport( UViewport* Viewport, const FVector& CamLoc, cons
 	if( Fwd < 1.f || Viewport->SizeX <= 0 || Viewport->SizeY <= 0 )
 		return 0;
 	FLOAT	Tan		= appTan( Fov * PI / 360.f );
-	FLOAT	Aspect	= (FLOAT)Viewport->SizeX / (FLOAT)Viewport->SizeY;
-	INT		FrameX = 0, FrameY = 0;
-	Viewport->GetFrameSize( FrameX, FrameY );
-	if( FrameX != Viewport->SizeX || FrameY != Viewport->SizeY )
-		Aspect = Clamp( Aspect, 1.f, 2.f );
+	FLOAT	Aspect	= ufrontProjectionAspect( Viewport, Viewport->SizeX, Viewport->SizeY );
 	OutX = 0.5f * Viewport->SizeX * (1.f + Right / (Fwd * Tan));
 	OutY = 0.5f * Viewport->SizeY * (1.f - Up * Aspect / (Fwd * Tan));
 	return 1;

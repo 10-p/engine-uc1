@@ -312,10 +312,16 @@ the first two replacements off.
   filter), the EAX room-effect line, and UC1ALAudio's `DevSound: UC1Audio:` lines (each cue request with
   `CueLog=True`, each wave bank registered, each zone reverb, the decoded-wave cache's evictions and the sound summary
   at exit). Status lines, warnings, errors and command answers are logged either way.
-- `[ufront.AutoFOV]` (`AutoFOV`, `ReferenceAspect`, `WeaponScale`, `AutoFOVUI`, `UIScale`, `UIFit`): aspect-correct
-  field of view, HUD scale, and menus and HUD in a centred 4:3 rectangle of the window (the `Default.ini` sets
-  document the keys). The actors' cull distances, mesh LOD and the shadow fade keep the distances of the
-  uncorrected field of view: a wider window culls at the distances a 4:3 one does.
+- `[ufront.AutoFOV]` (`AutoFOV`, `ReferenceAspect`, `WeaponScale`, `AutoFOVUI`, `UIScale`, `UIFit`,
+  `SplitClampToFullScreen`): aspect-correct field of view, HUD scale, and menus and HUD in a centred 4:3 rectangle of
+  the window (the `Default.ini` sets document the keys). The actors' cull distances, mesh LOD and the shadow fade keep
+  the distances of the uncorrected field of view: a wider window culls at the distances a 4:3 one does. In split
+  screen each player's view is corrected for its own rectangle and drawn with square pixels; a rectangle wider than
+  the window (two players' strips, three players' top strip) is corrected for the window's aspect
+  (`SplitClampToFullScreen=True`), so its horizontal field of view is the full window's. Each player's HUD and menus
+  take its share of the 4:3 rectangle's size, centred in its view. With `-UFRONTLOG` each viewport has an
+  `[AutoFOV] shown viewport=<i> rect=X,Y WxH base=B effective=E horizontal=H vertical=V ui=X,Y WxH` line whenever
+  one of them changes. `AutoFOV=0` keeps UC1's own split projection (its aspect between 1 and 2).
 - `[ufront.Shadows]` `CullDistance` / `FadeExponent`: the pawn-shadow range and fall-off (retail 1200 / 2.0; the
   native, web and Android inis ship 4800).
 - `[Engine.Engine] FrameRateCap=<fps>`: caps a game with no tick rate of its own.
