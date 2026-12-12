@@ -260,17 +260,21 @@ float UC1AxisValue( float Speed, float SpeedBase, float DeadZone )
                        : -SpeedBase * (-Speed - DeadZone) / (1.f - DeadZone);
 }
 
-// The deflection x in 0..1 whose share of the fastest turn is Share: (Scale * x + x^Exponent) / (1 + Scale) = Share.
+// The deflection x >= 0 whose share of the fastest turn is Share: (Scale * x + x^Exponent) / (1 + Scale) = Share. A
+// share past 1 gives a deflection past the stick's full tilt.
 static double RemapInverse( double Share, double Scale, double Exponent )
 {
     if( Share <= 0.0 )
         return 0.0;
-    if( Share >= 1.0 )
-        return 1.0;
     if( Exponent <= 0.0 || Scale < 0.0 )
         return Share;
     double Lo = 0.0, Hi = 1.0;
-    for( int i = 0; i < 48; i++ )
+    for( int i = 0; i < 64 && (Scale * Hi + pow( Hi, Exponent )) / (1.0 + Scale) < Share; i++ )
+    {
+        Lo = Hi;
+        Hi *= 2.0;
+    }
+    for( int i = 0; i < 60; i++ )
     {
         const double X = 0.5 * (Lo + Hi);
         if( (Scale * X + pow( X, Exponent )) / (1.0 + Scale) < Share )
@@ -288,7 +292,7 @@ float UC1MouseStickValue( float Rate, float Scale, float Exponent, float RateMax
     const double X = RemapInverse( fabs( (double)Rate ) / RateMax, Scale, Exponent );
     if( X <= 0.0 )
         return 0.f;
-    // The binding adds SpeedBase * (|v| - DeadZone) / (1 - DeadZone); Remap divides by 32768.
+    // The binding adds SpeedBase * (|v| - DeadZone) / (1 - DeadZone), with no clamp; Remap divides by 32768.
     const float Value = (float)(DeadZone + (1.0 - DeadZone) * X * 32768.0 / SpeedBase);
     return Rate < 0.f ? -Value : Value;
 }

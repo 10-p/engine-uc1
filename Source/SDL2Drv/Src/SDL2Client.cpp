@@ -100,7 +100,7 @@ void USDL2Client::StaticConstructor()
     LogInput                = 0;
     MouseLook               = 1;
     MouseLinear             = 1;
-    MouseDegreesPerCount    = 0.06f;
+    MouseDegreesPerCount    = 0.08f;
     MouseStickCounts        = 3000.f;
     MouseSmoothing          = 0.f;
     MenuPadKeys             = 1;

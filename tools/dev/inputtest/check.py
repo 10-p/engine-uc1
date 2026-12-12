@@ -176,9 +176,10 @@ def remap(v, scale, exp, ratemax):
 
 def mouse(p):
     # The shipped look curve ([Engine.XBoxPlayerInput] HScale 0, HExponent 1, HLookRateMax 1500, V* 0/1/750), the
-    # default view (DefaultFOV 85) and MouseDegreesPerCount 0.06: Remap(axis) = rate * 0.06 * 65536/360 / (0.32 * 85).
-    k = 0.06 * 65536 / 360 / (0.32 * 85)
-    for part, axis, curve, counts in (('slow', 'aBaseX', (0, 1, 1500), 3), ('up', 'aBaseZ', (0, 1, 750), 6)):
+    # default view (DefaultFOV 85) and MouseDegreesPerCount 0.08: Remap(axis) = rate * 0.08 * 65536/360 / (0.32 * 85).
+    k = 0.08 * 65536 / 360 / (0.32 * 85)
+    for part, axis, curve, counts in (('slow', 'aBaseX', (0, 1, 1500), 3), ('fast', 'aBaseX', (0, 1, 1500), 400),
+                                      ('up', 'aBaseZ', (0, 1, 750), 6)):
         lines = p.get(part, [])
         rows = []
         for l in lines:
@@ -187,14 +188,14 @@ def mouse(p):
                 rows.append((float(m.group(1)), float(m.group(2))))
         ok = bool(rows)
         for dt, a in rows:
-            want = min(counts / dt * k, curve[2])
+            want = counts / dt * k
             got = remap(a, *curve)
             ok = ok and abs(got - want) <= 0.01 * want + 0.5
-        check(ok, 'mouse %s: the turn rate is the mouse rate times MouseDegreesPerCount, up to the fastest' % part,
-              str([(round(dt, 4), round(remap(a, *curve), 2), round(min(counts / dt * k, curve[2]), 2)) for dt, a in rows[:3]]))
+        check(ok, 'mouse %s: the turn rate is the mouse rate times MouseDegreesPerCount, with no cap' % part,
+              str([(round(dt, 4), round(remap(a, *curve), 2), round(counts / dt * k, 2)) for dt, a in rows[:3]]))
     fast = [float(re.search(r'aBaseX=(\S+)', l).group(1)) for l in p.get('fast', []) if l.startswith('axes vp=0')]
     fast = [a for a in fast if a]
-    check(bool(fast) and all(abs(a - 32768) < 0.5 for a in fast), "mouse fast: capped at the stick's full tilt", str(fast[:3]))
+    check(bool(fast) and all(a > 32768 for a in fast), "mouse fast: past the stick's full tilt", str(fast[:3]))
 
 
 def rumble(p):

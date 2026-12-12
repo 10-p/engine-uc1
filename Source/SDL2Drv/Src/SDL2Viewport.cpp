@@ -1690,9 +1690,10 @@ static UBOOL StickBinding( UInput* Input, EInputKey Key, FString& AxisName, FLOA
 //
 // In play the mouse is the first player's right stick: its motion since the last update, as a rate, becomes the
 // IK_JoyU / IK_JoyV values the pad's stick would send, through the same bindings. With MouseLinear the value is the
-// one XBoxPlayerInput turns into exactly MouseDegreesPerCount degrees a count (at the default field of view), up to
-// the pad's fastest turn: Remap inverted with the player's own curve (HScale, HExponent, HLookRateMax; V for the
-// pitch) and the binding's dead zone. Without it the rate tilts the stick linearly, full at MouseStickCounts a second.
+// one XBoxPlayerInput turns into exactly MouseDegreesPerCount degrees a count (at the default field of view) at any
+// speed, past the pad's fastest turn too: Remap inverted with the player's own curve (HScale, HExponent, HLookRateMax;
+// V for the pitch) and the binding's dead zone. Without it the rate tilts the stick linearly, full at MouseStickCounts
+// a second.
 //
 void USDL2Viewport::UpdateMouseStick( FLOAT DeltaSeconds )
 {

@@ -483,8 +483,20 @@ static void TestMouse()
         Check( fabsf( Got - Rates[i] ) < 0.01f * fabsf( Rates[i] ) + 0.01f, "mouse: the stick value turns at the rate asked",
             Format( "rate %.3f value %.6f turns %.3f", Rates[i], V, Got ) );
     }
-    const float Fast = UC1MouseStickValue( 5000.f, 0.5f, 4.f, 1500.f, 32768.f, 0.4f );
-    Check( fabsf( Fast - 1.f ) < 1e-6f, "mouse: capped at the stick's full tilt", Format( "%.6f", Fast ) );
+    // Past the stick's fastest turn the value goes past its full tilt, and still turns at the rate asked: no cap.
+    const float Fast[] = { 1500.f, 1501.f, 5000.f, 40000.f, -250000.f };
+    for( size_t i = 0; i < sizeof(Fast) / sizeof(Fast[0]); i++ )
+    {
+        const float V = UC1MouseStickValue( Fast[i], 0.5f, 4.f, 1500.f, 32768.f, 0.4f );
+        const float Got = UC1Remap( UC1AxisValue( V, 32768.f, 0.4f ), 0.5f, 4.f, 1500.f );
+        Check( fabsf( Got - Fast[i] ) < 1e-4f * fabsf( Fast[i] ) && (fabsf( Fast[i] ) <= 1500.f || fabsf( V ) > 1.f),
+            "mouse: past the fastest turn, the stick value turns at the rate asked", Format( "rate %.1f value %.6f turns %.3f",
+            Fast[i], V, Got ) );
+        const float Lin = UC1MouseStickValue( Fast[i], 0.f, 1.f, 1500.f, 32768.f, 0.4f );
+        const float GotLin = UC1Remap( UC1AxisValue( Lin, 32768.f, 0.4f ), 0.f, 1.f, 1500.f );
+        Check( fabsf( GotLin - Fast[i] ) < 1e-4f * fabsf( Fast[i] ), "mouse: the Linear preset has no cap either",
+            Format( "rate %.1f value %.6f turns %.3f", Fast[i], Lin, GotLin ) );
+    }
     Check( UC1MouseStickValue( 0.f, 0.5f, 4.f, 1500.f, 32768.f, 0.4f ) == 0.f, "mouse: no motion, no tilt" );
     const float Linear = UC1MouseStickValue( 375.f, 0.f, 1.f, 750.f, 32768.f, 0.4f );
     Check( fabsf( Linear - 0.7f ) < 1e-5f, "mouse: the Linear preset at half rate is half past the dead zone", Format( "%.6f", Linear ) );
