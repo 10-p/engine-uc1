@@ -176,8 +176,8 @@ def remap(v, scale, exp, ratemax):
 
 def mouse(p):
     # The shipped look curve ([Engine.XBoxPlayerInput] HScale 0, HExponent 1, HLookRateMax 1500, V* 0/1/750), the
-    # default view (DefaultFOV 85) and MouseDegreesPerCount 0.06: Remap(axis) = rate * 0.06 * 65536/360 / (0.32 * 85).
-    k = 0.06 * 65536 / 360 / (0.32 * 85)
+    # default view (DefaultFOV 85) and MouseDegreesPerCount 0.08: Remap(axis) = rate * 0.08 * 65536/360 / (0.32 * 85).
+    k = 0.08 * 65536 / 360 / (0.32 * 85)
     for part, axis, curve, counts in (('slow', 'aBaseX', (0, 1, 1500), 3), ('fast', 'aBaseX', (0, 1, 1500), 400),
                                       ('up', 'aBaseZ', (0, 1, 750), 6)):
         lines = p.get(part, [])
