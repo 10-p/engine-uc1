@@ -17,7 +17,9 @@
       exec <console command>                    run on the first viewport
       rumble <port> <effect>                    the pad rumble table's effect on a port
       rumblestop <port>                         stops a port's rumble
-      viewports <tag>                           one "SDL2Input: vp <tag> ..." line per viewport (rectangle, pad, state)
+      viewports <tag>                           a "SDL2Input: vps <tag> ..." line (count, window, the level's
+                                                MaxViewports), then one "SDL2Input: vp <tag> ..." line per viewport
+                                                (rectangle, pad, state)
       watch <ticks> <tag>                       one "SDL2Input: watch <tag> <i> ..." line per client tick (view, pawn)
       log <text>                                a marker line
     Every player tick also logs the player's input axes after the input update ("SDL2Input: axes ..."), when any is

@@ -4,6 +4,7 @@
 The scenario's "log mark <name>" lines split the log; each check reads the SDL2Input lines of one part. Prints one
 line per check and exits 1 when one fails.
 """
+import math
 import re
 import sys
 
@@ -116,6 +117,55 @@ def split(p):
     check(answers[:2] == ['FALSE', 'TRUE'], 'XCLIENT CONTROLLER_CONNECTED: FALSE without the pad, TRUE with it', str(answers))
 
 
+def split_layout(n, w, h):
+    """UC1's rectangles of n players (TU 0x00028960), in the order of their pads: (x, y, w, h)."""
+    hw, hh = w // 2, h // 2
+    if n == 2:
+        return [(0, 0, w, hh), (0, hh, w, h - hh)]
+    if n == 3:
+        return [(0, 0, w, hh), (0, hh, hw, h - hh), (hw, hh, w - hw, h - hh)]
+    return [(0, 0, hw, hh), (0, hh, hw, h - hh), (hw, hh, w - hw, h - hh), (hw, 0, w - hw, hh)]
+
+
+SHOWN = re.compile(r'\[AutoFOV\] shown viewport=(\d+) rect=(\d+),(\d+) (\d+)x(\d+) base=(\S+) effective=(\S+) '
+                   r'horizontal=(\S+) vertical=(\S+) ui=(\d+),(\d+) (\d+)x(\d+)')
+
+
+def split4(p):
+    for tag, n in (('two', 2), ('three', 3), ('four', 4)):
+        lines = p.get(tag, [])
+        vps, frame = viewports(lines, tag)
+        mv = [re.search(r'maxviewports=(-?\d+)', l) for l in lines if l.startswith('vps %s ' % tag)]
+        check(mv[:1] and mv[0] and mv[0].group(1) == '4', '%s players: the level takes four (MaxViewports)' % n,
+              str([m.group(0) for m in mv if m]))
+        check(len(vps) == n and frame is not None, '%s players: %s viewports' % (n, n), str(vps))
+        if len(vps) == n and frame:
+            want = split_layout(n, *frame)
+            got = [vps[i][3:] for i in range(n)]
+            check(got == want, '%s players: UC1\'s layout by pad' % n, str(got))
+    log = open(sys.argv[2], errors='replace').read()
+    seg = log[:log.find('log mark end')]
+    shown = {}
+    for m in SHOWN.finditer(seg):
+        shown[int(m.group(1))] = [float(x) for x in m.groups()[1:]]
+    vps, frame = viewports(p.get('four', []), 'four')
+    check(len(shown) >= 4 and frame is not None, 'four players: a shown line per view (-UFRONTLOG)', str(sorted(shown)))
+    if len(shown) < 4 or not frame:
+        return
+    w, h = frame
+    fw, fh = min(w, h * 4 / 3), min(h, w * 3 / 4)
+    for i in range(4):
+        x, y, vw, vh, base, eff, hor, ver, ux, uy, uw, uh = shown[i]
+        t = math.tan(math.radians(hor / 2)) / math.tan(math.radians(ver / 2))
+        check(abs(t / (vw / vh) - 1) < 0.01, 'view %d: square pixels' % (i + 1), '%.3f vs %.3f' % (t, vw / vh))
+        full = max(base, math.degrees(2 * math.atan(math.tan(math.radians(base / 2)) * (w / h) / (4 / 3))))
+        check(abs(hor - full) < 0.5, "view %d: the window's horizontal FOV" % (i + 1), '%.2f vs %.2f' % (hor, full))
+        centred = abs((ux - x) - (x + vw - ux - uw)) <= 1 and abs((uy - y) - (y + vh - uy - uh)) <= 1
+        check(centred and abs(uw - vw * fw / w) <= 1 and abs(uh - vh * fh / h) <= 1,
+              "view %d: the HUD is its share of the 4:3 rectangle, centred in the view" % (i + 1),
+              'ui %d,%d %dx%d in %d,%d %dx%d' % (ux, uy, uw, uh, x, y, vw, vh))
+
+
 def remap(v, scale, exp, ratemax):
     v /= 32768.0
     neg = v < 0
@@ -179,7 +229,8 @@ def travel(p):
 def main():
     scen, log = sys.argv[1], sys.argv[2]
     p = parts(log)
-    {'pads-menu': pads_menu, 'split': split, 'mouse': mouse, 'rumble': rumble, 'travel': travel}[scen](p)
+    {'pads-menu': pads_menu, 'split': split, 'split4': split4, 'mouse': mouse, 'rumble': rumble,
+     'travel': travel}[scen](p)
     print('%d failed' % len(FAILED))
     sys.exit(1 if FAILED else 0)
 
