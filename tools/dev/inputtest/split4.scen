@@ -1,0 +1,59 @@
+# Split screen of two, three and four players on a game map: pad 0 is player one; Start on pads 1, 2 and 3 joins
+# players two, three and four, each laid out as UC1 does. A joining player's SELECT PROFILE page covers the level and
+# no other player joins until it closes: each takes the first profile listed below <RANDOM> (none: a new one). With
+# -UFRONTLOG each view's [AutoFOV] shown line gives the field of view it is drawn with and its HUD's rectangle.
+#   tools/dev/inputtest/run.sh <run-tree> split4.scen <out-dir> 'Entry?Game=XGame.xDeathMatch' -windowed -nosound \
+#       -UFRONTLOG -ini:System:[SDL2Drv.SDL2Client]:WindowedViewportX=1280 -ini:System:[SDL2Drv.SDL2Client]:WindowedViewportY=720
+#   tools/dev/inputtest/check.py split4 <out-dir>/game.log
+waitlog Game class is .xDeathMatch
+sleep 5
+pad 0 attach
+pad 1 attach
+pad 2 attach
+pad 3 attach
+sleep 1
+pad 1 button start 1
+sleep 0.2
+pad 1 button start 0
+sleep 2
+pad 1 button dpdown 1
+sleep 0.2
+pad 1 button dpdown 0
+sleep 0.5
+pad 1 button a 1
+sleep 0.2
+pad 1 button a 0
+sleep 2
+log mark two
+viewports two
+pad 2 button start 1
+sleep 0.2
+pad 2 button start 0
+sleep 2
+pad 2 button dpdown 1
+sleep 0.2
+pad 2 button dpdown 0
+sleep 0.5
+pad 2 button a 1
+sleep 0.2
+pad 2 button a 0
+sleep 2
+log mark three
+viewports three
+pad 3 button start 1
+sleep 0.2
+pad 3 button start 0
+sleep 2
+pad 3 button dpdown 1
+sleep 0.2
+pad 3 button dpdown 0
+sleep 0.5
+pad 3 button a 1
+sleep 0.2
+pad 3 button a 0
+sleep 2
+log mark four
+viewports four
+exec NUMVIEWPORTS
+sleep 1
+log mark end

@@ -658,8 +658,21 @@ enum EAutoFovMode
 // portals), and logging from every call would repeat a burst every frame.
 ENGINE_API FLOAT ufrontEffectiveFov( FLOAT BaseFov, INT SizeX, INT SizeY, UBOOL bLog = 0 );
 
-// The size a viewport's FOV is corrected for: its own, or a split-screen player's rectangle's window.
+// The size a viewport's FOV is corrected for: its own rectangle (the whole viewport's inside a UIFit 2D pass). With
+// [ufront.AutoFOV] SplitClampToFullScreen (on by default) a split-screen rectangle wider than the window (the strips of
+// two players, the top strip of three) is corrected for the window's aspect instead, so its horizontal FOV is never
+// wider than the full window's; it shows less of the height than the single view. Quarters keep their own aspect.
 ENGINE_API void ufrontAutoFovSize( UViewport* Viewport, INT& SizeX, INT& SizeY );
+
+// The aspect of a viewport's perspective projection on a render target of Width x Height: Width / Height, square
+// pixels. With AutoFOV off a split-screen rectangle keeps UC1's projection, whose aspect counts between 1 and 2, so
+// the strips of two players show more of the view's height, squeezed (TU 0x0014e5a0).
+ENGINE_API FLOAT ufrontProjectionAspect( UViewport* Viewport, INT Width, INT Height );
+
+// With -UFRONTLOG, one "[AutoFOV] shown viewport=<i> rect=X,Y WxH base=B effective=E horizontal=H vertical=V
+// ui=X,Y WxH" line per viewport whenever it changes: the field of view its picture shows (the projection's aspect
+// applied) and its UIFit 2D rectangle, both in window pixels. Fov = the FOV drawn with, BaseFov = the player's own.
+ENGINE_API void ufrontLogShownFov( UViewport* Viewport, FLOAT Fov, FLOAT BaseFov );
 
 // FOV for a canvas-drawn actor overlay. AutoFOVWeapon blends in TAN space between the stock FOV (0.0)
 // and the corrected one (1.0, the default). UE2 draws the viewmodel through Canvas.DrawActor with its
@@ -700,9 +713,11 @@ ENGINE_API FLOAT ufrontHudScaleFactor( INT SizeX, INT SizeY );
 // UIFit: UC1's menus and HUD in a centred 4:3 part of the window while the 3D view fills it ([ufront.AutoFOV]
 // UIFit=1; 0 stretches them over the whole viewport).
 //
-// The 2D frame is the largest 4:3 rectangle centred in the window, and a viewport's 2D rectangle is its share of
-// that frame (a split-screen player's rectangle scaled with it), so the frame looks like UC1's 640x480 screen and
-// its split screens. Only the OpenGL devices place a viewport by its origin, so the others stay stretched.
+// The 2D frame is the largest 4:3 rectangle centred in the window, so it looks like UC1's 640x480 screen. A split-screen
+// viewport's 2D rectangle is its share of that frame's size (half its height for a strip of two players, a quarter of
+// it for a corner), centred in the viewport's own rectangle, so each player's HUD and menus keep UC1's split-screen
+// shape and their centre is the centre of that player's view. Only the OpenGL devices place a viewport by its origin,
+// so the others stay stretched.
 //
 // ufrontUiFitRect gives the viewport's 2D rectangle relative to its own origin, and the 2D frame's size; it
 // returns 0 when UIFit is off or the rectangle is the whole viewport.

@@ -282,8 +282,9 @@ UBOOL FSDL2InputTest::Execute( USDL2Client* Client, const TCHAR* Line )
         INT FrameX = 0, FrameY = 0;
         if( Main )
             Main->GetFrameSize( FrameX, FrameY );
-        debugf( SDL2INPUT, TEXT("vps %s n=%i frame=%ix%i fullscreen=%i"), Cmd, Client->Viewports.Num(), FrameX, FrameY,
-            Client->FullscreenViewport );
+        ALevelInfo* Info = Main && Main->Actor && Main->Actor->XLevel ? Main->Actor->XLevel->GetLevelInfo() : NULL;
+        debugf( SDL2INPUT, TEXT("vps %s n=%i frame=%ix%i fullscreen=%i maxviewports=%i"), Cmd, Client->Viewports.Num(), FrameX,
+            FrameY, Client->FullscreenViewport, Info ? Info->MaxViewports : -1 );
         for( INT i = 0; i < Client->Viewports.Num(); i++ )
         {
             USDL2Viewport* V = (USDL2Viewport*)Client->Viewports(i);

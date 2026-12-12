@@ -106,6 +106,9 @@ The game shows no mouse pointer.
   drives them without taking player one over, so its Start in the game still adds player two.
 - **Detail:** split screen lowers the detail as the Xbox does. `SplitScreenFullDetail=True` keeps the single
   player's detail.
+- **Wide windows:** each player's view widens with its own part of the window as the single view does, without
+  stretching, but never wider than the whole window's view: the strips of two players show less of the height. Each
+  player's HUD and menus keep the 4:3 shape they have on the Xbox, centred in that player's view.
 
 ## Rebinding
 

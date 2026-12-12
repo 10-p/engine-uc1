@@ -2287,9 +2287,12 @@ struct FScopedAutoFov
 		GAutoFovFrameBase = Saved;
 		INT SizeX, SizeY;
 		ufrontAutoFovSize( Viewport, SizeX, SizeY );
-		Actor->FovAngle = ufrontEffectiveFov( Saved, SizeX, SizeY, 1 );
+		// The window-size line is the first viewport's; each viewport's picture has its own line.
+		UClient* Client = Viewport->GetOuterUClient();
+		Actor->FovAngle = ufrontEffectiveFov( Saved, SizeX, SizeY, Client && Client->Viewports.Num() && Client->Viewports(0) == Viewport );
 		GAutoFovFrameActor = Actor;
 		GAutoFovFrameEffective = Actor->FovAngle;
+		ufrontLogShownFov( Viewport, Actor->FovAngle, Saved );
 	}
 	~FScopedAutoFov()
 	{
@@ -2543,6 +2546,10 @@ void UGameEngine::Draw( UViewport* Viewport, UBOOL Blit, BYTE* HitData, INT* Hit
 				Viewport->SizeX = FrameX;
 				Viewport->SizeY = FrameY;
 				Viewport->RI->SetViewport( 0, 0, FrameX, FrameY );
+				// A menu that hides the level hides the other players' views as well, as it covers the Xbox's whole
+				// screen: the window outside the menu's 4:3 rectangle is black, as for a single player.
+				if( !Viewport->Canvas->bRenderLevel && (SavedSizeX != FrameX || SavedSizeY != FrameY) )
+					Viewport->RI->Clear();
 				Viewport->Canvas->Update();
 				{
 					FUiFitScope UiFit( Viewport );

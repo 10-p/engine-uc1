@@ -89,3 +89,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 11 | `[UC1Movie] BootMovies=FirstRun`: UC1's boot screens and movies on the first start (`Always`, `Never`). |
 | 12 | `[UC1Movie] BootMovies=Never`: no boot screens or movies by default (`FirstRun`, `Always` play them). |
 | 13 | `[UC1Movie] BootMovies=FirstRun`: the boot screens and movies on each start until one has played them, as the Xbox's cache build did (`-NOMOVIES` on the command line leaves them out). |
+| 14 | `[ufront.AutoFOV] SplitClampToFullScreen=True`: each split-screen view corrected for its own rectangle with square pixels, a rectangle wider than the window for the window's aspect. |
