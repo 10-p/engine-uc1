@@ -71,10 +71,12 @@ the same look settings as the pad. These settings are in `[SDL2Drv.SDL2Client]`:
 | Key | Default | What it does |
 |---|---|---|
 | `MouseLook` | `True` | The mouse turns the view. `False`: it does not. |
-| `MouseLinear` | `True` | Each mouse count turns the view `MouseDegreesPerCount` degrees at the default field of view, whatever look curve the player chose and however fast the mouse moves: a flick turns past the pad's fastest turn. `False`: the mouse's speed tilts the stick, fully at `MouseStickCounts` counts a second, and the look curve applies as to the pad. |
+| `MouseLinear` | `True` | Each mouse count turns the view `MouseDegreesPerCount` degrees at the default field of view, whatever look curve and LOOK X / LOOK Y SENSITIVITY the player chose and however fast the mouse moves: a flick turns past the pad's fastest turn. `False`: the mouse's speed tilts the stick, fully at `MouseStickCounts` counts a second, and the look settings apply as to the pad. |
 | `MouseDegreesPerCount` | `0.08` | The turn per mouse count with `MouseLinear`. |
 | `MouseStickCounts` | `3000` | The mouse speed that tilts the stick fully without `MouseLinear`. |
 | `MouseSmoothing` | `0` | Seconds over which the mouse's speed is averaged (0: none). |
+
+The console (`~`) changes one at once and writes it into `UC.ini`: `set SDL2Client MouseDegreesPerCount 0.1`.
 
 ### In the menus
 
