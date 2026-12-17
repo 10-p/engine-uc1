@@ -99,7 +99,19 @@ void UTexture::Tick( FLOAT DeltaSeconds )
 	Prime(); 
 
 	// Update.
-	if( MaxFrameRate == 0.f )
+	if( MaxFrameRate == 0.f && AnimNext )
+	{
+		// A frame chain with no rate of its own steps 60 times a second whatever the frame rate: the Xbox stepped it
+		// once a frame at its 60 Hz. A step may come a quarter step early, so a steady 60 fps steps once a frame.
+		const FLOAT StepTime = 1.f / 60.f;
+		Accumulator = Min( Accumulator + DeltaSeconds, 6.f * StepTime );
+		while( Accumulator >= 0.75f * StepTime )
+		{
+			ConstantTimeTick();
+			Accumulator -= StepTime;
+		}
+	}
+	else if( MaxFrameRate == 0.f )
 	{
 		// Constant update.
 		ConstantTimeTick();
