@@ -87,14 +87,15 @@ The console (`~`) changes one at once and writes it into `UC.ini`: `set SDL2Clie
 | Enter, Space | A |
 | Escape | back, as B does |
 | Q | X ("X: OPTIONS", "X: HOST GAME"), the key that is X in play |
+| V | Y, the key that is Y in play |
 | mouse buttons | select the focused item |
 | mouse wheel | scroll |
 
 Enter and Space are A, so a page that asks for A (the first start's "A: CONTINUE") goes on with them.
-`[SDL2Drv.MenuPadKeys]` makes more keys act as pad buttons in the menus: BackSpace as B, Q and Delete as X, Insert as Y,
-Tab as Start (a line there for Enter or Space maps it to another button). BackSpace still erases in a text field, and
-on the on-screen keyboard's pages every key stays a key. `[SDL2Drv.SDL2Client] MenuPadKeys=False` turns these off
-(Enter and Space then select only what has the focus).
+`[SDL2Drv.MenuPadKeys]` makes more keys act as pad buttons in the menus: BackSpace as B, Q and Delete as X, V and Insert
+as Y, Tab as Start (a line there for Enter or Space maps it to another button). BackSpace still erases in a text
+field, and on the on-screen keyboard's pages every key stays a key. `[SDL2Drv.SDL2Client] MenuPadKeys=False` turns
+these off (Enter and Space then select only what has the focus).
 The game shows no mouse pointer.
 
 ## Split screen
