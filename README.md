@@ -11,7 +11,7 @@ Runs Unreal Championship's game files (the Xbox release, cooked to the PC format
 * GL4ES renderer (`GL4ESDrv`): OpenGLDrv over gl4es, on OpenGL ES 2 natively and on WebGL 2 (gl4es's OpenGL ES 3 back end) on the web.
 * OpenGL renderer: the stock `OpenGLDrv` on SDL2, in the same binary as the other renderers.
 * Bicubic lightmaps (OpenGLDrv, GL4ESDrv): the passes that carry a lightmap draw through GLSL programs that read it as a cubic B-spline (`UseBicubicLightmaps` in each device's section, on unless the ini says False).
-* Async shader compilation (GL4ESDrv): with `AsyncShaders=True` in its section (off when absent) gl4es builds a new fixed-function program in the background and skips the draws that need it until it is built, instead of the frame waiting for the build.
+* Async shader compilation (GL4ESDrv): gl4es builds a new fixed-function program in the background instead of the frame waiting for the build; meanwhile a draw that needs it is made with a stand-in, the last ready program of its name, which the driver gives each draw pass (`gl4es_drawName`: the material, the mesh's own vertex and index data, the first index and the pass), else of the identity gl4es infers, and is skipped with neither.
 * Software renderer: Pixomatic (`PixoDrv`) on 32-bit x86 Linux and Windows, presented through GL.
 * Null renderer: `Engine.NullRenderDevice` selectable on every build with `-NULLRENDERER`.
 * WebRTC net driver (`WebRTCDrv`): browser-to-browser multiplayer over WebRTC data channels; UC1's own System Link page lists the room's servers, its `REPORT` broadcasts answered from the frontend's discovery (`Source/WebRTCDrv/Src/WebRTCLan.cpp`).
