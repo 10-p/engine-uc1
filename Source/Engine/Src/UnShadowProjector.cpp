@@ -415,6 +415,37 @@ UBitmapMaterial* UShadowBitmapMaterial::Get(FTime Time,UViewport* Viewport)
 			RI->Clear(1,FColor(128,128,128,255),1,1.0f,1,~DEPTH_COMPLEXITY_MASK(Viewport));
 			SceneNode.Render(&ShadowRI); // sjs
 
+			// The projector clamps the shadow texture, so its outer texels repeat past the projected square: they keep
+			// the clear colour, as wide as the blur below reads, and a caster that reaches the edge is cut there.
+			{
+				DECLARE_STATIC_UOBJECT(
+					UConstantColor,
+					ShadowEdgeColor,
+					{
+						ShadowEdgeColor->Color = FColor(128,128,128,255);
+					}
+					);
+
+				DECLARE_STATIC_UOBJECT(
+					UFinalBlend,
+					ShadowEdgeBlend,
+					{
+						ShadowEdgeBlend->FrameBufferBlending = FB_Overwrite;
+						ShadowEdgeBlend->Material = ShadowEdgeColor;
+						ShadowEdgeBlend->ZWrite = 0;
+						ShadowEdgeBlend->ZTest = 0;
+					}
+					);
+
+				const FLOAT	Edge = 4.0f;
+				FCanvasUtil	EdgeCanvas(TempRenderTarget,RI);
+				EdgeCanvas.DrawTile(0,0,USize,Edge,0,0,1,1,1.0f,ShadowEdgeBlend,FColor(255,255,255,255));
+				EdgeCanvas.DrawTile(0,VSize - Edge,USize,VSize,0,0,1,1,1.0f,ShadowEdgeBlend,FColor(255,255,255,255));
+				EdgeCanvas.DrawTile(0,Edge,Edge,VSize - Edge,0,0,1,1,1.0f,ShadowEdgeBlend,FColor(255,255,255,255));
+				EdgeCanvas.DrawTile(USize - Edge,Edge,USize,VSize - Edge,0,0,1,1,1.0f,ShadowEdgeBlend,FColor(255,255,255,255));
+				EdgeCanvas.Flush();
+			}
+
 			RI->PopState();
 
 			// Blur the shadow into the shadow texture.
