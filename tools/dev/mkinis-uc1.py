@@ -11,8 +11,8 @@ The disc's Default.ini/DefUser.ini (cooked as System/DefaultXbox.ini, DefUserXbo
 - this port's own sections added (drivers, ufront, UC1Movie), each set's taken from its current Default.ini (the web
   and Android sets keep their GL4ESDrv render device);
 - the [ConfigVersion] section first;
-- in DefUser.ini's [Engine.Input], the keyboard and the mouse bound to the pad's commands (KEYBOARD), on keys the disc
-  leaves empty or binds to the debug keyboard's typing line.
+- in DefUser.ini's [Engine.Input], the keyboard and the mouse bound to the pad's commands and the number keys to the
+  weapon groups (KEYBOARD), on keys the disc leaves empty or binds to the debug keyboard's typing line.
 The [Engine.Input] pad bindings (Joy1-Joy16, JoyX, JoyY, JoyU, JoyV) stay as the disc has them.
 
   mkinis-uc1.py <cooked UC1 System dir> [<config version>]   (default: the version Default.ini has now)
@@ -29,9 +29,9 @@ PORT_SECTIONS = ['SDL2Drv.SDL2Client', 'SDL2Drv.MenuPadKeys', 'ALAudio.ALAudioSu
                  'GL4ESDrv.GL4ESRenderDevice', 'ufront.Shadows', 'ufront.AutoFOV', 'UC1Movie']
 # The keyboard and the mouse: the pad's commands (the D-pad's moves, so that double-tap dodges work as on the D-pad),
 # on UT2003's PC keys where it had one (F1 scores, F2 personal stats, V voice menu, the wheel down for the next weapon,
-# End center view).
+# End center view), and the number keys for the weapon groups 1 to 10 (0 is group 10).
 # The mouse's motion is the right stick (SDL2Drv), so MouseX and MouseY stay unbound.
-KEYBOARD = [
+KEYBOARD = [('%d' % (g % 10), 'SwitchWeapon %d' % g) for g in range(1, 11)] + [
     ('W', 'MoveForward'), ('S', 'MoveBackward'), ('A', 'StrafeLeft'), ('D', 'StrafeRight'),
     ('Up', 'MoveForward'), ('Down', 'MoveBackward'), ('Left', 'StrafeLeft'), ('Right', 'StrafeRight'),
     ('Space', 'Jump'), ('LeftMouse', 'Fire'), ('RightMouse', 'AltFire'), ('MiddleMouse', 'CenterView'),

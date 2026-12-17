@@ -43,7 +43,7 @@ leaves out the derived `UC.ini` / `User.ini` so an install copy cannot shadow th
 - `DefUser.ini`: the disc's pad bindings as they are, and the keyboard and the mouse bound to the pad's commands
   (WASD and the arrows the D-pad's moves, Space Jump, the mouse buttons Fire, AltFire and CenterView, End CenterView,
   the wheel (down: next) and E/Q the weapons, V VoiceMenu, F1 and Tab ShowScores, F2 ShowPersonalStats, Escape
-  ShowMenu, B NextFreeVoiceChannel; `tools/dev/mkinis-uc1.py`). The mouse's motion is the right stick, so `MouseX`/`MouseY` stay unbound.
+  ShowMenu, B NextFreeVoiceChannel, 1 to 9 and 0 SwitchWeapon 1 to 10; `tools/dev/mkinis-uc1.py`). The mouse's motion is the right stick, so `MouseX`/`MouseY` stay unbound.
 - A `DefUser.ini` change reaches only a new `User.ini`: `appInit` derives it only when it is absent.
 
 ## Config version
