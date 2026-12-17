@@ -53,6 +53,7 @@ pad button with that command does.
 | right mouse button | AltFire |
 | mouse wheel down, E | NextWeapon |
 | mouse wheel up, Q | PrevWeapon |
+| 1 to 9, 0 | SwitchWeapon 1 to 10, the weapon of that group (no pad button has it) |
 | V | VoiceMenu |
 | F1, Tab | ShowScores |
 | F2 | ShowPersonalStats |

@@ -91,3 +91,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 13 | `[UC1Movie] BootMovies=FirstRun`: the boot screens and movies on each start until one has played them, as the Xbox's cache build did (`-NOMOVIES` on the command line leaves them out). |
 | 14 | `[ufront.AutoFOV] SplitClampToFullScreen=True`: each split-screen view corrected for its own rectangle with square pixels, a rectangle wider than the window for the window's aspect. |
 | 15 | `[SDL2Drv.SDL2Client] MouseDegreesPerCount=0.08`: 0.08 degrees of turn per mouse count (a player's ini from before keeps 0.06). |
+| 16 | The number keys in `DefUser.ini`: 1 to 9 and 0 switch to the weapon of group 1 to 10 (`SwitchWeapon`). |
