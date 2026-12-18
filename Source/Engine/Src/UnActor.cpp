@@ -2199,29 +2199,6 @@ void AActor::SetOwner( AActor *NewOwner )
 }
 
 //
-// Puts an actor hung on a bone of its skeletal base where that bone holds it in the base's pose of this tick: the
-// renderer moves a bone attachment only while it draws it, so a hidden one, or one on a base out of view, is left behind.
-//
-static void PlaceAtAttachmentBone( AActor* Attachment )
-{
-	guard(PlaceAtAttachmentBone);
-	AActor* Base = Attachment->Base;
-	USkeletalMesh* SkelMesh = Base ? Cast<USkeletalMesh>( Base->Mesh ) : NULL;
-	if( !SkelMesh || Base->bDeleteMe || Attachment->AttachmentBone == NAME_None )
-		return;
-	USkeletalMeshInstance* Inst = Cast<USkeletalMeshInstance>( SkelMesh->MeshGetInstance( Base ) );
-	if( !Inst )
-		return;
-	if( !Inst->SpaceBases.Num() || Inst->LastGTicks < GTicks )
-	{
-		INT DummyVerts = 0;
-		Inst->GetFrame( Base, NULL, NULL, 0, DummyVerts, GF_BonesOnly );
-	}
-	SkelMesh->SetAttachmentLocation( Base, Attachment );
-	unguard;
-}
-
-//
 // Change the actor's base.
 //
 void AActor::SetBase( AActor* NewBase, FVector NewFloor, int bNotifyActor )
@@ -2233,12 +2210,6 @@ void AActor::SetBase( AActor* NewBase, FVector NewFloor, int bNotifyActor )
 	for( AActor* Loop=NewBase; Loop!=NULL; Loop=Loop->Base )
 		if ( Loop == this ) 
 			return;
-
-	// A bone attachment let go of (no base, or the world's) starts from the bone it hung on.
-	UBOOL bLeftBone = (NewBase != Base) && Base && (AttachmentBone != NAME_None) && (!NewBase || NewBase->bWorldGeometry)
-		&& !bPendingDelete && !bDeleteMe;
-	if( bLeftBone )
-		PlaceAtAttachmentBone( this );
 
 	if( NewBase != Base )
 	{
@@ -2270,8 +2241,6 @@ void AActor::SetBase( AActor* NewBase, FVector NewFloor, int bNotifyActor )
 	}
 	if ( (!Base || Base->bWorldGeometry) && (Level->NetMode != NM_Client) )
 		AttachmentBone = NAME_None;
-	if( bLeftBone )
-		SetZone( 0, 0 );
 
 	unguard;
 }
