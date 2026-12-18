@@ -972,8 +972,9 @@ UBOOL ULevel::FarMoveActor( AActor* Actor, FVector DestLocation,  UBOOL test, UB
 			Actor->bJustTeleported = true;
 			if ( !bAttachedMove )
 				Actor->SetBase(NULL);
+			// Every attached actor goes along, one hung on a bone too (UC1's FarMoveActor, TU 0x00102270).
 			for ( INT i=0; i<Actor->Attached.Num(); i++ )
-				if ( Actor->Attached(i) && (Actor->Attached(i)->AttachmentBone == NAME_None) )
+				if ( Actor->Attached(i) )
 				{
 					FarMoveActor(Actor->Attached(i),
 						newLocation + Actor->Attached(i)->Location - Actor->Location,false,bNoCheck,true);
@@ -1232,7 +1233,8 @@ UBOOL ULevel::MoveActor
 				FVector   RotMotion( 0, 0, 0 );
 				FCheckResult OtherHit(1.f);
 
-				if ( Other->AttachmentBone == NAME_None )
+				// Every attached actor moves with its base, one hung on a bone too, which the renderer
+				// puts at its bone only while it draws it (UC1's MoveActor, TU 0x00102590, disc 0x00100590).
 				{
 					FRotator finalRotation = Other->Rotation + ReducedRotation;
 
