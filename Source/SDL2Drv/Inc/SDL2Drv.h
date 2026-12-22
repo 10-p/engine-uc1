@@ -70,7 +70,7 @@ class USDL2Client : public UClient, public FNotifyHook
     FLOAT               MouseDegreesPerCount; // MouseLinear: degrees of turn per mouse count at the default view
     FLOAT               MouseStickCounts;   // without MouseLinear: mouse counts a second that tilt the stick fully
     FLOAT               MouseSmoothing;     // seconds the mouse's rate is averaged over (0: none)
-    BITFIELD            MenuPadKeys;        // in UC1's menus the keys of [SDL2Drv.MenuPadKeys] are pad buttons
+    BITFIELD            MenuPadKeys;        // keys are pad buttons in UC1's menus ([SDL2Drv.MenuPadKeys]) and the order panel
 
     // Variables.
     UBOOL               InMenuLoop;
