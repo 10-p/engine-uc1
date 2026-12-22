@@ -1224,7 +1224,7 @@ UBOOL UGameEngine::Browse( FURL URL, const TMap<FString,FString>* TravelInfo, FS
 		{
 			TCHAR Filename[256], SavedPortal[256];
 			appSprintf( Filename, TEXT("%s") PATH_SEPARATOR TEXT("Game%i.usa"), *GSys->SavePath, GLevel->GetLevelInfo()->HubStackLevel-1 );
-			appStrcpy( SavedPortal, *URL.Portal );
+			appStrncpy( SavedPortal, *URL.Portal, ARRAY_COUNT(SavedPortal) );
 			URL = FURL( &URL, Filename, TRAVEL_Partial );
 			URL.Portal = SavedPortal;
 		}
@@ -1856,8 +1856,8 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 			GPostInitGame = 1;
 			continue;
 		}
-		appStrcat( Options, TEXT("?") );
-		appStrcat( Options, *URL.Op(i) );
+		appStrncat( Options, TEXT("?"), ARRAY_COUNT(Options) );
+		appStrncat( Options, *URL.Op(i), ARRAY_COUNT(Options) );
 		Parse( *URL.Op(i), TEXT("GAME="), GameClassName, ARRAY_COUNT(GameClassName) );
 		Parse( *URL.Op(i), TEXT("MENU="), MenuClassName, ARRAY_COUNT(MenuClassName) ); // gam
 	}
@@ -1865,7 +1865,7 @@ ULevel* UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, const TMa
 	// gets the console's True, so the game's script count of bots and the Title Update's native one agree.
 	if( GTitleUpdate && !URL.GetOption(TEXT("bAutoNumBots="),NULL) )
 	{
-		appStrcat( Options, TEXT("?bAutoNumBots=True") );
+		appStrncat( Options, TEXT("?bAutoNumBots=True"), ARRAY_COUNT(Options) );
 		GPostInitGameOptions += TEXT("?bAutoNumBots=True");
 	}
 	// UC1 spawns the four game types a deathmatch map's linear-load recording carries, so that any of them can start
