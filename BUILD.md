@@ -365,7 +365,8 @@ the first two replacements off.
   through the Gamepad API's `vibrationActuator`). `LogInput` logs every pad event (`SDL2Input` lines).
 - The keyboard and the mouse belong to the first player. Keys reach the game through their `[Engine.Input]` bindings
   (`DefUser.ini` binds them to the pad's commands) and the menus through UC1's console; in a menu the keys of
-  `[SDL2Drv.MenuPadKeys]` are pad buttons, and Enter and Space are A (`MenuPadKeys`). In play the mouse is the right stick (`MouseLook`): with
+  `[SDL2Drv.MenuPadKeys]` are pad buttons, and Enter and Space are A (`MenuPadKeys`); while the team-order panel shows,
+  1 to 4 and the keys with the commands of A, B, X, Y and Start are those buttons (`docs/controls.md`). In play the mouse is the right stick (`MouseLook`): with
   `MouseLinear` (on by default) each count turns the view `MouseDegreesPerCount` degrees at the default field of
   view at any speed, past the pad's fastest turn too, through the player's own look curve and the stick's binding
   (the value goes past the stick's full tilt); without it the

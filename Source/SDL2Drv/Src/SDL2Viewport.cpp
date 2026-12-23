@@ -1286,14 +1286,45 @@ static UBOOL IsVirtualKeyboard( AMenu* Menu )
 }
 
 //
-// The pad key a keyboard key is while a menu shows (IK_None: the key itself). Not in a menu that takes raw keys, the
-// on-screen keyboard or the console's typing line.
+// Whether the team-order panel (HudXboxSpeechOverlay, the HUD's VoiceMenu) takes this viewport's keys: the console's
+// KeyMenu in its state KeyMenuing, over the running game.
+//
+static UBOOL OrderPanelShown( UViewport* Viewport )
+{
+    static FName NAME_KeyMenuing( TEXT("KeyMenuing"), FNAME_Keep );
+    UConsole* Console = Cast<UConsole>( Viewport->Console );
+    AHUD* HUD = Viewport->Actor ? Viewport->Actor->myHUD : NULL;
+    FStateFrame* State = Console ? Console->GetStateFrame() : NULL;
+    return HUD && HUD->VoiceMenu && State && State->StateNode && State->StateNode->GetFName() == NAME_KeyMenuing
+        && Console->KeyMenu == HUD->VoiceMenu;
+}
+
+//
+// The order panel's pad key for a keyboard key: 1 to 4 are A, B, X and Y (the panel's own PC keys), and a key bound to
+// the command of one of the panel's buttons is that button (IK_None: the key itself).
+//
+static BYTE OrderPanelPadKey( UInput* Input, BYTE Key )
+{
+    static const BYTE Buttons[] = { IK_Joy1, IK_Joy2, IK_Joy3, IK_Joy4, IK_Joy13 };
+    if( Key >= IK_1 && Key <= IK_4 )
+        return Buttons[Key - IK_1];
+    for( INT i = 0; i < ARRAY_COUNT(Buttons); i++ )
+        if( Input->Bindings[Key].Len() && Input->Bindings[Key] == Input->Bindings[Buttons[i]] )
+            return Buttons[i];
+    return IK_None;
+}
+
+//
+// The pad key a keyboard key is while a menu or the order panel shows (IK_None: the key itself). Not in a menu that
+// takes raw keys, the on-screen keyboard or the console's typing line.
 //
 BYTE USDL2Viewport::MenuPadKey( BYTE Key )
 {
     guard(USDL2Viewport::MenuPadKey);
     if( !GetOuterUSDL2Client()->MenuPadKeys || !Input )
         return IK_None;
+    if( OrderPanelShown( this ) )
+        return OrderPanelPadKey( Input, Key );
     if( !GMenuPadKeysRead )
     {
         GMenuPadKeysRead = 1;

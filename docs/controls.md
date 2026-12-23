@@ -98,6 +98,22 @@ field, and on the on-screen keyboard's pages every key stays a key. `[SDL2Drv.SD
 these off (Enter and Space then select only what has the focus).
 The game shows no mouse pointer.
 
+### Team orders
+
+In a team game VoiceMenu (Y, V) opens the order panel for four seconds. The game runs on, and until the panel closes
+these keys pick an entry instead of doing what they do in play:
+
+| Entry | Pad | Keys |
+|---|---|---|
+| FREELANCE | A | Space, 1 |
+| DEFEND (Team Deathmatch: FOLLOW; Double Domination: ATTACK A) | B | E, 2 |
+| ATTACK (Team Deathmatch: none; Double Domination: ATTACK B) | X | Q, 3 |
+| TAUNT | Y | V, 4 |
+
+A key is a button of the panel when both have the same command in `[Engine.Input]`, so a rebound key moves with its
+command; 1 to 4 are always the four entries. The key of ShowMenu (Escape) closes the panel and opens the menu, as Start
+does. `[SDL2Drv.SDL2Client] MenuPadKeys=False` turns these keys off too.
+
 ## Split screen
 
 - **Joining:** during a game, Start on a pad that no player has adds a split-screen player for that pad. It does not
