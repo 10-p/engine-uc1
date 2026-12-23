@@ -1921,6 +1921,7 @@ CORE_API UBOOL appIsWebURL( const TCHAR* URL )
 // ends. They start no programs and choose no folders. A dedicated server has none.
 //
 static UBOOL GServerPackageOpened = 0;
+CORE_API INT GKeyCommands=0;
 CORE_API UBOOL appServerScripts()
 {
 	return GIsNetClient || (GIsClient && GServerPackageOpened);
@@ -1948,11 +1949,19 @@ CORE_API UBOOL appPackageOpened( const TCHAR* Filename )
 }
 
 //
-// Whether a setting keeps its value: while a server's scripts may run, the ones that name folders and files to write.
+// Whether a setting names a folder, or a file that is written.
+//
+CORE_API UBOOL appIsFolderSetting( const TCHAR* Section, const TCHAR* Key )
+{
+	return !appStricmp( Section, TEXT("Core.System") ) || !appStricmp( Key, TEXT("WaveFile") );
+}
+
+//
+// Whether a setting keeps its value: while a server's scripts may run, the ones that name folders and files.
 //
 CORE_API UBOOL appKeptSetting( const TCHAR* Section, const TCHAR* Key )
 {
-	if( !appServerScripts() || (appStricmp( Section, TEXT("Core.System") ) && appStricmp( Key, TEXT("WaveFile") )) )
+	if( !appServerScripts() || !appIsFolderSetting( Section, Key ) )
 		return 0;
 	static UBOOL Logged = 0;
 	if( !Logged )
