@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, '..', '..', 'Engine', 'Config')
 # Sections this port adds, copied from the current Default.ini.
 PORT_SECTIONS = ['SDL2Drv.SDL2Client', 'SDL2Drv.MenuPadKeys', 'ALAudio.ALAudioSubsystem', 'WebRTCDrv.WebRTCNetDriver',
-                 'OpenGLDrv.OpenGLRenderDevice', 'PixoDrv.PixoRenderDevice', 'Engine.NullRenderDevice',
+                 'OpenGLDrv.OpenGLRenderDevice', 'OpenGL4Drv.OpenGL4RenderDevice', 'PixoDrv.PixoRenderDevice', 'Engine.NullRenderDevice',
                  'GL4ESDrv.GL4ESRenderDevice', 'ufront.Shadows', 'ufront.AutoFOV', 'UC1Movie']
 # The keyboard and the mouse: the pad's commands (the D-pad's moves, so that double-tap dodges work as on the D-pad),
 # on UT2003's PC keys where it had one (F1 scores, F2 personal stats, V voice menu, the wheel down for the next weapon,

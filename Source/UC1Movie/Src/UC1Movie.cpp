@@ -453,7 +453,8 @@ void FUC1MoviePlayback::StartEngineDevice( UViewport* Viewport, UBOOL bFSAABefor
 	// The canvas keeps the WebGL context it has, with the antialiasing it was made with.
 	debugf( NAME_Log, TEXT("UC1Movie: -FSAA is on, but the page's WebGL context keeps its antialiasing (antialias=%i)"), Before > 1 );
 #else
-	if( appStricmp( Viewport->RenDev->GetClass()->GetName(), TEXT("OpenGLRenderDevice") ) != 0 )
+	const TCHAR* DeviceClass = Viewport->RenDev->GetClass()->GetName();
+	if( appStricmp( DeviceClass, TEXT("OpenGLRenderDevice") ) != 0 && appStricmp( DeviceClass, TEXT("OpenGL4RenderDevice") ) != 0 )
 	{
 		// GL4ES keeps state of its own across contexts: its device is not started twice.
 		debugf( NAME_Log, TEXT("UC1Movie: -FSAA is on; %s keeps the context it started with (start it with -FSAA)"), *Device );

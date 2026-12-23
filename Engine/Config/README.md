@@ -52,7 +52,7 @@ Every file above (the native, web and Android sets) opens with a section of its 
 
 ```ini
 [ConfigVersion]
-Version=1
+Version=19
 ```
 
 `appInit` makes a player's `UC.ini` and `User.ini` as byte copies of `Default.ini` and `DefUser.ini` when they are
@@ -94,3 +94,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 16 | The number keys in `DefUser.ini`: 1 to 9 and 0 switch to the weapon of group 1 to 10 (`SwitchWeapon`). |
 | 17 | `[SDL2Drv.MenuPadKeys] Q=Joy3`: Q is X in the menus, as it is in play (PrevWeapon). |
 | 18 | `[SDL2Drv.MenuPadKeys] V=Joy4`: V is Y in the menus, as it is in play (VoiceMenu). |
+| 19 | `[OpenGL4Drv.OpenGL4RenderDevice]` (every set): the section; without it OpenGL4Drv runs with its compiled defaults, which differ in `NumAASamples=4` on the desktop. |
