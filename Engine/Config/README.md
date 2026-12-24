@@ -52,7 +52,7 @@ Every file above (the native, web and Android sets) opens with a section of its 
 
 ```ini
 [ConfigVersion]
-Version=1
+Version=20
 ```
 
 `appInit` makes a player's `UC.ini` and `User.ini` as byte copies of `Default.ini` and `DefUser.ini` when they are
@@ -95,3 +95,5 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 17 | `[SDL2Drv.MenuPadKeys] Q=Joy3`: Q is X in the menus, as it is in play (PrevWeapon). |
 | 18 | `[SDL2Drv.MenuPadKeys] V=Joy4`: V is Y in the menus, as it is in play (VoiceMenu). |
 | 19 | `[IpDrv.TcpNetDriver] MaxConnPerIPPerMinute=60` (the native and Android sets): the key; without it, or with 0, the engine takes 60 new connections a minute from one address, and a negative value takes any number. |
+| 20 | `[OpenGL4Drv.OpenGL4RenderDevice]` (every set): the section; without it OpenGL4Drv runs with its compiled defaults, which differ in `NumAASamples=4` on the desktop. |
+| 21 | `[OpenGL4Drv.OpenGL4RenderDevice]`: `ReduceMouseLag=False` (every set), off without the key as well, and the web set's `NumAASamples=0` (antialiasing off, as UC1's Title Update; it was 4). |

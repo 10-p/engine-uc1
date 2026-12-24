@@ -10,6 +10,7 @@ Runs Unreal Championship's game files (the Xbox release, cooked to the PC format
 * Clipboard paste (`SDL2Drv`, `Engine/Inc/UnPaste.h`): Ctrl+V and Shift+Insert (on the web the page's paste event) type the clipboard's text into the console's line or the menu's text field, and only there; on the on-screen keyboard each character goes through its key, so the field's length and allowed characters hold.
 * GL4ES renderer (`GL4ESDrv`): OpenGLDrv over gl4es, on OpenGL ES 2 natively and on WebGL 2 (gl4es's OpenGL ES 3 back end) on the web.
 * OpenGL renderer: the stock `OpenGLDrv` on SDL2, in the same binary as the other renderers.
+* Native OpenGL 4.1 / OpenGL ES 3.0 / WebGL 2 renderer (`OpenGL4Drv`, `-OPENGL4RENDERER`): every pass is a GLSL program, without gl4es; beside the other renderers in the same binary.
 * Bicubic lightmaps (OpenGLDrv, GL4ESDrv): the passes that carry a lightmap draw through GLSL programs that read it as a cubic B-spline (`UseBicubicLightmaps` in each device's section, on unless the ini says False).
 * Async shader compilation (GL4ESDrv): gl4es builds a new fixed-function program in the background instead of the frame waiting for the build; meanwhile a draw that needs it is made with a stand-in, the last ready program of its name, which the driver gives each draw pass (`gl4es_drawName`: the material, the mesh's own vertex and index data, the first index and the pass), else of the identity gl4es infers, and is skipped with neither.
 * Software renderer: Pixomatic (`PixoDrv`) on 32-bit x86 Linux and Windows, presented through GL.
