@@ -94,3 +94,4 @@ whitespace-only changes do not bump. The frontend's `ini-config-version` pre-com
 | 16 | The number keys in `DefUser.ini`: 1 to 9 and 0 switch to the weapon of group 1 to 10 (`SwitchWeapon`). |
 | 17 | `[SDL2Drv.MenuPadKeys] Q=Joy3`: Q is X in the menus, as it is in play (PrevWeapon). |
 | 18 | `[SDL2Drv.MenuPadKeys] V=Joy4`: V is Y in the menus, as it is in play (VoiceMenu). |
+| 19 | `[IpDrv.TcpNetDriver] MaxConnPerIPPerMinute=60` (the native and Android sets): the key; without it, or with 0, the engine takes 60 new connections a minute from one address, and a negative value takes any number. |

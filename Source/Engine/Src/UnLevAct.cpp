@@ -625,8 +625,8 @@ APlayerController* ULevel::SpawnPlayActor( UPlayer* Player, ENetRole RemoteRole,
 	TCHAR Options[1024]=TEXT("");
 	for( INT i=0; i<LoginURL.Op.Num(); i++ )
 	{
-		appStrcat( Options, TEXT("?") );
-		appStrcat( Options, *LoginURL.Op(i) );
+		appStrncat( Options, TEXT("?"), ARRAY_COUNT(Options) );
+		appStrncat( Options, *LoginURL.Op(i), ARRAY_COUNT(Options) );
 	}
 
 	// Tell UnrealScript to log in.
