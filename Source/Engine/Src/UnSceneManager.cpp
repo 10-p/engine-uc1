@@ -826,7 +826,8 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 
 		// The sub-actions get their update at 100% before the scene ends, so a frame longer than what was left of the
 		// scene does not skip a trigger or fade due at its end (TU 0x00174450 ends it at once).
-		UpdateViewerFromPct( 1.f );
+		if( Viewer && Actions.Num() )
+			UpdateViewerFromPct( 1.f );
 		SceneEnded();
 		if( NextSceneTag != NAME_None )
 			eventTriggerEvent( NextSceneTag, Viewer, OldPawn );
