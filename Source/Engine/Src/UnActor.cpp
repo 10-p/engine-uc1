@@ -1045,6 +1045,7 @@ static FAnimRep  SavedSimAnim;
 static FVector	 SavedSimInterpolate;
 static FLOAT	 SavedDrawScale;
 static FVector	 SavedDrawScale3D;
+static BYTE		 SavedPhysics;
 static BYTE		 SavedDrawType;
 static FName	 SavedAnimAction;
 static FLOAT	 SavedHeadScale;
@@ -1090,6 +1091,7 @@ void AActor::PreNetReceive()
 	SavedSimAnim    = SimAnim;
 	SavedDrawScale	= DrawScale;
 	SavedDrawScale3D= DrawScale3D;
+	SavedPhysics = Physics;
 	SavedDrawType = DrawType;
 	if( bCollideActors )
 		GetLevel()->Hash->RemoveActor( this );
@@ -1122,6 +1124,12 @@ void AMover::PreNetReceive()
 void AActor::PostNetReceive()
 {
 	guard(AActor::PostNetReceive);
+
+	// A physics mode that this actor cannot have is not taken over.
+	if
+	(	Physics!=SavedPhysics && Physics!=PHYS_Karma
+	&&	(Physics>=PHYS_MAX || IsA(AKVehicle::StaticClass())) )
+		Physics = SavedPhysics;
 
 	Exchange ( Location,        SavedLocation  );
 	Exchange ( Rotation,        SavedRotation  );
