@@ -791,7 +791,12 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 		SceneStarted();
 
 		// Sanity checks
-		check(Viewer);	// Set in "eventSceneStarted"
+		if( !Viewer )	// Set in "eventSceneStarted"
+		{
+			debugf( TEXT("Matinee ERROR : Scene '%s' : Couldn't find viewer for scene"), *Tag );
+			SceneEnded();
+			return 1;
+		}
 
 		// When the path first starts, force the viewer rotation to match that of the first interpolation point
 		if( Actions.Num() )
@@ -812,8 +817,8 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 	// Figure out how far we are into the scene
 	PctSceneComplete = CurrentTime / TotalSceneTime;
 
-	// If we are over 100% along the timeline, end the scene
-	if( PctSceneComplete > 1.f )
+	// If we are over 100% along the timeline, or the viewer has left the game, end the scene
+	if( PctSceneComplete > 1.f || !Viewer )
 	{
 		// ===
 		// SCENE ENDING
@@ -821,7 +826,8 @@ UBOOL ASceneManager::Tick( FLOAT DeltaTime, enum ELevelTick TickType )
 
 		// The sub-actions get their update at 100% before the scene ends, so a frame longer than what was left of the
 		// scene does not skip a trigger or fade due at its end (TU 0x00174450 ends it at once).
-		UpdateViewerFromPct( 1.f );
+		if( Viewer && Actions.Num() )
+			UpdateViewerFromPct( 1.f );
 		SceneEnded();
 		if( NextSceneTag != NAME_None )
 			eventTriggerEvent( NextSceneTag, Viewer, OldPawn );
@@ -1090,6 +1096,11 @@ void ASceneManager::ChangeOrientation( FOrientation InOrientation )
 	guard(ASceneManager::ChangeOrientation);
 
 	CamOrientation = InOrientation;
+
+	// Without a viewer Tick ends the scene.
+	if( !Viewer )
+		return;
+
 	CamOrientation.StartingRotation = Viewer->Rotation;
 	RotInterpolator.Start( CamOrientation.EaseInTime );
 

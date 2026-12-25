@@ -784,9 +784,11 @@ UBOOL USDL2Viewport::TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY
 {
     guard(USDL2Viewport::TryRenderDevice);
 
-    // Shut down current rendering device.
+    UClass* RenderClass = UObject::StaticLoadClass( URenderDevice::StaticClass(), NULL, ClassName, NULL, 0, NULL );
+
+    // Shut down a rendering device of another class; one of the same class only changes its mode (SetRes).
     guard(ShutdownOldRenDev);
-    if( RenDev && RenDev != GetOuterUSDL2Client()->Engine->GRenDev )
+    if( RenDev && RenDev != GetOuterUSDL2Client()->Engine->GRenDev && RenDev->GetClass() != RenderClass )
     {
         RenDev->Exit(this);
         delete RenDev;
@@ -806,15 +808,13 @@ UBOOL USDL2Viewport::TryRenderDevice( const TCHAR* ClassName, INT NewX, INT NewY
         BorderlessSize( Window, NewX, NewY );
 #endif
 
-    // Find device driver.
-    UClass* RenderClass = UObject::StaticLoadClass( URenderDevice::StaticClass(), NULL, ClassName, NULL, 0, NULL );
     if( RenderClass )
     {
         if( RenderClass == GetOuterUSDL2Client()->Engine->GRenDev->GetClass() )
         {
             RenDev = GetOuterUSDL2Client()->Engine->GRenDev;
         }
-        else
+        else if( !RenDev || RenDev->GetClass() != RenderClass )
         {
             RenDev = ConstructObject<URenderDevice>( RenderClass, this );
             RenDev->Init();
@@ -882,7 +882,14 @@ void USDL2Viewport::ToggleFullscreen()
     else if( !(Actor->ShowFlags & SHOW_ChildWindow) )
     {
         debugf(TEXT("AttemptFullscreen"));
+        const INT WindowX = SizeX, WindowY = SizeY;
         TryRenderDevice( TEXT("ini:Engine.Engine.RenderDevice"), INDEX_NONE, INDEX_NONE, 1 );
+        // The mode was refused: back to the window.
+        if( !RenDev )
+            TryRenderDevice( TEXT("ini:Engine.Engine.RenderDevice"), WindowX, WindowY, 0 );
+        if( !RenDev )
+            appErrorf( TEXT("Render device %s could not start: no window or GL context for it"),
+                GConfig->GetStr( TEXT("Engine.Engine"), TEXT("RenderDevice"), TEXT("System") ) );
     }
     unguard;
 }
@@ -1472,6 +1479,11 @@ void USDL2Viewport::HandleEvent( const SDL_Event& Ev )
 #if defined(__EMSCRIPTEN__) && defined(__EMSCRIPTEN_PTHREADS__)
             // The canvas's device-pixel size, not the CSS size SDL reports.
             ufrontCanvasDevicePixelSize( NewX, NewY );
+#endif
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+            // The event of a size the renderer just set itself: setting it again would only drop every texture.
+            if( NewX == SizeX && NewY == SizeY )
+                break;
 #endif
             SizeX = NewX;
             SizeY = NewY;
